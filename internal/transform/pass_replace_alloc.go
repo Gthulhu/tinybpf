@@ -33,7 +33,6 @@ func replaceAllocModule(m *ir.Module) error {
 			continue
 		}
 		needMemset = true
-		fn.Modified = true
 		applyAllocReplacements(fn, sites)
 	}
 
@@ -88,6 +87,7 @@ func tryParseAllocSite(inst *ir.Instruction, bi, ii int) (*allocSite, error) {
 // applyAllocReplacements rewrites alloc call sites to memset calls and inserts
 // alloca instructions at the top of the entry block.
 func applyAllocReplacements(fn *ir.Function, sites []allocSite) {
+	fn.Modified = true
 	for _, a := range sites {
 		inst := fn.Blocks[a.blockIdx].Instructions[a.instIdx]
 		inst.SSAName = ""

@@ -52,17 +52,17 @@ func TestPreserveStructAccessCall(t *testing.T) {
 func TestSoleType(t *testing.T) {
 	tests := []struct {
 		name  string
-		types map[string]FieldLayout
+		types map[string]fieldLayout
 		want  string
 	}{
 		{
 			name:  "single type",
-			types: map[string]FieldLayout{"%main.bpfCoreTaskStruct": {Offsets: []int{0, 4}, MetaID: -1}},
+			types: map[string]fieldLayout{"%main.bpfCoreTaskStruct": {Offsets: []int{0, 4}, MetaID: -1}},
 			want:  "%main.bpfCoreTaskStruct",
 		},
 		{
 			name: "multiple types",
-			types: map[string]FieldLayout{
+			types: map[string]fieldLayout{
 				"%main.bpfCoreTaskStruct": {Offsets: []int{0, 4}, MetaID: -1},
 				"%main.bpfCoreFileStruct": {Offsets: []int{0, 8}, MetaID: -1},
 			},
@@ -70,7 +70,7 @@ func TestSoleType(t *testing.T) {
 		},
 		{
 			name:  "empty",
-			types: map[string]FieldLayout{},
+			types: map[string]fieldLayout{},
 			want:  "",
 		},
 	}
@@ -87,28 +87,28 @@ func TestSoleType(t *testing.T) {
 func TestResolveField(t *testing.T) {
 	tests := []struct {
 		name       string
-		types      map[string]FieldLayout
+		types      map[string]fieldLayout
 		byteOffset int
 		wantType   string
 		wantIdx    int
 	}{
 		{
 			name:       "found",
-			types:      map[string]FieldLayout{"%main.bpfCoreA": {Offsets: []int{0, 4, 8}, MetaID: -1}},
+			types:      map[string]fieldLayout{"%main.bpfCoreA": {Offsets: []int{0, 4, 8}, MetaID: -1}},
 			byteOffset: 4,
 			wantType:   "%main.bpfCoreA",
 			wantIdx:    1,
 		},
 		{
 			name:       "not found",
-			types:      map[string]FieldLayout{"%main.bpfCoreA": {Offsets: []int{0, 4, 8}, MetaID: -1}},
+			types:      map[string]fieldLayout{"%main.bpfCoreA": {Offsets: []int{0, 4, 8}, MetaID: -1}},
 			byteOffset: 12,
 			wantType:   "",
 			wantIdx:    -1,
 		},
 		{
 			name:       "empty",
-			types:      map[string]FieldLayout{},
+			types:      map[string]fieldLayout{},
 			byteOffset: 0,
 			wantType:   "",
 			wantIdx:    -1,
@@ -129,17 +129,17 @@ func TestResolveField(t *testing.T) {
 func TestTypeNames(t *testing.T) {
 	tests := []struct {
 		name  string
-		types map[string]FieldLayout
+		types map[string]fieldLayout
 		want  string
 	}{
 		{
 			name:  "empty",
-			types: map[string]FieldLayout{},
+			types: map[string]fieldLayout{},
 			want:  "none",
 		},
 		{
 			name:  "single",
-			types: map[string]FieldLayout{"T": {Offsets: []int{0, 4}, MetaID: -1}},
+			types: map[string]fieldLayout{"T": {Offsets: []int{0, 4}, MetaID: -1}},
 			want:  "T[0 4]",
 		},
 	}
@@ -873,9 +873,7 @@ func TestSanitizeCoreFieldNamesModule(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := &ir.Module{Entries: tt.entries}
-			if err := sanitizeCoreFieldNamesModule(m); err != nil {
-				t.Fatal(err)
-			}
+			sanitizeCoreFieldNamesModule(m)
 			combined := ""
 			for _, e := range m.Entries {
 				combined += e.Raw + "\n"
@@ -913,7 +911,7 @@ func TestRewriteCoreExistsInFunc(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			fn := &ir.Function{Name: "f", BodyRaw: tt.bodyRaw}
 			ir.EnsureBlocks(fn)
-			ctx := &coreExistsContext{types: map[string]FieldLayout{}, fallbackIdx: map[int]int{}}
+			ctx := &coreExistsContext{types: map[string]fieldLayout{}, fallbackIdx: map[int]int{}}
 			var errs []error
 			rewriteCoreExistsInFunc(fn, ctx, &errs)
 			if len(errs) != tt.wantErrs {

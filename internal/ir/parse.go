@@ -186,7 +186,7 @@ func parseGlobal(line, trimmed string) *Global {
 
 	g := &Global{Name: name, Raw: line}
 
-	g.Linkage, g.Type, g.Initializer, _ = parseGlobalBody(rest)
+	g.Linkage, g.Type, g.Initializer = parseGlobalBody(rest)
 	g.Section = extractSection(line)
 	g.Align = extractAlign(line)
 	g.Metadata = extractMetaAttachments(line)
@@ -194,11 +194,11 @@ func parseGlobal(line, trimmed string) *Global {
 }
 
 // parseGlobalBody extracts the linkage, type, and initializer from the right-hand side of a global definition.
-func parseGlobalBody(rest string) (linkage, typeName, init, remaining string) {
+func parseGlobalBody(rest string) (linkage, typeName, init string) {
 	linkage, rest = consumeLinkage(rest)
 
 	if strings.HasPrefix(rest, "zeroinitializer") {
-		return linkage, "", "zeroinitializer", rest[len("zeroinitializer"):]
+		return linkage, "", "zeroinitializer"
 	}
 
 	typeEnd := findTypeEnd(rest)
@@ -212,35 +212,29 @@ func parseGlobalBody(rest string) (linkage, typeName, init, remaining string) {
 		braceEnd := findMatchingBrace(rest, '{', '}')
 		if braceEnd > 0 {
 			init = rest[:braceEnd+1]
-			rest = rest[braceEnd+1:]
 		}
 	case strings.HasPrefix(rest, "["):
 		bracketEnd := findMatchingBrace(rest, '[', ']')
 		if bracketEnd > 0 {
 			init = rest[:bracketEnd+1]
-			rest = rest[bracketEnd+1:]
 		}
 	case strings.HasPrefix(rest, "zeroinitializer"):
 		init = "zeroinitializer"
-		rest = rest[len("zeroinitializer"):]
 	case strings.HasPrefix(rest, `c"`):
 		qEnd := strings.Index(rest[2:], `"`)
 		if qEnd >= 0 {
 			init = rest[:qEnd+3]
-			rest = rest[qEnd+3:]
 		}
 	default:
 		commaIdx := strings.IndexByte(rest, ',')
 		if commaIdx > 0 {
 			init = strings.TrimSpace(rest[:commaIdx])
-			rest = rest[commaIdx:]
 		} else {
 			init = strings.TrimSpace(rest)
-			rest = ""
 		}
 	}
 
-	return linkage, typeName, init, rest
+	return linkage, typeName, init
 }
 
 // linkageQualifiers are tokens that may appear before "global" or "constant" in a linkage prefix.

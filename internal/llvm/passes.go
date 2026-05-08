@@ -3,6 +3,7 @@ package llvm
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -30,6 +31,16 @@ var profiles = map[string]string{
 	"default":       DefaultPassPipeline,
 	"aggressive":    "default<O2>",
 	"verifier-safe": VerifierSafePipeline,
+}
+
+// Profiles returns the sorted list of named optimization profile names.
+func Profiles() []string {
+	names := make([]string, 0, len(profiles))
+	for k := range profiles {
+		names = append(names, k)
+	}
+	slices.Sort(names)
+	return names
 }
 
 // validPassName matches safe LLVM pass identifiers.

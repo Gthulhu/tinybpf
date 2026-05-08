@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/kyleseneker/tinybpf/internal/llvm"
 )
 
 func TestFullTransform(t *testing.T) {
@@ -58,7 +60,7 @@ func TestFullTransform(t *testing.T) {
 				Sections: tt.sections,
 				Stdout:   io.Discard,
 			}
-			got, err := TransformLines(context.Background(), strings.Split(string(data), "\n"), opts)
+			got, err := transformLines(context.Background(), strings.Split(string(data), "\n"), opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -169,21 +171,13 @@ func TestAllOptProfilesProduceValidBPF(t *testing.T) {
 		t.Fatalf("transform failed: %v", err)
 	}
 
-	profiles := map[string]string{
-		"conservative": "default<O1>",
-		"default":      "default<Os>",
-		"aggressive":   "default<O2>",
-		"verifier-safe": "function(sroa,early-cse<memssa>,instcombine," +
-			"simplifycfg<bonus-inst-threshold=4>,gvn,dse,mem2reg," +
-			"adce,sccp,instcombine,simplifycfg<bonus-inst-threshold=4>,adce)",
-	}
-
-	for name, pipeline := range profiles {
+	for _, name := range llvm.Profiles() {
 		t.Run(name, func(t *testing.T) {
 			optimizedLL := filepath.Join(tmpDir, name+"-opt.ll")
 			outputObj := filepath.Join(tmpDir, name+".o")
 
-			cmd := exec.Command(optPath, "-passes="+pipeline, "-S", transformedLL, "-o", optimizedLL)
+			args := llvm.BuildOptArgs(transformedLL, optimizedLL, "", name)
+			cmd := exec.Command(optPath, args...)
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("opt failed: %v\n%s", err, out)
 			}
@@ -221,7 +215,7 @@ func BenchmarkTransformLines(b *testing.B) {
 	for range b.N {
 		lines := make([]string, len(srcLines))
 		copy(lines, srcLines)
-		if _, err := TransformLines(context.Background(), lines, opts); err != nil {
+		if _, err := transformLines(context.Background(), lines, opts); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -264,6 +258,6 @@ entry:
 			return
 		}
 		lines := strings.Split(src, "\n")
-		TransformLines(context.Background(), lines, Options{Stdout: io.Discard})
+		transformLines(context.Background(), lines, Options{Stdout: io.Discard})
 	})
 }

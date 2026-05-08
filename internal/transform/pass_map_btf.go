@@ -129,23 +129,21 @@ func stripPointerName(line string) string {
 
 // mapBTFPassModule strips map name prefixes, rewrites map definitions for BTF, and sanitizes DI names.
 func mapBTFPassModule(m *ir.Module) error {
-	if err := stripMapPrefixModule(m); err != nil {
-		return err
-	}
+	stripMapPrefixModule(m)
 	if err := rewriteMapForBTFModule(m); err != nil {
 		return err
 	}
-	return sanitizeBTFNamesModule(m)
+	sanitizeBTFNamesModule(m)
+	return nil
 }
 
 // stripMapPrefixModule removes the "main." prefix from map global names and updates all references.
-func stripMapPrefixModule(m *ir.Module) error {
+func stripMapPrefixModule(m *ir.Module) {
 	renames := collectMapRenames(m)
 	if len(renames) == 0 {
-		return nil
+		return
 	}
 	applyRenames(m, renames)
-	return nil
 }
 
 type mapRename struct {
@@ -408,7 +406,7 @@ func rewriteMapTypeDefInModule(m *ir.Module, ptrFields string, fieldCount int) {
 }
 
 // sanitizeBTFNamesModule replaces dots with underscores in DI metadata names and strips pointer names.
-func sanitizeBTFNamesModule(m *ir.Module) error {
+func sanitizeBTFNamesModule(m *ir.Module) {
 	var buf strings.Builder
 	for i := range m.Entries {
 		e := &m.Entries[i]
@@ -435,5 +433,4 @@ func sanitizeBTFNamesModule(m *ir.Module) error {
 			e.Raw = replaceDotInNameFields(line, &buf)
 		}
 	}
-	return nil
 }

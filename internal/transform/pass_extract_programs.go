@@ -10,9 +10,6 @@ import (
 
 // extractProgramsModule keeps only the specified BPF program functions and removes runtime functions.
 func extractProgramsModule(m *ir.Module, programNames []string, verbose bool, w io.Writer) error {
-	if w == nil {
-		w = io.Discard
-	}
 	programSet, err := buildProgramSet(m, programNames)
 	if err != nil {
 		return err

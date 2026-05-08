@@ -35,22 +35,27 @@ func extractDBG(s string) string {
 	return s[idx:end]
 }
 
-// preserveStructAccessCall formats a call to llvm.preserve.struct.access.index with an explicit elementtype attribute.
-func preserveStructAccessCall(base, elementType, gepIndex, diIndex string) string {
-	return fmt.Sprintf("call ptr %s(ptr elementtype(%s) %s, i32 %s, i32 %s)",
-		coreIntrinsicName, elementType, base, gepIndex, diIndex)
+// formatPreserveAccessIndexArgs formats the Args string for a preserve.struct.access.index call.
+func formatPreserveAccessIndexArgs(elementType, base, gepIndex, diIndex string) string {
+	return fmt.Sprintf("ptr elementtype(%s) %s, i32 %s, i32 %s", elementType, base, gepIndex, diIndex)
 }
 
-// FieldLayout holds the computed byte offsets and DWARF metadata ID for a
+// preserveStructAccessCall formats a call to llvm.preserve.struct.access.index with an explicit elementtype attribute.
+func preserveStructAccessCall(base, elementType, gepIndex, diIndex string) string {
+	return fmt.Sprintf("call ptr %s(%s)", coreIntrinsicName,
+		formatPreserveAccessIndexArgs(elementType, base, gepIndex, diIndex))
+}
+
+// fieldLayout holds the computed byte offsets and DWARF metadata ID for a
 // bpfCore struct type.
-type FieldLayout struct {
+type fieldLayout struct {
 	Offsets []int // byte offset of each field
 	MetaID  int   // DICompositeType metadata ID, or -1 if unknown
 }
 
 // coreExistsContext holds precomputed data for rewriting bpfCore*Exists calls.
 type coreExistsContext struct {
-	types        map[string]FieldLayout
+	types        map[string]fieldLayout
 	fallbackIdx  map[int]int
 	fallbackType string
 	fallbackMeta int
@@ -279,7 +284,8 @@ func corePassModule(m *ir.Module) error {
 	if err := rewriteCoreExistsModule(m); err != nil {
 		return err
 	}
-	return sanitizeCoreFieldNamesModule(m)
+	sanitizeCoreFieldNamesModule(m)
+	return nil
 }
 
 // rewriteCoreAccessModule converts bpfCore GEP instructions to
@@ -367,7 +373,7 @@ func rewriteCoreGEPInst(inst *ir.Instruction, fn *ir.Function, coreTypes map[str
 	inst.Call = &ir.CallInst{
 		RetType: "ptr",
 		Callee:  coreIntrinsicName,
-		Args:    fmt.Sprintf("ptr elementtype(%s) %s, i32 %s, i32 %s", typeName, base, gepIndex, gepIndex),
+		Args:    formatPreserveAccessIndexArgs(typeName, base, gepIndex, gepIndex),
 	}
 	inst.GEP = nil
 	if metaID, ok := typeMeta[typeName]; ok {
@@ -484,32 +490,27 @@ func buildCoreExistsCtxFromAST(m *ir.Module) (*coreExistsContext, error) {
 		}
 	}
 
-	types, err := discoverCoreFieldLayouts(m, coreTypes)
-	if err != nil {
-		return nil, err
-	}
-
-	fallbackIdx, err := discoverFallbackIdxFromAST(m)
+	types, err := discoverCorefieldLayouts(m, coreTypes)
 	if err != nil {
 		return nil, err
 	}
 
 	return &coreExistsContext{
 		types:       types,
-		fallbackIdx: fallbackIdx,
+		fallbackIdx: discoverFallbackIdxFromAST(m),
 	}, nil
 }
 
-// discoverCoreFieldLayouts computes field layouts for bpfCore types using two
+// discoverCorefieldLayouts computes field layouts for bpfCore types using two
 // strategies tried in order:
 //  1. IR type definitions — when coreTypes is non-empty, alignedFieldOffsets
 //     computes offsets from parsed typedef fields.
-//  2. DWARF debug metadata — when no typedef exists, discoverFieldLayoutsFromMeta
+//  2. DWARF debug metadata — when no typedef exists, discoverfieldLayoutsFromMeta
 //     reads DW_TAG_member offset attributes from metadata nodes.
-func discoverCoreFieldLayouts(m *ir.Module, coreTypes map[string]bool) (map[string]FieldLayout, error) {
+func discoverCorefieldLayouts(m *ir.Module, coreTypes map[string]bool) (map[string]fieldLayout, error) {
 	if len(coreTypes) > 0 {
 		typeMeta := findCoreTypeMetaFromAST(m, coreTypes)
-		layouts := make(map[string]FieldLayout, len(coreTypes))
+		layouts := make(map[string]fieldLayout, len(coreTypes))
 		for _, td := range m.TypeDefs {
 			if !coreTypes[td.Name] {
 				continue
@@ -522,11 +523,11 @@ func discoverCoreFieldLayouts(m *ir.Module, coreTypes map[string]bool) (map[stri
 			if id, ok := typeMeta[td.Name]; ok {
 				metaID = id
 			}
-			layouts[td.Name] = FieldLayout{Offsets: offsets, MetaID: metaID}
+			layouts[td.Name] = fieldLayout{Offsets: offsets, MetaID: metaID}
 		}
 		return layouts, nil
 	}
-	return discoverFieldLayoutsFromMeta(m), nil
+	return discoverfieldLayoutsFromMeta(m), nil
 }
 
 // findCoreTypeMetaFromAST maps bpfCore type names to their DICompositeType metadata IDs.
@@ -554,13 +555,13 @@ func findCoreTypeMetaFromAST(m *ir.Module, coreTypes map[string]bool) map[string
 	return meta
 }
 
-// discoverFieldLayoutsFromMeta derives bpfCore field layouts from DW_TAG_member metadata when no typedef exists.
-func discoverFieldLayoutsFromMeta(m *ir.Module) map[string]FieldLayout {
+// discoverfieldLayoutsFromMeta derives bpfCore field layouts from DW_TAG_member metadata when no typedef exists.
+func discoverfieldLayoutsFromMeta(m *ir.Module) map[string]fieldLayout {
 	metaByID := make(map[int]*ir.MetadataNode, len(m.MetadataNodes))
 	for _, mn := range m.MetadataNodes {
 		metaByID[mn.ID] = mn
 	}
-	layouts := make(map[string]FieldLayout)
+	layouts := make(map[string]fieldLayout)
 
 	for _, mn := range m.MetadataNodes {
 		if mn.Kind != "DICompositeType" {
@@ -606,7 +607,7 @@ func discoverFieldLayoutsFromMeta(m *ir.Module) map[string]FieldLayout {
 			continue
 		}
 		typeName := "%" + name
-		layouts[typeName] = FieldLayout{Offsets: offsets, MetaID: mn.ID}
+		layouts[typeName] = fieldLayout{Offsets: offsets, MetaID: mn.ID}
 	}
 	return layouts
 }
@@ -648,7 +649,7 @@ func resolveMetaRefsFromAST(elementsRef string, metaByID map[int]*ir.MetadataNod
 }
 
 // discoverFallbackIdxFromAST collects byte offsets used in bpfCoreFieldExists GEPs for fallback indexing.
-func discoverFallbackIdxFromAST(m *ir.Module) (map[int]int, error) {
+func discoverFallbackIdxFromAST(m *ir.Module) map[int]int {
 	offsetSet := map[int]bool{0: true}
 
 	for _, fn := range m.Functions {
@@ -656,17 +657,15 @@ func discoverFallbackIdxFromAST(m *ir.Module) (map[int]int, error) {
 			continue
 		}
 		ir.EnsureBlocks(fn)
-		if err := collectFieldExistsOffsets(fn, offsetSet); err != nil {
-			return nil, err
-		}
+		collectFieldExistsOffsets(fn, offsetSet)
 	}
 
-	return buildFallbackIdxMap(offsetSet), nil
+	return buildFallbackIdxMap(offsetSet)
 }
 
 // collectFieldExistsOffsets scans a function for bpfCoreFieldExists calls and
 // records the byte offsets of their GEP pointer arguments.
-func collectFieldExistsOffsets(fn *ir.Function, offsetSet map[int]bool) error {
+func collectFieldExistsOffsets(fn *ir.Function, offsetSet map[int]bool) {
 	for bi, block := range fn.Blocks {
 		for ii, inst := range block.Instructions {
 			if inst.Kind != ir.InstCall || inst.Call == nil ||
@@ -678,7 +677,7 @@ func collectFieldExistsOffsets(fn *ir.Function, offsetSet map[int]bool) error {
 			if ptrArgMatch == nil {
 				continue
 			}
-			gepInst, _ := findSSADefInBlocks(fn.Blocks, ptrArgMatch[1], bi, ii)
+			gepInst := findSSADefInBlocks(fn.Blocks, ptrArgMatch[1], bi, ii)
 			if gepInst == nil || gepInst.Kind != ir.InstGEP || gepInst.GEP == nil {
 				continue
 			}
@@ -694,7 +693,6 @@ func collectFieldExistsOffsets(fn *ir.Function, offsetSet map[int]bool) error {
 			offsetSet[byteOffset] = true
 		}
 	}
-	return nil
 }
 
 // buildFallbackIdxMap converts an offset set into a sorted offset-to-index map.
@@ -814,29 +812,27 @@ func rewriteFieldExistsInst(
 	ptrArg := ptrArgMatch[1]
 
 	// Search backward for the GEP instruction that defines the pointer argument
-	gepInst, _ := findSSADefInBlocks(fn.Blocks, ptrArg, blockIdx, instIdx)
+	gepInst := findSSADefInBlocks(fn.Blocks, ptrArg, blockIdx, instIdx)
 	if gepInst != nil && gepInst.Kind == ir.InstGEP && gepInst.GEP != nil &&
 		gepInst.GEP.BaseType == "i8" && len(gepInst.GEP.Indices) > 0 {
 		return rewriteFieldExistsGEPInst(fn, inst, gepInst, ptrArg, args, ctx)
 	}
 
 	typeName := ctx.soleType()
-	accessCallArgs, accessMeta := buildFieldExistsAccessCall(ptrArg, typeName, 0, ctx)
+	accessCallArgs := buildFieldExistsAccessCall(ptrArg, typeName, ctx)
 
 	inst.Call.Callee = "@llvm.bpf.preserve.field.info.p0"
 	inst.Call.Args = fmt.Sprintf("%s, i64 %d", accessCallArgs, bpfFieldExists)
-	inst.Metadata = append(inst.Metadata, accessMeta...)
 	inst.Modified = true
 	fn.Modified = true
 	return true, nil
 }
 
 // buildFieldExistsAccessCall constructs the inner preserve_struct_access_index call arguments
-// and metadata for a field exists rewrite.
-func buildFieldExistsAccessCall(ptrArg, typeName string, fieldIdx int, ctx *coreExistsContext) (string, []ir.MetaAttach) {
-	var meta []ir.MetaAttach
+// for a field exists rewrite.
+func buildFieldExistsAccessCall(ptrArg, typeName string, ctx *coreExistsContext) string {
 	useType := typeName
-	useIdx := strconv.Itoa(fieldIdx)
+	useIdx := "0"
 
 	if typeName == "" {
 		useType = ctx.fallbackType
@@ -853,7 +849,7 @@ func buildFieldExistsAccessCall(ptrArg, typeName string, fieldIdx int, ctx *core
 		}
 	}
 
-	return callText, meta
+	return callText
 }
 
 // rewriteFieldExistsGEPInst rewrites a bpfCoreFieldExists call whose pointer comes from a byte GEP instruction.
@@ -886,7 +882,7 @@ func rewriteFieldExistsGEPInst(
 	gepInst.Call = &ir.CallInst{
 		RetType: "ptr",
 		Callee:  coreIntrinsicName,
-		Args:    fmt.Sprintf("ptr elementtype(%s) %s, i32 %s, i32 %s", resolvedType, base, strconv.Itoa(fieldIdx), strconv.Itoa(fieldIdx)),
+		Args:    formatPreserveAccessIndexArgs(resolvedType, base, strconv.Itoa(fieldIdx), strconv.Itoa(fieldIdx)),
 	}
 	gepInst.GEP = nil
 	if !usedFallback {
@@ -949,10 +945,10 @@ func addIntrinsicDeclToModule(m *ir.Module, name, decl string) {
 }
 
 // sanitizeCoreFieldNamesModule converts bpfCore type and field names from CamelCase to snake_case.
-func sanitizeCoreFieldNamesModule(m *ir.Module) error {
+func sanitizeCoreFieldNamesModule(m *ir.Module) {
 	coreMetaIDs := collectCoreStructMetaIDs(m)
 	if len(coreMetaIDs) == 0 {
-		return nil
+		return
 	}
 	coreMemberIDs := collectCoreMemberIDs(m)
 
@@ -972,7 +968,6 @@ func sanitizeCoreFieldNamesModule(m *ir.Module) error {
 			e.Raw = renameCoreField(e.Raw)
 		}
 	}
-	return nil
 }
 
 // collectCoreStructMetaIDs returns the metadata IDs of bpfCore struct type entries.

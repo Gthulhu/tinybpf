@@ -72,9 +72,7 @@ func TestRetargetModule(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := &ir.Module{Triple: tt.triple, DataLayout: tt.dataLayout}
-			if err := retargetModule(m); err != nil {
-				t.Fatal(err)
-			}
+			retargetModule(m)
 			if m.Triple != tt.wantTriple {
 				t.Errorf("triple = %q, want %q", m.Triple, tt.wantTriple)
 			}
@@ -143,9 +141,7 @@ func TestStripAttributesModule(t *testing.T) {
 				Body: tt.attrBody,
 			}
 			m := &ir.Module{AttrGroups: []*ir.AttrGroup{ag}}
-			if err := stripAttributesModule(m); err != nil {
-				t.Fatal(err)
-			}
+			stripAttributesModule(m)
 			for _, absent := range tt.wantAbsent {
 				if strings.Contains(ag.Body, absent) {
 					t.Errorf("%s not stripped from %q", absent, ag.Body)

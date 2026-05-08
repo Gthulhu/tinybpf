@@ -806,7 +806,7 @@ func TestParseGlobalBody(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			linkage, typeName, init, _ := parseGlobalBody(tt.input)
+			linkage, typeName, init := parseGlobalBody(tt.input)
 			if linkage != tt.wantLinkage {
 				t.Errorf("linkage = %q, want %q", linkage, tt.wantLinkage)
 			}

@@ -196,34 +196,6 @@ func TestFirstCommaArg(t *testing.T) {
 	}
 }
 
-func TestFindSSADefInBody(t *testing.T) {
-	body := []string{
-		"  %0 = alloca i32",        // 0
-		"  store i32 0, ptr %0",    // 1
-		"  %1 = load i32, ptr %0",  // 2
-		"  %2 = add i32 %1, 1",     // 3
-		"  call void @foo(i32 %2)", // 4
-	}
-	tests := []struct {
-		name     string
-		ssaName  string
-		startIdx int
-		want     int
-	}{
-		{"found %2", "%2", 4, 3},
-		{"found %0", "%0", 2, 0},
-		{"not found", "%99", 4, -1},
-		{"window limit", "%0", 4, 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := findSSADefInBody(body, tt.ssaName, tt.startIdx); got != tt.want {
-				t.Errorf("findSSADefInBody(_, %q, %d) = %d, want %d", tt.ssaName, tt.startIdx, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestFindFirstFuncEntry(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -335,8 +307,7 @@ func TestFindSSADefInBlocks(t *testing.T) {
 		blockIdx  int
 		instIdx   int
 		wantFound bool
-		wantBlock int
-		wantInst  int
+		wantRaw   string
 	}{
 		{
 			name:      "found in same block",
@@ -344,8 +315,7 @@ func TestFindSSADefInBlocks(t *testing.T) {
 			blockIdx:  1,
 			instIdx:   2,
 			wantFound: true,
-			wantBlock: 1,
-			wantInst:  0,
+			wantRaw:   "  %2 = add i32 %1, 1",
 		},
 		{
 			name:      "found in previous block",
@@ -353,8 +323,7 @@ func TestFindSSADefInBlocks(t *testing.T) {
 			blockIdx:  1,
 			instIdx:   1,
 			wantFound: true,
-			wantBlock: 0,
-			wantInst:  1,
+			wantRaw:   "  %1 = load i32, ptr %0",
 		},
 		{
 			name:      "not found",
@@ -362,8 +331,6 @@ func TestFindSSADefInBlocks(t *testing.T) {
 			blockIdx:  1,
 			instIdx:   2,
 			wantFound: false,
-			wantBlock: -1,
-			wantInst:  -1,
 		},
 		{
 			name:      "window limit",
@@ -371,31 +338,24 @@ func TestFindSSADefInBlocks(t *testing.T) {
 			blockIdx:  1,
 			instIdx:   2,
 			wantFound: true,
-			wantBlock: 0,
-			wantInst:  0,
+			wantRaw:   "  %0 = alloca i32",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			inst, pos := findSSADefInBlocks(blocks, tt.ssaName, tt.blockIdx, tt.instIdx)
+			inst := findSSADefInBlocks(blocks, tt.ssaName, tt.blockIdx, tt.instIdx)
 			if tt.wantFound {
 				if inst == nil {
 					t.Fatalf("findSSADefInBlocks(_, %q, %d, %d) returned nil, want non-nil",
 						tt.ssaName, tt.blockIdx, tt.instIdx)
 				}
-				if pos.block != tt.wantBlock || pos.inst != tt.wantInst {
-					t.Errorf("findSSADefInBlocks(_, %q, %d, %d) pos = {%d, %d}, want {%d, %d}",
-						tt.ssaName, tt.blockIdx, tt.instIdx, pos.block, pos.inst, tt.wantBlock, tt.wantInst)
+				if inst.Raw != tt.wantRaw {
+					t.Errorf("findSSADefInBlocks(_, %q, %d, %d) Raw = %q, want %q",
+						tt.ssaName, tt.blockIdx, tt.instIdx, inst.Raw, tt.wantRaw)
 				}
-			} else {
-				if inst != nil {
-					t.Errorf("findSSADefInBlocks(_, %q, %d, %d) = non-nil, want nil",
-						tt.ssaName, tt.blockIdx, tt.instIdx)
-				}
-				if pos.block != -1 || pos.inst != -1 {
-					t.Errorf("findSSADefInBlocks(_, %q, %d, %d) pos = {%d, %d}, want {-1, -1}",
-						tt.ssaName, tt.blockIdx, tt.instIdx, pos.block, pos.inst)
-				}
+			} else if inst != nil {
+				t.Errorf("findSSADefInBlocks(_, %q, %d, %d) = non-nil, want nil",
+					tt.ssaName, tt.blockIdx, tt.instIdx)
 			}
 		})
 	}

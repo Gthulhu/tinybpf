@@ -3,13 +3,11 @@ package transform
 import (
 	"bytes"
 	"context"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/kyleseneker/tinybpf/internal/ir"
 	"github.com/kyleseneker/tinybpf/internal/testutil"
 )
 
@@ -33,8 +31,8 @@ func TestRun(t *testing.T) {
 				t.Helper()
 				tmp := t.TempDir()
 				input := filepath.Join(tmp, "in.ll")
-				os.WriteFile(input, []byte("define i32 @my_func(ptr %ctx) {\nentry:\n  ret i32 0\n}\n"), 0o644)
-				return context.Background(), input, filepath.Join(input, "out.ll"), Options{Stdout: io.Discard}
+				os.WriteFile(input, []byte("define i32 @my_func(ptr %ctx) {\nentry:\n  ret i32 0\n}\n"), 0o600)
+				return context.Background(), input, filepath.Join(input, "out.ll"), Options{}
 			},
 			wantErr: "write",
 		},
@@ -44,10 +42,10 @@ func TestRun(t *testing.T) {
 				t.Helper()
 				tmp := t.TempDir()
 				input := filepath.Join(tmp, "in.ll")
-				os.WriteFile(input, []byte("target triple = \"x86_64\"\ndefine i32 @f(ptr %ctx) {\nentry:\n  ret i32 0\n}\n"), 0o644)
+				os.WriteFile(input, []byte("target triple = \"x86_64\"\ndefine i32 @f(ptr %ctx) {\nentry:\n  ret i32 0\n}\n"), 0o600)
 				ctx, cancel := context.WithCancel(context.Background())
 				cancel()
-				return ctx, input, filepath.Join(tmp, "out.ll"), Options{Stdout: io.Discard}
+				return ctx, input, filepath.Join(tmp, "out.ll"), Options{}
 			},
 			wantErr: "context canceled",
 		},
@@ -83,7 +81,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{`target triple = "bpf"`},
 			absent:   []string{`x86_64`},
 		},
@@ -97,7 +95,7 @@ entry:
 }
 
 attributes #0 = { "target-cpu"="generic" "target-features"="+neon" }`,
-			opts:   Options{Stdout: io.Discard},
+			opts:   Options{},
 			absent: []string{`target-cpu`, `target-features`},
 		},
 		{
@@ -111,7 +109,7 @@ entry:
 }
 
 declare i64 @main.bpfGetCurrentPidTgid(ptr)`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"inttoptr (i64 14 to ptr)"},
 			absent:   []string{"@main.bpfGetCurrentPidTgid"},
 		},
@@ -126,7 +124,7 @@ entry:
 }
 
 declare ptr @runtime.alloc(i64, ptr, ptr)`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"alloca [16 x i8]", "llvm.memset.p0.i64"},
 			absent:   []string{"@runtime.alloc"},
 		},
@@ -140,7 +138,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{`section ".data"`},
 		},
 		{
@@ -153,7 +151,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{`section ".bss"`},
 		},
 		{
@@ -164,7 +162,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Sections: map[string]string{"my_func": "kprobe/sys_open"}, Stdout: io.Discard},
+			opts:     Options{Sections: map[string]string{"my_func": "kprobe/sys_open"}},
 			contains: []string{`section "kprobe/sys_open"`},
 		},
 		{
@@ -175,7 +173,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{`section "license"`, `c"GPL\00"`},
 		},
 		{
@@ -191,7 +189,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:   Options{Stdout: io.Discard},
+			opts:   Options{},
 			absent: []string{"@runtime.runMain"},
 		},
 		{
@@ -206,7 +204,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{`section ".maps"`},
 		},
 		{
@@ -222,7 +220,7 @@ define i32 @handler_b(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Programs: []string{"handler_a"}, Stdout: io.Discard},
+			opts:     Options{Programs: []string{"handler_a"}},
 			contains: []string{"@handler_a"},
 		},
 		{
@@ -233,7 +231,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:    Options{Programs: []string{"nonexistent"}, Stdout: io.Discard},
+			opts:    Options{Programs: []string{"nonexistent"}},
 			wantErr: "not found in IR",
 		},
 		{
@@ -244,7 +242,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Verbose: true, Stdout: io.Discard},
+			opts:     Options{Verbose: true},
 			contains: []string{`target triple = "bpf"`},
 		},
 		{
@@ -258,7 +256,7 @@ entry:
 }
 
 declare i64 @main.bpfFakeHelper(ptr)`,
-			opts:    Options{Stdout: io.Discard},
+			opts:    Options{},
 			wantErr: "unknown BPF helper",
 		},
 		{
@@ -274,7 +272,7 @@ entry:
   %0 = load ptr, ptr @main.events
   ret i32 0
 }`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"@events"},
 			absent:   []string{"@main.events"},
 		},
@@ -293,7 +291,7 @@ entry:
 
 !0 = !DICompositeType(tag: DW_TAG_structure_type, name: "main.bpfCoreTaskStruct", size: 64, elements: !1)
 !1 = !{}`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"llvm.preserve.struct.access.index"},
 		},
 		{
@@ -315,7 +313,7 @@ declare i32 @main.bpfCoreFieldExists(ptr, ptr)
 !1 = !{!2, !3}
 !2 = !DIDerivedType(tag: DW_TAG_member, name: "Pid", size: 32, offset: 0)
 !3 = !DIDerivedType(tag: DW_TAG_member, name: "Tgid", size: 32, offset: 32)`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"llvm.bpf.preserve.field.info"},
 			absent:   []string{"@main.bpfCoreFieldExists"},
 		},
@@ -335,7 +333,7 @@ declare i32 @main.bpfCoreTypeExists(ptr, ptr)
 
 !0 = !DICompositeType(tag: DW_TAG_structure_type, name: "main.bpfCoreTaskStruct", size: 64, elements: !1)
 !1 = !{}`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"llvm.bpf.preserve.type.info"},
 			absent:   []string{"@main.bpfCoreTypeExists"},
 		},
@@ -349,7 +347,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{`section ".rodata"`},
 		},
 		{
@@ -369,7 +367,7 @@ declare i32 @main.bpfCoreFieldExists(ptr, ptr)
 !1 = !{!2, !3}
 !2 = !DIDerivedType(tag: DW_TAG_member, name: "Pid", size: 32, offset: 0)
 !3 = !DIDerivedType(tag: DW_TAG_member, name: "Tgid", size: 32, offset: 32)`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"llvm.bpf.preserve.field.info"},
 			absent:   []string{"@main.bpfCoreFieldExists"},
 		},
@@ -391,7 +389,7 @@ declare i32 @main.bpfCoreFieldExists(ptr, ptr)
 !1 = !{!2, !3}
 !2 = !DIDerivedType(tag: DW_TAG_member, name: "Pid", size: 32, offset: 0)
 !3 = !DIDerivedType(tag: DW_TAG_member, name: "Tgid", size: 32, offset: 32)`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"llvm.bpf.preserve.field.info"},
 			absent:   []string{"@main.bpfCoreFieldExists"},
 		},
@@ -406,7 +404,7 @@ entry:
 }
 
 declare i32 @main.bpfCoreFieldExists(ptr, ptr)`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"llvm.bpf.preserve.field.info"},
 			absent:   []string{"@main.bpfCoreFieldExists"},
 		},
@@ -422,7 +420,7 @@ entry:
 }
 
 declare i32 @main.bpfCoreFieldExists(ptr, ptr)`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"llvm.bpf.preserve.field.info", "__tinybpfCoreFallback"},
 			absent:   []string{"@main.bpfCoreFieldExists"},
 		},
@@ -438,7 +436,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{`section ".maps"`, `@counters`},
 			absent:   []string{`@main.counters`},
 		},
@@ -454,7 +452,7 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{`section ".maps"`, `@outer_map`},
 			absent:   []string{`@main.outer_map`},
 		},
@@ -471,7 +469,7 @@ entry:
 
 declare ptr @main.bpfRingbufReserve(ptr, i64, i64, ptr)
 declare void @main.bpfRingbufSubmit(ptr, i64, ptr)`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"inttoptr (i64 131 to ptr)", "inttoptr (i64 132 to ptr)"},
 			absent:   []string{"@main.bpfRingbufReserve", "@main.bpfRingbufSubmit"},
 		},
@@ -490,7 +488,7 @@ entry:
 }
 
 declare void @main.bpfTailCall(ptr, ptr, i32, ptr)`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"inttoptr (i64 12 to ptr)", `section ".maps"`, "@jmp_table"},
 			absent:   []string{"@main.bpfTailCall"},
 		},
@@ -507,7 +505,7 @@ entry:
 
 declare void @main.bpfSpinLock(ptr, ptr)
 declare void @main.bpfSpinUnlock(ptr, ptr)`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"inttoptr (i64 93 to ptr)", "inttoptr (i64 94 to ptr)"},
 			absent:   []string{"@main.bpfSpinLock", "@main.bpfSpinUnlock"},
 		},
@@ -519,7 +517,7 @@ define i32 @lsm_check(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts:     Options{Sections: map[string]string{"lsm_check": "lsm/bprm_check_security"}, Stdout: io.Discard},
+			opts:     Options{Sections: map[string]string{"lsm_check": "lsm/bprm_check_security"}},
 			contains: []string{`section "lsm/bprm_check_security"`},
 		},
 		{
@@ -533,7 +531,7 @@ entry:
 }
 
 declare void @main.bpfKfuncBpfCastToKernCtx(ptr, ptr)`,
-			opts:     Options{Stdout: io.Discard},
+			opts:     Options{},
 			contains: []string{"@bpf_cast_to_kern_ctx"},
 			absent:   []string{"inttoptr", "@main.bpfKfuncBpfCastToKernCtx", "@bpfKfuncBpfCastToKernCtx"},
 		},
@@ -553,7 +551,6 @@ entry:
 			opts: Options{
 				Programs: []string{"prog_a", "prog_b"},
 				Sections: map[string]string{"prog_a": "xdp", "prog_b": "tc"},
-				Stdout:   io.Discard,
 			},
 			contains: []string{`section "xdp"`, `section "tc"`, "@prog_a", "@prog_b"},
 		},
@@ -565,13 +562,13 @@ define i32 @my_func(ptr %ctx) {
 entry:
   ret i32 0
 }`,
-			opts: Options{Stdout: io.Discard},
+			opts: Options{},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			lines := strings.Split(tt.input, "\n")
-			got, err := TransformLines(context.Background(), lines, tt.opts)
+			got, err := transformLines(context.Background(), lines, tt.opts)
 			if tt.wantErr != "" {
 				if err == nil {
 					t.Fatal("expected error")
@@ -600,74 +597,54 @@ entry:
 }
 
 func TestDump(t *testing.T) {
-	tests := []struct {
-		name    string
-		dir     string
-		verbose bool
-		check   func(t *testing.T, dir string, buf *bytes.Buffer)
-	}{
-		{
-			name: "no-op when dir empty",
-			dir:  "",
-			check: func(t *testing.T, _ string, _ *bytes.Buffer) {
-				t.Helper()
-			},
-		},
-		{
-			name:    "writes file",
-			verbose: true,
-			check: func(t *testing.T, dir string, buf *bytes.Buffer) {
-				t.Helper()
-				entries, err := os.ReadDir(dir)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if len(entries) != 1 {
-					t.Fatalf("expected 1 file, got %d", len(entries))
-				}
-				if !strings.Contains(entries[0].Name(), "01-test-stage.ll") {
-					t.Errorf("unexpected filename: %s", entries[0].Name())
-				}
-				if !strings.Contains(buf.String(), "[dump-ir]") {
-					t.Error("expected verbose output")
-				}
-			},
-		},
-		{
-			name:    "bad dir logs error in verbose",
-			dir:     "/nonexistent/path/that/does/not/exist",
-			verbose: true,
-			check: func(t *testing.T, _ string, buf *bytes.Buffer) {
-				t.Helper()
-				if !strings.Contains(buf.String(), "failed to write") {
-					t.Error("expected error log in verbose mode")
-				}
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := tt.dir
-			if dir == "" && tt.name == "writes file" {
-				dir = t.TempDir()
-			}
-			var buf bytes.Buffer
-			d := newModuleDumper(dir, tt.verbose, &buf)
+	src := "target triple = \"x86_64-unknown-linux-gnu\"\ndefine i32 @my_func(ptr %ctx) {\nentry:\n  ret i32 0\n}\n"
 
-			m := mustParseMinimalModule(t)
-			d.dump("test-stage", m)
+	t.Run("no-op when dir empty", func(t *testing.T) {
+		// Running with no DumpDir should not error and produce no files.
+		lines := strings.Split(src, "\n")
+		if _, err := transformLines(context.Background(), lines, Options{}); err != nil {
+			t.Fatal(err)
+		}
+	})
 
-			tt.check(t, dir, &buf)
-		})
-	}
-}
+	t.Run("writes files", func(t *testing.T) {
+		dir := t.TempDir()
+		var buf bytes.Buffer
+		lines := strings.Split(src, "\n")
+		if _, err := transformLines(context.Background(), lines, Options{
+			DumpDir: dir,
+			Verbose: true,
+			Stdout:  &buf,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) == 0 {
+			t.Fatal("expected dump files, got none")
+		}
+		if !strings.Contains(entries[0].Name(), ".ll") {
+			t.Errorf("unexpected filename: %s", entries[0].Name())
+		}
+		if !strings.Contains(buf.String(), "[dump-ir]") {
+			t.Error("expected verbose output")
+		}
+	})
 
-func mustParseMinimalModule(t *testing.T) *ir.Module {
-	t.Helper()
-	src := "target triple = \"bpf\"\n\ndefine i32 @f(ptr %ctx) {\nentry:\n  ret i32 0\n}\n"
-	mod, err := ir.Parse(src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return mod
+	t.Run("bad dir logs error in verbose", func(t *testing.T) {
+		var buf bytes.Buffer
+		lines := strings.Split(src, "\n")
+		if _, err := transformLines(context.Background(), lines, Options{
+			DumpDir: "/nonexistent/path/that/does/not/exist",
+			Verbose: true,
+			Stdout:  &buf,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(buf.String(), "failed to write") {
+			t.Error("expected error log in verbose mode")
+		}
+	})
 }

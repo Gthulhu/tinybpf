@@ -22,24 +22,22 @@ var strippedAttrPrefixes = []string{
 
 // moduleRewriteModule sets BPF target properties and strips invalid attributes in a single pass.
 func moduleRewriteModule(m *ir.Module) error {
-	if err := retargetModule(m); err != nil {
-		return err
-	}
-	return stripAttributesModule(m)
+	retargetModule(m)
+	stripAttributesModule(m)
+	return nil
 }
 
 // retargetModule sets the module's data layout and triple to BPF targets.
-func retargetModule(m *ir.Module) error {
+func retargetModule(m *ir.Module) {
 	m.DataLayout = bpfDatalayoutValue
 	m.Triple = bpfTripleValue
-	return nil
 }
 
 // stripAttributesModule removes target-specific attributes from attribute groups
 // by tokenizing the body and filtering out BPF-invalid entries. LLVM's `opt`
 // rejects empty attribute groups (`attributes #N = {  }`), so if stripping
 // empties a group we substitute `nounwind` — benign and always true for BPF.
-func stripAttributesModule(m *ir.Module) error {
+func stripAttributesModule(m *ir.Module) {
 	for _, ag := range m.AttrGroups {
 		tokens := tokenizeAttrs(ag.Body)
 		filtered := make([]string, 0, len(tokens))
@@ -59,7 +57,6 @@ func stripAttributesModule(m *ir.Module) error {
 			ag.Modified = true
 		}
 	}
-	return nil
 }
 
 // tokenizeAttrs splits an LLVM attribute body string into individual attribute

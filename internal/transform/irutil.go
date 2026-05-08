@@ -102,30 +102,9 @@ func firstCommaArg(args string) string {
 	return strings.TrimSpace(strings.SplitN(args, ",", 2)[0])
 }
 
-// findSSADefInBody searches backward from startIdx for an SSA definition of ssaName within a 30-line window.
-func findSSADefInBody(bodyRaw []string, ssaName string, startIdx int) int {
-	prefix := ssaName + " ="
-	limit := startIdx - 30
-	if limit < 0 {
-		limit = 0
-	}
-	for j := startIdx - 1; j >= limit; j-- {
-		if strings.Contains(bodyRaw[j], prefix) {
-			return j
-		}
-	}
-	return -1
-}
-
-// instPosition identifies an instruction's location within a function's blocks.
-type instPosition struct {
-	block int
-	inst  int
-}
-
 // findSSADefInBlocks searches backward from (blockIdx, instIdx) for an instruction
 // that defines ssaName, within a 30-instruction window.
-func findSSADefInBlocks(blocks []*ir.BasicBlock, ssaName string, blockIdx, instIdx int) (*ir.Instruction, instPosition) {
+func findSSADefInBlocks(blocks []*ir.BasicBlock, ssaName string, blockIdx, instIdx int) *ir.Instruction {
 	count := 0
 	for bi := blockIdx; bi >= 0 && count < 30; bi-- {
 		startInst := len(blocks[bi].Instructions) - 1
@@ -136,11 +115,11 @@ func findSSADefInBlocks(blocks []*ir.BasicBlock, ssaName string, blockIdx, instI
 			count++
 			inst := blocks[bi].Instructions[ii]
 			if inst.SSAName == ssaName {
-				return inst, instPosition{bi, ii}
+				return inst
 			}
 		}
 	}
-	return nil, instPosition{-1, -1}
+	return nil
 }
 
 // renameInFunction replaces all occurrences of old with new in a function's

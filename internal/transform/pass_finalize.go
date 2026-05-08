@@ -18,13 +18,11 @@ const (
 var allocaSizeRe = regexp.MustCompile(`alloca \[(\d+) x i8\]`)
 
 // finalizeModule adds a GPL license if missing and removes unreferenced definitions.
-func finalizeModule(m *ir.Module, w io.Writer) error {
+func finalizeModule(m *ir.Module, w io.Writer) {
 	stripKfuncPrefixModule(m)
 	stripAbortCallsModule(m, w)
-	if err := addLicenseModule(m); err != nil {
-		return err
-	}
-	return cleanupModule(m)
+	addLicenseModule(m)
+	cleanupModule(m)
 }
 
 // stripAbortCallsModule removes `call void @abort()` instructions from function
@@ -161,36 +159,30 @@ func stripKfuncPrefixModule(m *ir.Module) {
 			newRef: "@" + newName,
 		})
 		e.Declare.Name = newName
-		e.Raw = strings.ReplaceAll(e.Raw, "@"+oldName, "@"+newName)
 	}
 	if len(renames) == 0 {
 		return
 	}
+	applyRenames(m, renames)
+	applyKfuncRenames(m, renames)
+}
+
+// applyKfuncRenames strips the trailing TinyGo context pointer from kfunc call arguments.
+func applyKfuncRenames(m *ir.Module, renames []mapRename) {
 	for _, fn := range m.Functions {
 		if fn.Removed {
 			continue
 		}
-		ir.EnsureBlocks(fn)
-		fn.Modified = true
-		applyKfuncRenames(fn, renames)
-	}
-}
-
-// applyKfuncRenames renames kfunc references in a function and strips the
-// trailing TinyGo context pointer from their call arguments.
-func applyKfuncRenames(fn *ir.Function, renames []mapRename) {
-	for _, r := range renames {
-		renameInFunction(fn, r.oldRef, r.newRef)
-	}
-	for _, block := range fn.Blocks {
-		for _, inst := range block.Instructions {
-			if inst.Kind != ir.InstCall || inst.Call == nil {
-				continue
-			}
-			for _, r := range renames {
-				if inst.Call.Callee == r.newRef {
-					inst.Call.Args = stripTrailingUndef(inst.Call.Args)
-					inst.Modified = true
+		for _, block := range fn.Blocks {
+			for _, inst := range block.Instructions {
+				if inst.Kind != ir.InstCall || inst.Call == nil {
+					continue
+				}
+				for _, r := range renames {
+					if inst.Call.Callee == r.newRef {
+						inst.Call.Args = stripTrailingUndef(inst.Call.Args)
+						inst.Modified = true
+					}
 				}
 			}
 		}
@@ -198,15 +190,15 @@ func applyKfuncRenames(fn *ir.Function, renames []mapRename) {
 }
 
 // addLicenseModule inserts a GPL license global if one is not already present.
-func addLicenseModule(m *ir.Module) error {
+func addLicenseModule(m *ir.Module) {
 	for _, g := range m.Globals {
 		if g.Section == "license" {
-			return nil
+			return
 		}
 	}
 	for _, e := range m.Entries {
 		if e.Global != nil && strings.Contains(e.Raw, `section "license"`) {
-			return nil
+			return
 		}
 	}
 	newGlobal := &ir.Global{
@@ -234,18 +226,16 @@ func addLicenseModule(m *ir.Module) error {
 	} else {
 		m.Entries = append(m.Entries, entry)
 	}
-	return nil
 }
 
 // cleanupModule removes unreferenced declares, globals, and attribute groups, then compacts entries.
-func cleanupModule(m *ir.Module) error {
+func cleanupModule(m *ir.Module) {
 	identRefs := buildModuleIdentRefs(m)
 	removeUnreferencedDeclares(m, identRefs)
 	removeUnreferencedGlobals(m, identRefs)
 	removeUnusedAttrGroups(m)
 	markOrphanedAttrCommentsInModule(m)
 	compactModuleEntries(m)
-	return nil
 }
 
 // removeUnreferencedDeclares marks declare entries as removed if no other entry references them.
