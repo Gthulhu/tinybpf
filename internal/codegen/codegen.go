@@ -5,7 +5,7 @@ import (
 	"debug/elf"
 	"fmt"
 	"go/format"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -56,8 +56,8 @@ func ExtractELFInfo(path string) (*ELFInfo, error) {
 		}
 	}
 
-	sort.Strings(info.Programs)
-	sort.Strings(info.Maps)
+	slices.Sort(info.Programs)
+	slices.Sort(info.Maps)
 
 	if len(info.Programs) == 0 {
 		return nil, fmt.Errorf("no BPF programs found in %q", path)
@@ -116,14 +116,7 @@ func exportedName(s string) string {
 
 func checkNameCollisions(info *ELFInfo) error {
 	seen := make(map[string]string)
-	for _, name := range info.Programs {
-		exported := exportedName(name)
-		if prev, ok := seen[exported]; ok {
-			return fmt.Errorf("name collision: %q and %q both map to %q", prev, name, exported)
-		}
-		seen[exported] = name
-	}
-	for _, name := range info.Maps {
+	for _, name := range append(info.Programs, info.Maps...) {
 		exported := exportedName(name)
 		if prev, ok := seen[exported]; ok {
 			return fmt.Errorf("name collision: %q and %q both map to %q", prev, name, exported)
