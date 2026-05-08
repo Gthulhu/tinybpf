@@ -31,25 +31,16 @@ func fakeToolOverrides(t *testing.T, script string) llvm.ToolOverrides {
 	}
 }
 
-func noExternalTools() pathLookup {
-	return func(string) (string, error) { return "", os.ErrNotExist }
-}
-
-func fakeExternalTools(t *testing.T, tools map[string]string) pathLookup {
+// addFakeToolsToPath creates fake external tools in a temp dir and prepends it to PATH.
+func addFakeToolsToPath(t *testing.T, tools map[string]string) {
 	t.Helper()
 	dir := t.TempDir()
-	paths := make(map[string]string, len(tools))
 	for name, script := range tools {
 		p := filepath.Join(dir, name)
 		os.WriteFile(p, []byte("#!/bin/sh\n"+script+"\n"), 0o755)
-		paths[name] = p
 	}
-	return func(name string) (string, error) {
-		if p, ok := paths[name]; ok {
-			return p, nil
-		}
-		return "", os.ErrNotExist
-	}
+	old := os.Getenv("PATH")
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+old)
 }
 
 func TestNormalizeConfig(t *testing.T) {
@@ -108,11 +99,11 @@ func TestNormalizeConfig(t *testing.T) {
 	}
 }
 
-func TestRunWith(t *testing.T) {
+func TestRun(t *testing.T) {
 	tests := []struct {
 		name        string
 		tools       func(t *testing.T) llvm.ToolOverrides
-		lookup      func(t *testing.T) pathLookup
+		setupPath   func(t *testing.T)
 		nilWriters  bool
 		wantErr     bool
 		wantStdout  []string
@@ -132,9 +123,9 @@ func TestRunWith(t *testing.T) {
 			tools: func(t *testing.T) llvm.ToolOverrides {
 				t.Helper()
 				tools := fakeToolOverrides(t, "echo fake-tool 1.0.0")
-				t.Setenv("PATH", t.TempDir())
 				return tools
 			},
+			setupPath:  func(t *testing.T) { t.Helper(); t.Setenv("PATH", t.TempDir()) },
 			wantStdout: []string{"(not found"},
 		},
 		{
@@ -206,9 +197,9 @@ func TestRunWith(t *testing.T) {
 				t.Helper()
 				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
 			},
-			lookup: func(t *testing.T) pathLookup {
+			setupPath: func(t *testing.T) {
 				t.Helper()
-				return fakeExternalTools(t, map[string]string{
+				addFakeToolsToPath(t, map[string]string{
 					"tinygo": "echo 'tinygo version 0.40.1'",
 				})
 			},
@@ -220,6 +211,7 @@ func TestRunWith(t *testing.T) {
 				t.Helper()
 				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
 			},
+			setupPath:  func(t *testing.T) { t.Helper(); t.Setenv("PATH", t.TempDir()) },
 			wantStdout: []string{"tinygo:", "(not found)", "TinyGo is not installed"},
 		},
 		{
@@ -228,9 +220,9 @@ func TestRunWith(t *testing.T) {
 				t.Helper()
 				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
 			},
-			lookup: func(t *testing.T) pathLookup {
+			setupPath: func(t *testing.T) {
 				t.Helper()
-				return fakeExternalTools(t, map[string]string{"tinygo": "exit 1"})
+				addFakeToolsToPath(t, map[string]string{"tinygo": "exit 1"})
 			},
 			wantStderr: []string{"[FAIL] tinygo"},
 		},
@@ -240,9 +232,9 @@ func TestRunWith(t *testing.T) {
 				t.Helper()
 				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
 			},
-			lookup: func(t *testing.T) pathLookup {
+			setupPath: func(t *testing.T) {
 				t.Helper()
-				return fakeExternalTools(t, map[string]string{"tinygo": "echo 'tinygo version 0.40.1' >&2"})
+				addFakeToolsToPath(t, map[string]string{"tinygo": "echo 'tinygo version 0.40.1' >&2"})
 			},
 			wantStdout: []string{"0.40.1"},
 		},
@@ -252,9 +244,9 @@ func TestRunWith(t *testing.T) {
 				t.Helper()
 				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
 			},
-			lookup: func(t *testing.T) pathLookup {
+			setupPath: func(t *testing.T) {
 				t.Helper()
-				return fakeExternalTools(t, map[string]string{"tinygo": "exit 0"})
+				addFakeToolsToPath(t, map[string]string{"tinygo": "exit 0"})
 			},
 			wantStdout: []string{"(no version output)"},
 		},
@@ -264,9 +256,9 @@ func TestRunWith(t *testing.T) {
 				t.Helper()
 				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
 			},
-			lookup: func(t *testing.T) pathLookup {
+			setupPath: func(t *testing.T) {
 				t.Helper()
-				return fakeExternalTools(t, map[string]string{
+				addFakeToolsToPath(t, map[string]string{
 					"tinygo": "echo 'tinygo version 0.40.1'",
 					"pahole": "echo 'v1.27'",
 				})
@@ -279,9 +271,9 @@ func TestRunWith(t *testing.T) {
 				t.Helper()
 				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
 			},
-			lookup: func(t *testing.T) pathLookup {
+			setupPath: func(t *testing.T) {
 				t.Helper()
-				return fakeExternalTools(t, map[string]string{
+				addFakeToolsToPath(t, map[string]string{
 					"tinygo": "echo 'tinygo version 0.40.1'",
 				})
 			},
@@ -293,9 +285,9 @@ func TestRunWith(t *testing.T) {
 				t.Helper()
 				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
 			},
-			lookup: func(t *testing.T) pathLookup {
+			setupPath: func(t *testing.T) {
 				t.Helper()
-				return fakeExternalTools(t, map[string]string{
+				addFakeToolsToPath(t, map[string]string{
 					"tinygo": "echo 'tinygo version 0.40.1'",
 					"pahole": "echo 'v1.27'",
 				})
@@ -306,9 +298,8 @@ func TestRunWith(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lookup := noExternalTools()
-			if tt.lookup != nil {
-				lookup = tt.lookup(t)
+			if tt.setupPath != nil {
+				tt.setupPath(t)
 			}
 
 			var stdout, stderr bytes.Buffer
@@ -324,7 +315,7 @@ func TestRunWith(t *testing.T) {
 				cfg.Timeout = 0
 			}
 
-			err := runWith(context.Background(), cfg, lookup)
+			err := Run(context.Background(), cfg)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error")
@@ -350,19 +341,6 @@ func TestRunWith(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestRun(t *testing.T) {
-	tools := fakeToolOverrides(t, "echo ok")
-	err := Run(context.Background(), Config{
-		Tools:   tools,
-		Stdout:  io.Discard,
-		Stderr:  io.Discard,
-		Timeout: 5 * time.Second,
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
 	}
 }
 

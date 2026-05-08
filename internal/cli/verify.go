@@ -8,15 +8,8 @@ import (
 	"github.com/kyleseneker/tinybpf/elfcheck"
 )
 
-type elfValidator func(path string) error
-
 // runVerify validates a BPF ELF object offline.
-func runVerify(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	return runVerifyWith(ctx, args, stdout, stderr, elfcheck.Validate)
-}
-
-// runVerifyWith is the testable core of runVerify with an injected ELF validator.
-func runVerifyWith(_ context.Context, args []string, stdout, stderr io.Writer, validate elfValidator) int {
+func runVerify(_ context.Context, args []string, stdout, stderr io.Writer) int {
 	var input string
 
 	fs := newFlagSet(stderr, "tinybpf verify --input <file>", "Validate a BPF ELF object offline.")
@@ -31,7 +24,7 @@ func runVerifyWith(_ context.Context, args []string, stdout, stderr io.Writer, v
 		return usageErrorf(fs, stderr, "--input is required")
 	}
 
-	if err := validate(input); err != nil {
+	if err := elfcheck.Validate(input); err != nil {
 		fmt.Fprintln(stderr, err.Error())
 		return 1
 	}

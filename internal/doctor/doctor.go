@@ -16,9 +16,6 @@ import (
 
 const minLLVMMajor = 20
 
-// pathLookup is a function that looks up a tool path by name.
-type pathLookup func(name string) (string, error)
-
 // Config holds settings for the doctor check.
 type Config struct {
 	Tools   llvm.ToolOverrides
@@ -29,11 +26,6 @@ type Config struct {
 
 // Run discovers LLVM tools and prints their resolved paths and versions.
 func Run(ctx context.Context, cfg Config) error {
-	return runWith(ctx, cfg, exec.LookPath)
-}
-
-// runWith runs the doctor check with a custom path lookup function.
-func runWith(ctx context.Context, cfg Config, lookup pathLookup) error {
 	normalizeConfig(&cfg)
 
 	tools, err := llvm.DiscoverTools(cfg.Tools)
@@ -47,7 +39,7 @@ func runWith(ctx context.Context, cfg Config, lookup pathLookup) error {
 
 	var warnings []string
 
-	if w := checkExternalTool(ctx, cfg, lookup, "tinygo", "version",
+	if w := checkExternalTool(ctx, cfg, "tinygo", "version",
 		"TinyGo is not installed; install from https://tinygo.org/getting-started/install/"); w != "" {
 		warnings = append(warnings, w)
 	}
@@ -56,7 +48,7 @@ func runWith(ctx context.Context, cfg Config, lookup pathLookup) error {
 		warnings = append(warnings, w)
 	}
 
-	if w := checkExternalTool(ctx, cfg, lookup, "pahole", "--version",
+	if w := checkExternalTool(ctx, cfg, "pahole", "--version",
 		"pahole is not installed; needed for --btf flag. Install dwarves package."); w != "" {
 		warnings = append(warnings, w)
 	}
@@ -100,9 +92,9 @@ func reportLLVMTools(ctx context.Context, cfg Config, tools llvm.Tools) int {
 }
 
 // checkExternalTool checks an external tool and returns a warning message if it is not found.
-func checkExternalTool(ctx context.Context, cfg Config, lookup pathLookup, name, versionFlag, notFoundMsg string) string {
+func checkExternalTool(ctx context.Context, cfg Config, name, versionFlag, notFoundMsg string) string {
 	label := name + ":"
-	path, _ := lookup(name)
+	path, _ := exec.LookPath(name)
 	if path == "" {
 		fmt.Fprintf(cfg.Stdout, "  %-14s (not found)\n", label)
 		return notFoundMsg
