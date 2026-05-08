@@ -82,13 +82,10 @@ kp, err := link.Kprobe("do_sys_openat2", objs.MyProbe, nil)
 
 ### Prerequisites
 
-| Dependency | Version | Required |
-|------------|---------|----------|
-| Go | 1.24+ | Yes |
-| TinyGo | 0.40+ | Yes |
-| LLVM (`llvm-link`, `opt`, `llc`) | 20+ | Yes |
-| `llvm-ar`, `llvm-objcopy` | 20+ | For `.a` / `.o` inputs |
-| `pahole` | | For BTF injection |
+You need Go 1.24+, TinyGo 0.40+, and LLVM 20+ (`llvm-link`, `opt`, `llc`, plus
+`llvm-ar` / `llvm-objcopy` for archive and object inputs, and `pahole` for
+`--btf`). The canonical version list lives in
+[Support Matrix](docs/support-matrix.md).
 
 Or install everything at once:
 

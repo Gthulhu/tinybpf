@@ -6,19 +6,12 @@ installation only.
 
 ## Prerequisites
 
-| Dependency | Version | Required | Purpose |
-|------------|---------|----------|---------|
-| Go | 1.24+ | Yes | Build `tinybpf` and userspace loaders |
-| TinyGo | 0.40+ | Yes | Compile Go to LLVM IR |
-| `llvm-link` | 20+ | Yes | Link IR modules |
-| `opt` | 20+ | Yes | Optimization pass pipeline |
-| `llc` | 20+ | Yes | BPF code generation |
-| `llvm-ar` | 20+ | For `.a` inputs | Expand archive inputs |
-| `llvm-objcopy` | 20+ | For `.o` inputs | Extract embedded bitcode |
-| `pahole` | | For `--btf` | BTF metadata injection |
-
-System LLVM must be >= the major version bundled with TinyGo (TinyGo 0.40.x
-bundles LLVM 20).
+The canonical, version-tested prerequisites list lives in
+[Support Matrix](support-matrix.md). At a minimum you need Go 1.24+,
+TinyGo 0.40+, and LLVM 20+ (`llvm-link`, `opt`, `llc`); `llvm-ar` /
+`llvm-objcopy` are required for archive and object inputs, and `pahole` is
+required when building with `--btf`. System LLVM must be >= the major version
+bundled with TinyGo (TinyGo 0.40.x bundles LLVM 20).
 
 - **Linux**: full support -- compile and load BPF programs.
 - **macOS**: compile only. Loading into the kernel requires Linux; use a QEMU

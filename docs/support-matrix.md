@@ -1,18 +1,26 @@
 # Support Matrix
 
-Tested versions for `tinybpf`.
+Tested versions for `tinybpf`. This page is the canonical prerequisites list; other docs link here.
 
 ## Toolchain
 
-| Dependency | Versions | Notes |
-|------------|----------|-------|
-| Go | 1.24.x, 1.25.x | |
-| TinyGo | 0.40.1 | Bundles LLVM 20.1.1 |
-| LLVM | 20, 21, 22 | System LLVM must be >= TinyGo's bundled major |
-| bpftool | 7.4.0 | Used for verifier validation on Linux |
+| Dependency | Versions | Required | Purpose |
+|------------|----------|----------|---------|
+| Go | 1.24.x, 1.25.x | Yes | Build `tinybpf` and userspace loaders |
+| TinyGo | 0.40.1 | Yes | Compile Go to LLVM IR (bundles LLVM 20.1.1) |
+| `llvm-link` | 20, 21, 22 | Yes | Link IR modules |
+| `opt` | 20, 21, 22 | Yes | Optimization pass pipeline |
+| `llc` | 20, 21, 22 | Yes | BPF code generation |
+| `llvm-ar` | 20, 21, 22 | For `.a` inputs | Expand archive inputs |
+| `llvm-objcopy` | 20, 21, 22 | For `.o` inputs and kfunc BTF augmentation | Extract embedded bitcode; rewrite `.BTF` section |
+| `pahole` | recent | For `--btf` | BTF metadata injection |
+| `bpftool` | 7.4.0 | Optional | Verifier debugging on Linux; required for the project's e2e and CI workflows, not for end users |
 
-TinyGo 0.40.x emits LLVM 20 IR; LLVM 18/19 cannot parse it. LLVM 20, 21, and
-22 are forward-compatible.
+System LLVM must be >= TinyGo's bundled major version. TinyGo 0.40.x emits
+LLVM 20 IR; LLVM 18/19 cannot parse it. LLVM 20, 21, and 22 are
+forward-compatible. The full allowed-tool basename list lives in
+`internal/llvm/runner.go`; `tinybpf doctor` (`internal/doctor/doctor.go`)
+checks each entry at runtime.
 
 ## Platforms
 
