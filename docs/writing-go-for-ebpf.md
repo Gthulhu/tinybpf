@@ -23,7 +23,7 @@ Only a subset of Go is compatible with the BPF sandbox.
 
 | Feature | Why |
 |---------|-----|
-| Heap allocation (`new`, `make`, `append`) | No heap in BPF; `tinybpf` rewrites `runtime.alloc` to stack, but explicit heap use fails |
+| Heap allocation (`new`, `make`, `append`) | No heap in BPF; `tinybpf` rewrites `runtime.alloc` to stack via the [`replace-alloc` pass](architecture.md#ir-transformation-pipeline), but explicit heap use fails |
 | Strings | Use `[N]byte` arrays |
 | Interfaces | Require runtime type dispatch |
 | Goroutines and channels | No concurrency in BPF |
@@ -49,7 +49,6 @@ type bpfMapDef struct {
     ValueSize  uint32
     MaxEntries uint32
     MapFlags   uint32
-    Pinning    uint32 // optional: 0 = none, 1 = LIBBPF_PIN_BY_NAME
 }
 
 var events = bpfMapDef{Type: 27, MaxEntries: 1 << 24} // BPF_MAP_TYPE_RINGBUF
@@ -104,6 +103,10 @@ func main() {}
 ## Supported BPF helpers
 
 IDs from `___BPF_FUNC_MAPPER` in `include/uapi/linux/bpf.h`, auto-generated via `go generate` (pinned to kernel v6.18). The helper list is frozen at 211 entries; new kernel extensions use kfuncs instead. Unrecognized helpers produce an error during transformation with fuzzy-match suggestions.
+
+The categories below show the most commonly used helpers grouped by function.
+For the complete 211-entry table, see `internal/transform/bpfhelpers_gen.go`
+(generated; do not hand-edit).
 
 ### Map operations
 
@@ -267,7 +270,7 @@ IDs from `___BPF_FUNC_MAPPER` in `include/uapi/linux/bpf.h`, auto-generated via 
 |---------|-------------|---:|
 | `bpfTailCall` | `bpf_tail_call` | 12 |
 
-The full list of 211 helpers is generated from `include/uapi/linux/bpf.h`. Only commonly used helpers are shown above. See the [kernel BPF header](https://github.com/torvalds/linux/blob/master/include/uapi/linux/bpf.h) for the complete set.
+For the upstream definition see the [kernel BPF header](https://github.com/torvalds/linux/blob/master/include/uapi/linux/bpf.h); the generated `internal/transform/bpfhelpers_gen.go` mirrors that table.
 
 ## CO-RE (Compile Once -- Run Everywhere)
 
@@ -409,14 +412,28 @@ func incrementCounter(idx uint32) {
 
 ### Pinned maps
 
-Add a `Pinning` field set to `1` (`LIBBPF_PIN_BY_NAME`) to persist a map at `/sys/fs/bpf/<name>`:
+The default `bpfMapDef` shape (above) covers the common case. To pin a map
+at `/sys/fs/bpf/<name>`, declare an extended struct that adds a `Pinning`
+field and set it to `1` (`LIBBPF_PIN_BY_NAME`):
 
 ```go
+type bpfMapDef struct {
+    Type       uint32
+    KeySize    uint32
+    ValueSize  uint32
+    MaxEntries uint32
+    MapFlags   uint32
+    Pinning    uint32 // 0 = none, 1 = LIBBPF_PIN_BY_NAME
+}
+
 var shared_state = bpfMapDef{
     Type: 1, KeySize: 4, ValueSize: 8, MaxEntries: 1024,
     Pinning: 1,
 }
 ```
+
+`tinybpf` recognizes `Pinning` (and `InnerMapFd`) as optional `bpfMapDef`
+fields when present.
 
 ## kfuncs (kernel functions)
 
@@ -453,9 +470,14 @@ The transform pipeline preserves kfunc extern declarations (instead of rewriting
 
 ## Known limitations
 
+### Build / host limits
+
 - **LLVM version must be >= TinyGo's bundled LLVM.** TinyGo 0.40.x bundles LLVM 20. See [LLVM version mismatch](troubleshooting.md#llvm-version-mismatch) for distro-specific install notes (e.g. Ubuntu 24.04 ships LLVM 18 by default).
 - **macOS: compile only.** The build pipeline works on macOS, but loading programs into the kernel requires Linux.
+
+### Design limits
+
 - **struct_ops programs are not supported.** BPF struct_ops require function pointers as struct members, which Go/TinyGo cannot express. This is a fundamental language limitation.
 - **Iterator programs (`iter/`) are not supported.** BPF iterators rely on iterator-specific context struct handling and `bpf_iter_*` kfunc sequencing that tinybpf does not implement. Passing `--program-type iter` or an `iter/` section is rejected with an explicit error. Not implemented; use C + libbpf for iterators.
-- **Stack usage is estimated, not exact.** tinybpf warns when `alloca` instructions approach the 512-byte BPF stack limit, but the estimate does not account for register spills or call frame overhead. The kernel verifier is the authoritative check.
+- **Stack usage is estimated, not exact.** tinybpf warns when `alloca` instructions approach the 512-byte BPF stack limit, but the estimate does not account for register spills or call frame overhead. The BPF verifier is the authoritative check.
 
