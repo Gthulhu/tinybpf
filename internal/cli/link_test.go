@@ -65,7 +65,7 @@ func TestRunLink(t *testing.T) {
 				t.Helper()
 				tmp := t.TempDir()
 				cfgPath := filepath.Join(tmp, "tinybpf.json")
-				os.WriteFile(cfgPath, []byte(`{"build":{"custom_passes": ["-inline;rm"]}}`), 0o644)
+				os.WriteFile(cfgPath, []byte(`{"build":{"custom_passes": ["-inline;rm"]}}`), 0o600)
 				return []string{
 					"link", "--input", "/dev/null",
 					"--output", filepath.Join(tmp, "out.o"),
@@ -81,7 +81,7 @@ func TestRunLink(t *testing.T) {
 				t.Helper()
 				tmp := t.TempDir()
 				cfgPath := filepath.Join(tmp, "tinybpf.json")
-				os.WriteFile(cfgPath, []byte(`{"build":{"custom_passes": ["inline", "dse"]}}`), 0o644)
+				os.WriteFile(cfgPath, []byte(`{"build":{"custom_passes": ["inline", "dse"]}}`), 0o600)
 				return []string{
 					"link", "--input", "/dev/null",
 					"--output", filepath.Join(tmp, "out.o"),
@@ -96,14 +96,14 @@ func TestRunLink(t *testing.T) {
 			setup: func(t *testing.T) []string {
 				t.Helper()
 				tmp := t.TempDir()
-				toolDir := fakeToolDir(t)
+				toolDir := testutil.FakeToolDir(t)
 				input := filepath.Join(tmp, "input.ll")
-				os.WriteFile(input, []byte(testIR("handle_connect")), 0o644)
+				os.WriteFile(input, []byte(testutil.SampleIR("handle_connect")), 0o600)
 				return append([]string{
 					"link", "--input", input,
 					"--output", filepath.Join(tmp, "out.o"),
 					"--verbose",
-				}, fakeLLVMArgs(toolDir)...)
+				}, testutil.FakeLLVMArgs(toolDir)...)
 			},
 			wantCode: 0,
 			wantOut:  "wrote",

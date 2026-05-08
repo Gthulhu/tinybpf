@@ -61,18 +61,18 @@ func TestRunBuildHappyPath(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ir := testIR(tt.funcName)
+			ir := testutil.SampleIR(tt.funcName)
 			dir := t.TempDir()
-			toolDir := fakeToolDir(t)
+			toolDir := testutil.FakeToolDir(t)
 
 			irFile := filepath.Join(dir, "program.ll")
-			if err := os.WriteFile(irFile, []byte(ir), 0o644); err != nil {
+			if err := os.WriteFile(irFile, []byte(ir), 0o600); err != nil {
 				t.Fatal(err)
 			}
 
 			args := append([]string{
 				"link", "--input", irFile, "--output", filepath.Join(dir, "out.o"), "--verbose",
-			}, fakeLLVMArgs(toolDir)...)
+			}, testutil.FakeLLVMArgs(toolDir)...)
 
 			stdout, stderr, code := runCLI(t, args...)
 			if code != 0 {
