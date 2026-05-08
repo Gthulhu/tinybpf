@@ -563,6 +563,111 @@ attributes #0 = { noreturn }
 	}
 }
 
+func TestRewriteUnreachableModule(t *testing.T) {
+	tests := []struct {
+		name       string
+		retType    string
+		body       string
+		wantRet    string
+		wantNoTrap bool
+		wantDiag   bool
+	}{
+		{
+			name:     "void return replaces unreachable",
+			retType:  "void",
+			body:     "entry:\n  unreachable",
+			wantRet:  "ret void",
+			wantDiag: true,
+		},
+		{
+			name:     "i32 return replaces unreachable",
+			retType:  "i32",
+			body:     "entry:\n  unreachable",
+			wantRet:  "ret i32 0",
+			wantDiag: true,
+		},
+		{
+			name:     "ptr return replaces unreachable",
+			retType:  "ptr",
+			body:     "entry:\n  unreachable",
+			wantRet:  "ret ptr null",
+			wantDiag: true,
+		},
+		{
+			name:     "no unreachable is no-op",
+			retType:  "i32",
+			body:     "entry:\n  ret i32 0",
+			wantDiag: false,
+		},
+		{
+			name:       "strips llvm.trap call",
+			retType:    "i32",
+			body:       "entry:\n  tail call void @llvm.trap()\n  unreachable",
+			wantRet:    "ret i32 0",
+			wantNoTrap: true,
+			wantDiag:   true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fn := &ir.Function{
+				Name:    "test_fn",
+				RetType: tt.retType,
+				Raw:     "define " + tt.retType + " @test_fn() {",
+				BodyRaw: strings.Split(tt.body, "\n"),
+			}
+			trapDecl := &ir.Declare{Name: "llvm.trap", Raw: "declare void @llvm.trap()"}
+			m := &ir.Module{
+				Functions: []*ir.Function{fn},
+				Entries: []ir.TopLevelEntry{
+					{Kind: ir.TopDeclare, Declare: trapDecl, Raw: trapDecl.Raw},
+					{Kind: ir.TopFunction, Function: fn, Raw: fn.Raw},
+				},
+			}
+			var buf bytes.Buffer
+			if err := rewriteUnreachableModule(m, &buf); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			diag := buf.String()
+			if tt.wantDiag && !strings.Contains(diag, "rewrote") {
+				t.Errorf("expected rewrite diagnostic, got %q", diag)
+			}
+			if !tt.wantDiag && diag != "" {
+				t.Errorf("expected no diagnostic, got %q", diag)
+			}
+			ir.EnsureBlocks(fn)
+			if tt.wantRet != "" && !blockContainsRaw(fn, tt.wantRet) {
+				t.Errorf("expected instruction %q in function body", tt.wantRet)
+			}
+			if tt.wantNoTrap && blockContainsTrap(fn) {
+				t.Error("llvm.trap call survived")
+			}
+		})
+	}
+}
+
+func blockContainsRaw(fn *ir.Function, want string) bool {
+	for _, block := range fn.Blocks {
+		for _, inst := range block.Instructions {
+			if strings.TrimSpace(inst.Raw) == want {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func blockContainsTrap(fn *ir.Function) bool {
+	for _, block := range fn.Blocks {
+		for _, inst := range block.Instructions {
+			if isTrapCall(inst) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func TestWarnStackUsage(t *testing.T) {
 	tests := []struct {
 		name    string

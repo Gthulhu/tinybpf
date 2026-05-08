@@ -48,6 +48,130 @@ func stripAbortCallsModule(m *ir.Module, w io.Writer) {
 	}
 }
 
+// PostOptScrub runs the two post-opt cleanup passes on m: strip @abort and
+// @llvm.trap calls, then replace unreachable terminators with default returns.
+// It is exported for use by package pipeline after the opt stage.
+func PostOptScrub(m *ir.Module, w io.Writer) error {
+	stripAbortCallsModule(m, w)
+	return rewriteUnreachableModule(m, w)
+}
+
+// rewriteUnreachableModule strips @llvm.trap calls and replaces unreachable
+// terminators with a default ret appropriate to the enclosing function's return
+// type. opt re-introduces these on TinyGo panic paths; the BPF llc backend
+// rejects both constructs. A diagnostic is emitted when rewrites occur.
+func rewriteUnreachableModule(m *ir.Module, w io.Writer) error {
+	total := 0
+	for _, fn := range m.Functions {
+		if fn.Removed {
+			continue
+		}
+		total += rewriteUnreachableInFunction(fn)
+	}
+	removeTrapDeclare(m)
+	if total > 0 && w != nil {
+		fmt.Fprintf(w, "[opt-scrub] rewrote %d TinyGo panic path(s) to return default values; "+
+			"the BPF kernel verifier will reject the program if such a path is reachable at runtime\n", total)
+	}
+	return nil
+}
+
+// rewriteUnreachableInFunction strips @llvm.trap calls and replaces unreachable
+// instructions with default ret instructions in fn's blocks, returning the count
+// of rewrites performed.
+func rewriteUnreachableInFunction(fn *ir.Function) int {
+	ir.EnsureBlocks(fn)
+	count := 0
+	retStmt := defaultRetForType(fn.RetType)
+	for _, block := range fn.Blocks {
+		kept := block.Instructions[:0]
+		for _, inst := range block.Instructions {
+			if isTrapCall(inst) {
+				count++
+				continue
+			}
+			if isUnreachable(inst) {
+				indent := leadingWhitespace(inst.Raw)
+				inst.Raw = indent + retStmt
+				inst.Modified = true
+				count++
+			}
+			kept = append(kept, inst)
+		}
+		block.Instructions = kept
+	}
+	if count > 0 {
+		fn.Modified = true
+	}
+	return count
+}
+
+// removeTrapDeclare marks `declare void @llvm.trap()` as removed.
+func removeTrapDeclare(m *ir.Module) {
+	for i := range m.Entries {
+		e := &m.Entries[i]
+		if e.Removed || e.Kind != ir.TopDeclare || e.Declare == nil {
+			continue
+		}
+		if e.Declare.Name == "llvm.trap" {
+			e.Removed = true
+		}
+	}
+}
+
+// isTrapCall reports whether inst is a call to @llvm.trap.
+func isTrapCall(inst *ir.Instruction) bool {
+	if inst.Kind == ir.InstCall && inst.Call != nil && inst.Call.Callee == "@llvm.trap" {
+		return true
+	}
+	return isTrapCallLine(inst.Raw)
+}
+
+// isTrapCallLine reports whether a raw IR line is a direct call to @llvm.trap.
+func isTrapCallLine(line string) bool {
+	s := strings.TrimSpace(line)
+	for _, pfx := range []string{"tail ", "notail ", "musttail "} {
+		if strings.HasPrefix(s, pfx) {
+			s = s[len(pfx):]
+			break
+		}
+	}
+	if !strings.HasPrefix(s, "call ") {
+		return false
+	}
+	rest := strings.TrimSpace(s[len("call "):])
+	if !strings.HasPrefix(rest, "void ") {
+		return false
+	}
+	rest = strings.TrimSpace(rest[len("void "):])
+	return strings.HasPrefix(rest, "@llvm.trap(")
+}
+
+// isUnreachable reports whether inst is an unreachable terminator.
+func isUnreachable(inst *ir.Instruction) bool {
+	s := strings.TrimSpace(inst.Raw)
+	return s == "unreachable" || strings.HasPrefix(s, "unreachable ")
+}
+
+// leadingWhitespace returns the leading whitespace characters of line.
+func leadingWhitespace(line string) string {
+	return line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+}
+
+// defaultRetForType returns a ret instruction for the given LLVM return type.
+func defaultRetForType(retType string) string {
+	switch retType {
+	case "", "void":
+		return "ret void"
+	case "ptr":
+		return "ret ptr null"
+	case "float", "double", "half":
+		return "ret " + retType + " 0.0"
+	default:
+		return "ret " + retType + " 0"
+	}
+}
+
 // stripAbortFromFunction removes @abort calls from fn's blocks (or BodyRaw as
 // a fallback when blocks are unavailable) and returns the number of calls removed.
 func stripAbortFromFunction(fn *ir.Function) int {
