@@ -110,7 +110,7 @@ make setup    # install all dependencies
 make doctor   # verify toolchain
 ```
 
-See [Getting Started](docs/getting-started.md) for toolchain install details.
+See [Toolchain Install](docs/getting-started.md) for details.
 
 ## Examples
 
@@ -185,7 +185,7 @@ See the [`Request`](https://pkg.go.dev/github.com/kyleseneker/tinybpf#Request) d
 
 | Document | Description |
 |----------|-------------|
-| [Getting Started](docs/getting-started.md) | Toolchain prerequisites and install |
+| [Toolchain Install](docs/getting-started.md) | Toolchain prerequisites and install |
 | [Writing Go for eBPF](docs/writing-go-for-ebpf.md) | Language constraints, helpers, CO-RE, kfuncs |
 | [CLI Reference](docs/cli-reference.md) | Every command, flag, and default |
 | [Config Reference](docs/config-reference.md) | `tinybpf.json` schema and merge rules |
