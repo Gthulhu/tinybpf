@@ -1,5 +1,7 @@
 .PHONY: help build test bench cover vet fmt lint check clean doctor setup vm sync e2e example
 
+.DEFAULT_GOAL := build
+
 BIN := tinybpf
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/kyleseneker/tinybpf/internal/cli.Version=$(VERSION)
