@@ -23,7 +23,7 @@ vet:
 fmt:
 	gofmt -w .
 
-lint: vet
+lint:
 	golangci-lint run ./...
 
 check: lint test
