@@ -71,14 +71,15 @@ tinybpf init <name>
 
 **Positional argument:** Project name (e.g. `xdp_filter`).
 
-Generates:
+Generates (in the current directory):
 
 - `tinybpf.json` -- build config with output path and program-to-section mapping
 - `bpf/<name>.go` -- BPF program with map definition, helper declaration, and exported entry point
 - `bpf/<name>_stub.go` -- `//go:build !tinygo` stub for IDE compatibility
-- `Makefile` -- runs `tinybpf build --verbose ./bpf`
+- `gen.go` -- `go:generate` directives for `tinybpf build` and `tinybpf generate`
+- `Makefile` -- defines `build`, `generate`, and `clean` targets that drive `tinybpf build` and `tinybpf generate`
 
-No additional flags.
+`init` writes into the current directory and refuses to overwrite an existing file. No additional flags.
 
 ---
 
@@ -165,7 +166,7 @@ Remove all cached build artifacts from the content-addressed build cache.
 tinybpf clean-cache
 ```
 
-Cache location: `$XDG_CACHE_HOME/tinybpf` (defaults to `~/.cache/tinybpf`). No additional flags.
+Cache location: `$XDG_CACHE_HOME/tinybpf/v1` (defaults to `~/.cache/tinybpf/v1`). The trailing `v1` is a cache-format-version segment; bumping it invalidates the entire cache when the on-disk layout changes. No additional flags.
 
 ---
 

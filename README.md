@@ -40,10 +40,14 @@ The output is a standard BPF ELF object compatible with [`cilium/ebpf`](https://
 
 ```bash
 # Scaffold, build, and generate a typed loader
-tinybpf init my_probe && cd my_probe
+mkdir my_probe && cd my_probe
+tinybpf init my_probe
 make build
 make generate
 ```
+
+`tinybpf init` writes the project skeleton (`tinybpf.json`, `bpf/<name>.go`,
+`bpf/<name>_stub.go`, `gen.go`, `Makefile`) into the current directory.
 
 Write your BPF program in Go:
 
