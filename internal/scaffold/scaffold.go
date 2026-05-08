@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/kyleseneker/tinybpf/config"
 )
 
 // Config holds settings for project scaffolding.
@@ -47,7 +49,7 @@ func Run(cfg Config) error {
 // buildPlan returns the list of files to create for a new project.
 func buildPlan(dir, bpfDir, program string) []plannedFile {
 	return []plannedFile{
-		{filepath.Join(dir, "tinybpf.json"), projectConfig(program)},
+		{filepath.Join(dir, config.Filename), projectConfig(program)},
 		{filepath.Join(bpfDir, program+".go"), programGo(program)},
 		{filepath.Join(bpfDir, program+"_stub.go"), programStubGo()},
 		{filepath.Join(dir, "gen.go"), genGo(program)},
