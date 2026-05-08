@@ -87,6 +87,21 @@ install LLVM tools or pass --llvm-link explicitly
 
 **Fix:** Install LLVM or provide explicit paths. See [LLVM version mismatch](#llvm-version-mismatch) above.
 
+### Stage `input-normalization` -- INPUT_FAILED
+
+`tinybpf` could not normalize an input file (extract bitcode from a `.o`,
+expand a `.a` archive, or stage a raw `.ll` / `.bc`).
+
+**Common causes:**
+- Unsupported input extension (only `.ll`, `.bc`, `.o`, `.a` are accepted).
+- `.o` was produced without embedded bitcode and `llvm-objcopy` cannot
+  extract a `.llvmbc` section.
+- `.a` archive is empty or contains nothing `llvm-ar` can extract.
+
+**Fix:** Pass IR-bearing inputs. For `.o` files compiled by Clang, use
+`-flto=thin` or `-flto` so a `.llvmbc` section is present. For TinyGo
+output, prefer `.ll` or `.bc` directly.
+
 ### Stage `llvm-link` -- TOOL_EXECUTION_FAILED
 
 The input IR modules could not be linked together.
@@ -105,6 +120,7 @@ The IR rewrite step failed. This is the `tinybpf`-specific transformation that c
 **Common causes:**
 - Input IR was not produced by TinyGo (or was compiled without `-gc=none -scheduler=none -panic=trap -opt=1`)
 - Input uses an unrecognized BPF helper name (error includes "did you mean?" suggestions)
+- A `bpfKfunc`-prefixed extern does not match any kernel BTF `FUNC` entry on the build host (see [kfunc not found](#kfunc-not-found-in-kernel-btf))
 - IR structure does not match expected TinyGo output patterns
 
 **Fix:**
@@ -113,8 +129,9 @@ The IR rewrite step failed. This is the `tinybpf`-specific transformation that c
    tinygo build -gc=none -scheduler=none -panic=trap -opt=1 -o program.ll ./bpf
    ```
 2. Check that BPF helper declarations use recognized names (see [Writing Go for eBPF](writing-go-for-ebpf.md#supported-bpf-helpers)).
-3. Use `--keep-temp` to inspect the linked IR before transformation.
-4. Use `--dump-ir` to see the IR after each transform pass and isolate which pass introduced the problem.
+3. If using `bpfKfunc`-prefixed externs, ensure the name matches a kernel BTF `FUNC` entry (`bpfKfuncBpfTaskFromPid` resolves to `bpf_task_from_pid`).
+4. Use `--keep-temp` to inspect the linked IR before transformation.
+5. Use `--dump-ir` to see the IR after each transform pass and isolate which pass introduced the problem.
 
 ### Stage `opt` -- TOOL_EXECUTION_FAILED
 
@@ -138,11 +155,66 @@ BPF code generation failed.
 
 **Fix:** Inspect the optimized IR (`03-optimized.ll` in the temp directory) and check for constructs listed in [unsupported features](writing-go-for-ebpf.md#unsupported). File an issue if the IR looks correct but `llc` rejects it.
 
+### Stage `finalize` -- FINALIZE_FAILED
+
+`tinybpf` could not write the codegen object to the output path.
+
+**Common causes:**
+- Output directory is not writable.
+- Output path collides with a directory.
+
+**Fix:** Check `--output` / `build.output`. Run with `--verbose` to see the
+exact path being written.
+
+### Stage `btf` -- BTF_FAILED
+
+`pahole -J` could not inject BTF, or the kfunc BTF augmentation step
+failed.
+
+**Common causes:**
+- `pahole` is missing or older than the version that supports `-J`. Run
+  `tinybpf doctor` to confirm.
+- `--btf` was passed but the input IR has no DWARF (TinyGo emits DWARF for
+  user code only; extern-only declarations are augmented separately, see
+  [kfunc not found](#kfunc-not-found-in-kernel-btf)).
+- Building on a host without `/sys/kernel/btf/vmlinux` (macOS): kfunc
+  augmentation is skipped silently and produces a notice in `--verbose`.
+
+**Fix:** Install or upgrade `pahole`, or build on a Linux host with
+`CONFIG_DEBUG_INFO_BTF=y` if you need kfunc resolution at load time.
+
 ### Stage `elf-validate` -- ELF_VALIDATION_FAILED
 
 The output file is not a valid BPF ELF object.
 
 **Fix:** This usually indicates a problem in an earlier stage. Use `--keep-temp --verbose` and inspect each intermediate file. The output should be `ELF 64-bit LSB relocatable, eBPF`.
+
+### kfunc not found in kernel BTF
+
+When kfunc resolution fails the BTF stage emits an error like:
+
+```
+stage "btf" failed: kfunc "bpf_task_from_pid" not found in kernel BTF
+--- hint ---
+ensure the kernel registers it (kernel >= 6.1 for task kfuncs)
+```
+
+**Common causes:**
+- The kfunc name does not match a kernel BTF `FUNC` entry (typo, or the
+  kfunc was added in a newer kernel than the build host runs).
+- Building on a host without `/sys/kernel/btf/vmlinux` (e.g. macOS) -- the
+  augmentation step is silently skipped, and the resulting object will not
+  load on a Linux target that expects the kfunc.
+- Kernel was built without `CONFIG_DEBUG_INFO_BTF=y`.
+
+**Fix:**
+
+- Confirm the kfunc name matches the kernel BTF entry exactly: the
+  `bpfKfunc` Go prefix is stripped and the rest is converted to
+  snake_case. `bpfKfuncBpfTaskFromPid` -> `bpf_task_from_pid`.
+- Build on a Linux host with kernel BTF available, or downgrade to a kernel
+  that registers the kfunc you need (task kfuncs require kernel >= 6.1).
+- See `internal/pipeline/btf.go` for the augmentation logic.
 
 ## Verifier issues
 
@@ -164,22 +236,33 @@ After `tinybpf` produces a `.o` file, the Linux kernel's BPF verifier must accep
 
 ### Common verifier rejections
 
+Wording in the table below is approximate; exact strings vary across kernel
+versions. Match on the keywords, not the punctuation.
+
 | Rejection | Likely cause | Fix |
 |-----------|-------------|-----|
 | `unreachable insn` | Dead code after a return | Simplify control flow; avoid unreachable paths |
 | `invalid mem access` | Dereferencing a pointer without null check | Add bounds/null checks before pointer use |
 | `back-edge from insn` | Unbounded loop | Use bounded `for` loops with a fixed iteration count |
 | `R0 !read_ok` | Missing return value | Ensure all paths return `int32` |
-| `helper call not allowed` | Helper requires GPL license | Ensure `tinybpf` injects the GPL license section (default behavior) |
+| `helper call is not allowed in probe` (or similar) | Helper requires a GPL-licensed program | tinybpf injects `license = "GPL"` by default; do not override unless you know your helpers permit it |
 
 ### BPF CPU version
 
-If the verifier rejects instructions, try a different BPF CPU version:
+If the verifier rejects instructions, try a different BPF CPU version. Each
+level adds new instructions; the kernel must support them:
+
+| `--cpu` | Adds | Minimum kernel |
+|---------|------|----------------|
+| `v1` | base BPF instruction set | 3.18 |
+| `v2` | jump-with-immediate, signed compare | 4.14 |
+| `v3` (default) | ALU32, JMP32, zero-extension | 5.1 |
+| `v4` | bswap, sign-extension load/move, gotol | 6.6 |
 
 ```bash
 tinybpf build --cpu v2 ./bpf   # more conservative instruction set
-tinybpf build --cpu v3 ./bpf   # default; ALU32, JMP32
-tinybpf build --cpu v4 ./bpf   # latest features (requires newer kernel)
+tinybpf build --cpu v3 ./bpf   # default
+tinybpf build --cpu v4 ./bpf   # requires kernel 6.6+
 ```
 
 ## Platform-specific
@@ -201,7 +284,9 @@ sudo make e2e    # full validation
 
 Ubuntu 24.04 ships LLVM 18 by default. TinyGo 0.40.x requires LLVM 20+. See [LLVM version mismatch](#llvm-version-mismatch) for installation instructions.
 
-## Debugging flags summary
+## Debugging summary
+
+### Debugging flags
 
 | Flag | Purpose |
 |------|---------|
@@ -209,5 +294,10 @@ Ubuntu 24.04 ships LLVM 18 by default. TinyGo 0.40.x requires LLVM 20+. See [LLV
 | `--dump-ir` | Write numbered `.ll` file after each transform pass |
 | `--keep-temp` | Preserve all intermediate files |
 | `--tmpdir <dir>` | Set a specific directory for intermediates |
+
+### Debugging commands
+
+| Command | Purpose |
+|---------|---------|
 | `tinybpf doctor` | Diagnose toolchain installation |
 | `tinybpf verify` | Validate a BPF ELF object offline |
