@@ -33,7 +33,7 @@ tinybpf build [flags] <package>
 |------|---------|-------------|
 | `--tinygo` | *(PATH lookup)* | Path to `tinygo` binary |
 
-Also accepts all [shared pipeline flags](#shared-pipeline-flags) and [tool path overrides](#tool-path-overrides).
+Also accepts all [shared pipeline flags](#shared-pipeline-flags) and [tool path overrides](#tool-path-overrides). For project-wide settings via `--config`, see the [shared pipeline flags](#shared-pipeline-flags) table.
 
 TinyGo is resolved in order: `--tinygo` flag > `toolchain.tinygo` in config > `tinygo` on `PATH`.
 
@@ -95,7 +95,7 @@ tinybpf verify --input <file>
 |------|-------|---------|-------------|
 | `--input` | `-i` | *(required)* | Path to the BPF ELF object to validate |
 
-Checks: ELF64 format, `EM_BPF` machine type, at least one executable program section, `.maps` section is not executable, and at least one symbol.
+Checks (from `elfcheck/validate.go`): ELF64 format, `EM_BPF` machine type, at least one executable `SHT_PROGBITS` section, `.maps` section is not executable, and at least one symbol.
 
 ---
 
@@ -111,7 +111,7 @@ tinybpf generate [flags] <object.bpf.o>
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--package` | *(directory name)* | Go package name for generated code |
+| `--package` | *(name of the output file's parent directory)* | Go package name for generated code |
 | `--output` | `<basename>_bpf.go` | Output file path |
 
 Generates a Go source file containing:
@@ -154,7 +154,7 @@ tinybpf doctor [flags]
 
 Also accepts [tool path overrides](#tool-path-overrides).
 
-Warns if system LLVM major version is below 20 (the minimum for TinyGo 0.40.x IR).
+Warns if system LLVM major version is below the version bundled with TinyGo (currently 20; see [Support Matrix](support-matrix.md)).
 
 ---
 
@@ -184,7 +184,8 @@ Also available as `--version` or `-version`. No additional flags.
 
 ## Shared pipeline flags
 
-These flags are accepted by both `build` and `link`.
+These flags are accepted by both `build` and `link`. Every command also
+accepts `-h` / `--help`.
 
 | Flag | Short | Default | Description |
 |------|-------|---------|-------------|
@@ -226,4 +227,4 @@ Accepted by `build`, `link`, and `doctor`. Each overrides automatic tool discove
 
 ## Precedence
 
-CLI flags override `tinybpf.json` config values. See [Config Reference](config-reference.md#precedence) for detailed merge rules.
+CLI flags > `tinybpf.json` values > built-in defaults. See [Config Reference](config-reference.md#precedence) for the per-field merge table.
