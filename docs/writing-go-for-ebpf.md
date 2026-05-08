@@ -439,6 +439,18 @@ The transform pipeline preserves kfunc extern declarations (instead of rewriting
 
 **Note:** kfunc support is basic -- extern preservation and prefix stripping. The loader must support BTF-based kfunc resolution.
 
+### Build requirements for kfuncs
+
+- **Pass `--btf`.** TinyGo does not emit DWARF for extern-only declarations, so
+  `pahole -J` cannot generate `FUNC` entries for kfuncs. With `--btf`,
+  `tinybpf` augments the `.BTF` section with the missing `FUNC` entries; without
+  `--btf`, the `.BTF` section is absent entirely and libbpf will fail kfunc
+  resolution at load time.
+- **Build on Linux.** Kfunc augmentation reads the kernel's BTF from
+  `/sys/kernel/btf/vmlinux` (`internal/pipeline/btf.go:88-92`). On macOS or
+  any host without that file, augmentation is silently skipped and the
+  resulting object will not load on a Linux target that expects the kfunc.
+
 ## Known limitations
 
 - **LLVM version must be >= TinyGo's bundled LLVM.** TinyGo 0.40.x bundles LLVM 20. Ubuntu 24.04 defaults to LLVM 18; install 20+ from [apt.llvm.org](https://apt.llvm.org).

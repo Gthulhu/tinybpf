@@ -47,6 +47,8 @@ internal/
     pipeline.go            Stage sequencing, caching, verbose logging, BTF injection
     normalize.go           Input normalization (.a expansion, .o bitcode extraction)
     progtype.go            BPF program type validation and section name mapping
+    btf.go                 Kfunc BTF augmentation (resolves kfunc externs against kernel vmlinux BTF)
+    abort_scrub.go         Post-opt scrub of TinyGo abort/trap intrinsics from the codegen ELF
 ```
 
 ### IR processing
@@ -68,7 +70,10 @@ internal/
     pass_extract_programs.go Program filtering and runtime removal
     pass_replace_alloc.go  malloc -> alloca + memset rewrite
     pass_rewrite_helpers.go BPF helper inttoptr injection
-    pass_core.go           CO-RE struct access, exists intrinsics, field names
+    pass_core.go           CO-RE pass entry point and shared helpers
+    pass_core_access.go    CO-RE struct field access rewrite (preserve.struct.access.index)
+    pass_core_exists.go    CO-RE field/type existence intrinsic rewrite
+    pass_core_sanitize.go  CO-RE BTF field-name CamelCase -> snake_case sanitization
     pass_sections.go       ELF section assignment
     pass_map_btf.go        Map prefix strip, BTF encoding, name sanitization
     pass_finalize.go       License injection, dead code removal, cleanup

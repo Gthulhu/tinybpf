@@ -29,7 +29,17 @@ graph TD
 | Codegen | `03-optimized.ll` | `04-codegen.o` | Yes | `llc` |
 | Finalize | `04-codegen.o` | output path | No | `finalize` |
 | BTF | output ELF | output ELF (in-place) | No | `btf` |
+| Kfunc BTF augmentation | output ELF | output ELF (in-place) | No | `btf` |
 | ELF validate | output ELF | *(validation only)* | No | `elf-validate` |
+
+When `--btf` is enabled, after `pahole -J` writes the initial `.BTF` section,
+`tinybpf` scans the ELF for undefined `FUNC` symbols (kfunc externs) and adds
+matching `FUNC` entries copied from the kernel's `vmlinux` BTF. pahole derives
+BTF from DWARF, which TinyGo does not emit for extern-only declarations, so
+without this step libbpf cannot resolve the kfunc at load time. The kernel BTF
+is read from `/sys/kernel/btf/vmlinux`; on hosts where it is unavailable
+(e.g. macOS), the augmentation step logs a notice and is skipped. See
+`internal/pipeline/btf.go:88-200` for the implementation.
 
 ### Cache keys
 
