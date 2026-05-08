@@ -7,7 +7,7 @@ Tested versions for `tinybpf`. This page is the canonical prerequisites list; ot
 | Dependency | Versions | Required | Purpose |
 |------------|----------|----------|---------|
 | Go | 1.24.x, 1.25.x | Yes | Build `tinybpf` and userspace loaders |
-| TinyGo | 0.40.1 | Yes | Compile Go to LLVM IR (bundles LLVM 20.1.1) |
+| TinyGo | 0.40.x [^tinygo-patch] | Yes | Compile Go to LLVM IR (bundles LLVM 20) |
 | `llvm-link` | 20, 21, 22 | Yes | Link IR modules |
 | `opt` | 20, 21, 22 | Yes | Optimization pass pipeline |
 | `llc` | 20, 21, 22 | Yes | BPF code generation |
@@ -22,6 +22,8 @@ forward-compatible. The full allowed-tool basename list lives in
 `internal/llvm/runner.go`; `tinybpf doctor` (`internal/doctor/doctor.go`)
 checks each entry at runtime.
 
+[^tinygo-patch]: Latest tested patch release: 0.40.1 (bundles LLVM 20.1.1).
+
 ## Platforms
 
 | OS | Arch | Compile | Load |
@@ -35,12 +37,17 @@ checks each entry at runtime.
 CO-RE relocations are exercised weekly via the `kernel-matrix` CI job using
 the `rawtp-sched` example.
 
-| Kernel | LTS EOL |
-|--------|---------|
-| 5.15 | Dec 2026 |
-| 6.1 | Dec 2027 |
-| 6.6 | Dec 2027 |
-| 6.12 | Dec 2028 |
-| 6.18 | Dec 2028 |
+| Kernel |
+|--------|
+| 5.15 |
+| 6.1 |
+| 6.6 |
+| 6.12 |
+| 6.18 |
+
+For current LTS EOL dates see the
+[kernel.org releases page](https://kernel.org/category/releases.html).
 
 CO-RE requires `CONFIG_DEBUG_INFO_BTF=y` (default on most distros since 5.4).
+The same kernel-BTF requirement applies to kfuncs -- see the
+[kfunc-task example](../examples/kfunc-task/).
