@@ -57,7 +57,7 @@ func TestNormalizePassthrough(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tmp := t.TempDir()
 			f := filepath.Join(tmp, "input"+tt.ext)
-			os.WriteFile(f, []byte(tt.content), 0o644)
+			os.WriteFile(f, []byte(tt.content), 0o600)
 
 			out, err := normalizeInputs(context.Background(),
 				Config{Inputs: []string{f}, Timeout: 1 * time.Second}, llvm.Tools{}, tmp)
@@ -142,7 +142,7 @@ func TestNormalizeInputsParallel(t *testing.T) {
 				var inputs []string
 				for i := range 10 {
 					f := filepath.Join(dir, fmt.Sprintf("%02d.bc", i))
-					os.WriteFile(f, []byte("bc"), 0o644)
+					os.WriteFile(f, []byte("bc"), 0o600)
 					inputs = append(inputs, f)
 				}
 				return inputs
@@ -164,7 +164,7 @@ func TestNormalizeInputsParallel(t *testing.T) {
 				var inputs []string
 				for _, name := range []string{"a.ll", "b.ll", "c.ll"} {
 					f := filepath.Join(dir, name)
-					os.WriteFile(f, []byte("target triple = \"bpf\"\n"), 0o644)
+					os.WriteFile(f, []byte("target triple = \"bpf\"\n"), 0o600)
 					inputs = append(inputs, f)
 				}
 				return inputs
@@ -182,9 +182,9 @@ func TestNormalizeInputsParallel(t *testing.T) {
 			setup: func(t *testing.T, dir string) []string {
 				t.Helper()
 				ll := filepath.Join(dir, "good.ll")
-				os.WriteFile(ll, []byte("target triple = \"bpf\"\n"), 0o644)
+				os.WriteFile(ll, []byte("target triple = \"bpf\"\n"), 0o600)
 				obj := filepath.Join(dir, "bad.o")
-				os.WriteFile(obj, []byte("not-elf"), 0o644)
+				os.WriteFile(obj, []byte("not-elf"), 0o600)
 				return []string{ll, obj}
 			},
 			jobs:    2,
@@ -234,7 +234,7 @@ func TestNormalizeInputsParallel(t *testing.T) {
 func writeObj(t *testing.T, dir string) string {
 	t.Helper()
 	p := filepath.Join(dir, "input.o")
-	os.WriteFile(p, []byte("obj"), 0o644)
+	os.WriteFile(p, []byte("obj"), 0o600)
 	return p
 }
 
@@ -326,7 +326,7 @@ func TestNormalizeObject(t *testing.T) {
 func writeArchive(t *testing.T, dir string) string {
 	t.Helper()
 	p := filepath.Join(dir, "input.a")
-	os.WriteFile(p, []byte("ar"), 0o644)
+	os.WriteFile(p, []byte("ar"), 0o600)
 	return p
 }
 

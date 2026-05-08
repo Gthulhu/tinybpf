@@ -531,7 +531,7 @@ func TestFindRequired(t *testing.T) {
 			setup: func(t *testing.T) string {
 				t.Helper()
 				p := filepath.Join(t.TempDir(), "tool")
-				os.WriteFile(p, []byte("data"), 0o644)
+				os.WriteFile(p, []byte("data"), 0o600)
 				return p
 			},
 			wantErr: true,

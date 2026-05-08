@@ -4,6 +4,7 @@ package cache
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -69,16 +70,17 @@ func (s *Store) Put(key, srcPath string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return fmt.Errorf("cache: create shard dir: %w", err)
 	}
-	data, err := os.ReadFile(srcPath)
+	src, err := os.Open(srcPath)
 	if err != nil {
 		return fmt.Errorf("cache: read source: %w", err)
 	}
-	return atomicWrite(dst, data)
+	defer func() { _ = src.Close() }()
+	return atomicWrite(dst, src)
 }
 
-// atomicWrite writes data to dst via a temp file and rename so that readers
-// never see a partially-written artifact.
-func atomicWrite(dst string, data []byte) (retErr error) {
+// atomicWrite streams r into dst via a temp file and atomic rename so that
+// readers never see a partially-written artifact.
+func atomicWrite(dst string, r io.Reader) (retErr error) {
 	tmp, err := os.CreateTemp(filepath.Dir(dst), ".tmp-*")
 	if err != nil {
 		return fmt.Errorf("cache: create temp: %w", err)
@@ -89,7 +91,7 @@ func atomicWrite(dst string, data []byte) (retErr error) {
 			cleanupTempFile(tmpPath)
 		}
 	}()
-	if _, err := tmp.Write(data); err != nil {
+	if _, err := io.Copy(tmp, r); err != nil {
 		return fmt.Errorf("cache: write: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
@@ -179,6 +181,7 @@ func (s *Store) Clean() error {
 func (s *Store) Evict(maxAge time.Duration) (int, error) {
 	cutoff := time.Now().Add(-maxAge)
 	removed := 0
+	var errs []error
 
 	shards, err := os.ReadDir(s.dir)
 	if err != nil {
@@ -195,16 +198,20 @@ func (s *Store) Evict(maxAge time.Duration) (int, error) {
 		shardPath := filepath.Join(s.dir, shard.Name())
 		entries, err := os.ReadDir(shardPath)
 		if err != nil {
+			errs = append(errs, err)
 			continue
 		}
 		for _, e := range entries {
 			info, err := e.Info()
 			if err != nil {
+				errs = append(errs, err)
 				continue
 			}
 			if info.ModTime().Before(cutoff) {
 				if err := os.Remove(filepath.Join(shardPath, e.Name())); err == nil {
 					removed++
+				} else {
+					errs = append(errs, err)
 				}
 			}
 		}
@@ -214,7 +221,7 @@ func (s *Store) Evict(maxAge time.Duration) (int, error) {
 			_ = os.Remove(shardPath)
 		}
 	}
-	return removed, nil
+	return removed, errors.Join(errs...)
 }
 
 // path returns the on-disk path for a cache key, using the first two hex

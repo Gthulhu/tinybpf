@@ -5,13 +5,13 @@ import (
 	"strings"
 )
 
-// knownProgramTypes maps BPF program type prefixes to their descriptions.
+// knownProgramTypes maps bare BPF program type names to their descriptions.
 var knownProgramTypes = map[string]string{
 	"socket":                "Socket filter",
-	"kprobe/":               "Kprobe",
-	"kretprobe/":            "Kretprobe",
-	"tracepoint/":           "Tracepoint",
-	"raw_tracepoint/":       "Raw tracepoint",
+	"kprobe":                "Kprobe",
+	"kretprobe":             "Kretprobe",
+	"tracepoint":            "Tracepoint",
+	"raw_tracepoint":        "Raw tracepoint",
 	"xdp":                   "XDP",
 	"perf_event":            "Perf event",
 	"cgroup/skb":            "Cgroup SKB",
@@ -28,9 +28,9 @@ var knownProgramTypes = map[string]string{
 	"cgroup/sysctl":         "Cgroup sysctl",
 	"cgroup/getsockopt":     "Cgroup getsockopt",
 	"cgroup/setsockopt":     "Cgroup setsockopt",
-	"classifier/":           "TC classifier",
+	"classifier":            "TC classifier",
 	"tc":                    "TC",
-	"action/":               "TC action",
+	"action":                "TC action",
 	"lwt_in":                "LWT in",
 	"lwt_out":               "LWT out",
 	"lwt_xmit":              "LWT xmit",
@@ -40,12 +40,12 @@ var knownProgramTypes = map[string]string{
 	"sk_skb/stream_verdict": "SK SKB stream verdict",
 	"sk_msg":                "SK msg",
 	"sk_lookup":             "SK lookup",
-	"fentry/":               "Fentry",
-	"fexit/":                "Fexit",
-	"fmod_ret/":             "Fmod ret",
-	"freplace/":             "Freplace",
-	"lsm/":                  "LSM",
-	"lsm.s/":                "LSM sleepable",
+	"fentry":                "Fentry",
+	"fexit":                 "Fexit",
+	"fmod_ret":              "Fmod ret",
+	"freplace":              "Freplace",
+	"lsm":                   "LSM",
+	"lsm.s":                 "LSM sleepable",
 	"syscall":               "Syscall",
 }
 
@@ -75,8 +75,7 @@ func InferProgramType(sections map[string]string) (string, error) {
 // programTypeFromSection extracts the BPF program type from a section name
 // by matching against known type prefixes (e.g. "kprobe/sys_open" -> "kprobe").
 func programTypeFromSection(section string) string {
-	for prefix := range knownProgramTypes {
-		name := strings.TrimSuffix(prefix, "/")
+	for name := range knownProgramTypes {
 		if section == name || strings.HasPrefix(section, name+"/") {
 			return name
 		}
@@ -147,12 +146,8 @@ func unsupportedProgramTypeReason(s string) (string, bool) {
 
 // isKnownType reports whether pt matches a recognized BPF program type.
 func isKnownType(pt string) bool {
-	for prefix := range knownProgramTypes {
-		if pt == strings.TrimSuffix(prefix, "/") {
-			return true
-		}
-	}
-	return false
+	_, ok := knownProgramTypes[pt]
+	return ok
 }
 
 // matchesProgramType reports whether section matches or is a child of programType.
@@ -162,14 +157,9 @@ func matchesProgramType(section, programType string) bool {
 
 // knownTypeList returns a comma-separated list of all recognized program types.
 func knownTypeList() string {
-	seen := make(map[string]bool)
-	var types []string
-	for prefix := range knownProgramTypes {
-		name := strings.TrimSuffix(prefix, "/")
-		if !seen[name] {
-			seen[name] = true
-			types = append(types, name)
-		}
+	types := make([]string, 0, len(knownProgramTypes))
+	for name := range knownProgramTypes {
+		types = append(types, name)
 	}
 	return strings.Join(types, ", ")
 }

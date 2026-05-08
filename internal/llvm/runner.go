@@ -167,9 +167,9 @@ func DiscoverTools(o ToolOverrides) (Tools, error) {
 			path, err = resolveOptional(s.override, s.name)
 		}
 		if err != nil {
-			hint := fmt.Sprintf("install %s or pass %s explicitly", s.name, s.flag)
-			if s.required {
-				hint = "install LLVM tools or pass " + s.flag + " explicitly"
+			hint := "install LLVM tools or pass " + s.flag + " explicitly"
+			if !s.required {
+				hint = fmt.Sprintf("install %s or pass %s explicitly", s.name, s.flag)
 			}
 			return Tools{}, diag.WrapCmd(diag.StageDiscover, err, s.name, "", hint)
 		}
@@ -196,11 +196,12 @@ func toolVersionHash(t Tools) string {
 		if bin == "" {
 			continue
 		}
-		out, err := exec.Command(bin, "--version").CombinedOutput()
+		res, err := Run(context.Background(), 5*time.Second, bin, "--version")
 		if err != nil {
 			h.Write([]byte(bin))
 		} else {
-			h.Write(out)
+			h.Write([]byte(res.Stdout))
+			h.Write([]byte(res.Stderr))
 		}
 		h.Write([]byte{0})
 	}

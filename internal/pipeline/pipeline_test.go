@@ -40,7 +40,7 @@ func newPipelineEnv(t *testing.T) *pipelineEnv {
 	os.MkdirAll(toolDir, 0o755)
 
 	input := filepath.Join(tmp, "input.ll")
-	os.WriteFile(input, []byte(testIR), 0o644)
+	os.WriteFile(input, []byte(testIR), 0o600)
 
 	makeFakeTool(t, toolDir, "llvm-link", copyToolScript)
 	makeFakeTool(t, toolDir, "opt", copyToolScript)
@@ -94,7 +94,7 @@ func TestRunValidation(t *testing.T) {
 			cfg: func() Config {
 				tmp := t.TempDir()
 				p := filepath.Join(tmp, "foo.txt")
-				os.WriteFile(p, []byte("nope"), 0o644)
+				os.WriteFile(p, []byte("nope"), 0o600)
 				return Config{Inputs: []string{p}, Output: filepath.Join(tmp, "out.o")}
 			}(),
 			stage: diag.StageInput,
@@ -104,7 +104,7 @@ func TestRunValidation(t *testing.T) {
 			cfg: func() Config {
 				tmp := t.TempDir()
 				p := filepath.Join(tmp, "in.ll")
-				os.WriteFile(p, []byte("target triple = \"bpf\"\n"), 0o644)
+				os.WriteFile(p, []byte("target triple = \"bpf\"\n"), 0o600)
 				return Config{
 					Inputs: []string{p},
 					Output: filepath.Join(tmp, "out.o"),
@@ -163,7 +163,7 @@ func TestRunErrors(t *testing.T) {
 			name: "transform error",
 			setup: func(t *testing.T, env *pipelineEnv, cfg *Config) {
 				t.Helper()
-				os.WriteFile(env.Input, []byte("@x = global i32 0\n"), 0o644)
+				os.WriteFile(env.Input, []byte("@x = global i32 0\n"), 0o600)
 			},
 			wantStage: diag.StageTransform,
 		},
@@ -190,7 +190,7 @@ echo "not-an-elf" > "$out"; exit 0`)
 			setup: func(t *testing.T, env *pipelineEnv, cfg *Config) {
 				t.Helper()
 				objInput := filepath.Join(env.Dir, "input.o")
-				os.WriteFile(objInput, []byte("obj-data"), 0o644)
+				os.WriteFile(objInput, []byte("obj-data"), 0o600)
 				cfg.Inputs = []string{objInput}
 			},
 		},
@@ -596,7 +596,6 @@ func TestMakeWorkDir(t *testing.T) {
 			setup: func(t *testing.T) (string, bool) { t.Helper(); return filepath.Join(t.TempDir(), "explicit"), false },
 			check: func(t *testing.T, dir string, cleanup func()) {
 				t.Helper()
-				defer cleanup()
 				if !strings.HasSuffix(dir, "explicit") {
 					t.Fatal("expected explicit dir name")
 				}
@@ -607,7 +606,6 @@ func TestMakeWorkDir(t *testing.T) {
 			setup: func(t *testing.T) (string, bool) { t.Helper(); return filepath.Join(t.TempDir(), "workdir"), false },
 			check: func(t *testing.T, dir string, cleanup func()) {
 				t.Helper()
-				defer cleanup()
 				info, _ := os.Stat(dir)
 				if perm := info.Mode().Perm(); perm != 0o700 {
 					t.Fatalf("expected 0700, got %o", perm)
@@ -631,7 +629,9 @@ func TestMakeWorkDir(t *testing.T) {
 			check: func(t *testing.T, dir string, cleanup func()) {
 				t.Helper()
 				defer os.RemoveAll(dir)
-				cleanup()
+				if cleanup != nil {
+					cleanup()
+				}
 				if _, err := os.Stat(dir); err != nil {
 					t.Fatal("temp dir should be kept with keepTemp")
 				}
@@ -657,7 +657,7 @@ func TestMakeWorkDir(t *testing.T) {
 				t.Helper()
 				tmp := t.TempDir()
 				file := filepath.Join(tmp, "not-a-dir")
-				os.WriteFile(file, []byte("x"), 0o644)
+				os.WriteFile(file, []byte("x"), 0o600)
 				return filepath.Join(file, "sub"), false
 			},
 			wantErr: true,
@@ -697,7 +697,7 @@ func TestStripHostPaths(t *testing.T) {
 				tmp := t.TempDir()
 				ll := filepath.Join(tmp, "test.ll")
 				content := `source_filename = "` + tmp + `/input.ll"` + "\ndefine void @f() { ret void }\n"
-				os.WriteFile(ll, []byte(content), 0o644)
+				os.WriteFile(ll, []byte(content), 0o600)
 				return ll, tmp
 			},
 			check: func(t *testing.T, ll, workDir string) {
@@ -791,7 +791,7 @@ func TestCopyFile(t *testing.T) {
 				t.Helper()
 				tmp := t.TempDir()
 				src := filepath.Join(tmp, "src")
-				os.WriteFile(src, []byte("hello"), 0o644)
+				os.WriteFile(src, []byte("hello"), 0o600)
 				return src, filepath.Join(tmp, "dst")
 			},
 			check: func(t *testing.T, dst string) {
@@ -816,7 +816,7 @@ func TestCopyFile(t *testing.T) {
 				t.Helper()
 				tmp := t.TempDir()
 				src := filepath.Join(tmp, "src")
-				os.WriteFile(src, []byte("data"), 0o644)
+				os.WriteFile(src, []byte("data"), 0o600)
 				return src, filepath.Join(testutil.BadPath(), "dst")
 			},
 			wantErr: true,
@@ -880,7 +880,7 @@ func TestInjectBTF(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tmp := t.TempDir()
 			out := filepath.Join(tmp, "prog.o")
-			os.WriteFile(out, []byte("elf-data"), 0o644)
+			os.WriteFile(out, []byte("elf-data"), 0o600)
 
 			tools := llvm.Tools{}
 			if tt.pahole {

@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/kyleseneker/tinybpf/diag"
 	"github.com/kyleseneker/tinybpf/internal/codegen"
@@ -92,18 +90,6 @@ func validateRequest(req *Request) error {
 func applyRequestDefaults(req *Request) {
 	if req.Output == "" {
 		req.Output = "bpf.o"
-	}
-	if req.CPU == "" {
-		req.CPU = "v3"
-	}
-	if req.Timeout <= 0 {
-		req.Timeout = 30 * time.Second
-	}
-	if req.Stdout == nil {
-		req.Stdout = io.Discard
-	}
-	if req.Stderr == nil {
-		req.Stderr = io.Discard
 	}
 }
 

@@ -5,17 +5,12 @@ package pipeline
 import (
 	"bytes"
 	"context"
-	"debug/elf"
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
-
-	"github.com/cilium/ebpf/btf"
 
 	"github.com/kyleseneker/tinybpf/diag"
 	"github.com/kyleseneker/tinybpf/elfcheck"
@@ -76,7 +71,9 @@ func Run(ctx context.Context, cfg Config) (*Artifacts, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer cleanup()
+	if cleanup != nil {
+		defer cleanup()
+	}
 
 	if err := rc.linkInputs(); err != nil {
 		return nil, err
@@ -93,19 +90,19 @@ func Run(ctx context.Context, cfg Config) (*Artifacts, error) {
 // prepareRunContext validates the config, discovers tools, creates the work
 // directory, and initializes artifact paths.
 func prepareRunContext(ctx context.Context, cfg Config) (*runContext, func(), error) {
-	noop := func() {}
-	if err := validateConfig(&cfg); err != nil {
-		return nil, noop, err
+	if err := validateRequiredFields(&cfg); err != nil {
+		return nil, nil, err
 	}
+	applyConfigDefaults(&cfg)
 
 	tools, err := llvm.DiscoverTools(cfg.Tools)
 	if err != nil {
-		return nil, noop, err
+		return nil, nil, err
 	}
 
 	workDir, cleanup, err := makeWorkDir(cfg.TempDir, cfg.KeepTemp)
 	if err != nil {
-		return nil, noop, diag.Wrap(diag.StageInput, err, "failed to create temporary workspace")
+		return nil, nil, diag.Wrap(diag.StageInput, err, "failed to create temporary workspace")
 	}
 
 	var store *cache.Store
@@ -262,197 +259,6 @@ func (rc *runContext) runOptStage() error {
 	return scrubAbortFromOptimized(rc.artifacts.OptimizedLL, rc.cfg.Stdout)
 }
 
-// scrubAbortFromOptimized removes `call void @abort()` lines and the matching
-// declare from the opt-produced IR before it feeds into llc. opt introduces
-// these on TinyGo panic paths (bounds checks, nil derefs); the BPF llc backend
-// rejects them. The preceding `unreachable` terminator already handles the
-// semantics of an unreachable abort, so dropping the call is safe -- if the
-// path is actually reachable at runtime the kernel verifier will reject the
-// loaded program with a clearer message.
-func scrubAbortFromOptimized(path string, w io.Writer) error {
-	data, err := os.ReadFile(filepath.Clean(path))
-	if err != nil {
-		return diag.Wrap(diag.StageOpt, err, "read optimized IR for abort scrub")
-	}
-	lines := strings.Split(string(data), "\n")
-	out, stripped := rewritePanicPaths(lines)
-	if stripped == 0 {
-		return nil
-	}
-	if err := os.WriteFile(filepath.Clean(path), []byte(strings.Join(out, "\n")), 0o600); err != nil {
-		return diag.Wrap(diag.StageOpt, err, "write scrubbed IR")
-	}
-	if w != nil {
-		fmt.Fprintf(w, "[opt-scrub] rewrote %d TinyGo panic path(s) to return default values; "+
-			"the BPF kernel verifier will reject the program if such a path is reachable at runtime\n", stripped)
-	}
-	return nil
-}
-
-// rewritePanicPaths scans IR lines, replacing TinyGo's `tail call @llvm.trap()`
-// + `unreachable` pair with a `ret <type> <default>` using the enclosing
-// function's return type. The BPF llc backend would otherwise lower `llvm.trap`
-// to `abort`, which it then rejects as unsupported. `unreachable` alone leaves
-// the block with no emitted instructions and breaks branch offsets, so we
-// substitute a valid terminator instead. The `declare` for `@llvm.trap` / any
-// dangling `@abort` is also dropped.
-func rewritePanicPaths(lines []string) ([]string, int) {
-	out := make([]string, 0, len(lines))
-	stripped := 0
-	currentRetType := ""
-	for i := 0; i < len(lines); i++ {
-		line := lines[i]
-		trimmed := strings.TrimSpace(line)
-		if rt := parseDefineRetType(trimmed); rt != "" {
-			currentRetType = rt
-		}
-		if trimmed == "}" {
-			currentRetType = ""
-		}
-		if strings.HasPrefix(trimmed, "declare ") &&
-			(strings.Contains(trimmed, " @abort(") || strings.Contains(trimmed, " @llvm.trap(")) {
-			stripped++
-			continue
-		}
-		if isStripTarget(trimmed, "@abort") {
-			stripped++
-			continue
-		}
-		if isStripTarget(trimmed, "@llvm.trap") {
-			if j := nextNonEmpty(lines, i+1); j >= 0 &&
-				strings.HasPrefix(strings.TrimSpace(lines[j]), "unreachable") {
-				indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
-				out = append(out, indent+defaultRet(currentRetType))
-				i = j
-				stripped++
-				continue
-			}
-			stripped++
-			continue
-		}
-		if trimmed == "unreachable" || strings.HasPrefix(trimmed, "unreachable,") {
-			indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
-			out = append(out, indent+defaultRet(currentRetType))
-			stripped++
-			continue
-		}
-		out = append(out, line)
-	}
-	return out, stripped
-}
-
-// parseDefineRetType returns the return type from an LLVM `define` line, or
-// "" if the line isn't a function definition header.
-func parseDefineRetType(trimmed string) string {
-	if !strings.HasPrefix(trimmed, "define ") {
-		return ""
-	}
-	rest := strings.TrimPrefix(trimmed, "define ")
-	atIdx := strings.IndexByte(rest, '@')
-	if atIdx <= 0 {
-		return ""
-	}
-	// Split tokens before `@` and pick the last token that looks like a type
-	// (i.e. not an attribute keyword). This skips things like `noundef`,
-	// `range(i32 1, 3)`, `local_unnamed_addr`, etc.
-	head := strings.TrimSpace(rest[:atIdx])
-	depth := 0
-	tokens := []string{}
-	cur := strings.Builder{}
-	for i := range len(head) {
-		c := head[i]
-		switch c {
-		case '(':
-			depth++
-			cur.WriteByte(c)
-		case ')':
-			depth--
-			cur.WriteByte(c)
-		case ' ', '\t':
-			if depth > 0 {
-				cur.WriteByte(c)
-				continue
-			}
-			if cur.Len() > 0 {
-				tokens = append(tokens, cur.String())
-				cur.Reset()
-			}
-		default:
-			cur.WriteByte(c)
-		}
-	}
-	if cur.Len() > 0 {
-		tokens = append(tokens, cur.String())
-	}
-	for i := len(tokens) - 1; i >= 0; i-- {
-		t := tokens[i]
-		if isTypeToken(t) {
-			return t
-		}
-	}
-	return ""
-}
-
-// isTypeToken reports whether tok is plausibly an LLVM type name rather than
-// an attribute or calling convention keyword.
-func isTypeToken(tok string) bool {
-	switch tok {
-	case "void", "i1", "i8", "i16", "i32", "i64", "i128", "ptr", "float", "double", "half":
-		return true
-	}
-	if strings.HasPrefix(tok, "i") && len(tok) > 1 {
-		allDigits := true
-		for _, c := range tok[1:] {
-			if c < '0' || c > '9' {
-				allDigits = false
-				break
-			}
-		}
-		if allDigits {
-			return true
-		}
-	}
-	return false
-}
-
-// defaultRet returns a `ret` instruction appropriate for the given LLVM type.
-// Used to replace `unreachable` terminators in rewritten panic paths.
-func defaultRet(retType string) string {
-	switch retType {
-	case "", "void":
-		return "ret void"
-	case "ptr":
-		return "ret ptr null"
-	case "float", "double", "half":
-		return "ret " + retType + " 0.0"
-	default:
-		return "ret " + retType + " 0"
-	}
-}
-
-// nextNonEmpty returns the index of the next non-empty trimmed line, or -1.
-func nextNonEmpty(lines []string, start int) int {
-	for i := start; i < len(lines); i++ {
-		if strings.TrimSpace(lines[i]) != "" {
-			return i
-		}
-	}
-	return -1
-}
-
-// isStripTarget reports whether a trimmed IR line is a direct call to the
-// given target symbol (e.g. "@abort", "@llvm.trap"), accounting for tail/
-// notail/musttail prefixes.
-func isStripTarget(trimmed, sym string) bool {
-	prefix := sym + "("
-	for _, pfx := range []string{"call void ", "tail call void ", "notail call void ", "musttail call void "} {
-		if strings.HasPrefix(trimmed, pfx) && strings.HasPrefix(trimmed[len(pfx):], prefix) {
-			return true
-		}
-	}
-	return false
-}
-
 // runCodegenAndFinalize runs llc code generation, copies the output, and
 // optionally injects BTF.
 func (rc *runContext) runCodegenAndFinalize() error {
@@ -513,15 +319,6 @@ func setupDumpIR(cfg Config, workDir string) (string, error) {
 		fmt.Fprintf(cfg.Stdout, "[dump-ir] writing stage snapshots to %s\n", dir)
 	}
 	return dir, nil
-}
-
-// validateConfig checks required fields and applies defaults.
-func validateConfig(cfg *Config) error {
-	if err := validateRequiredFields(cfg); err != nil {
-		return err
-	}
-	applyConfigDefaults(cfg)
-	return nil
 }
 
 // validateRequiredFields rejects configs missing mandatory inputs/output or
@@ -604,22 +401,21 @@ func runStage(ctx context.Context, cfg Config, stage diag.Stage, bin string, arg
 
 // makeWorkDir creates or reuses a directory for intermediate artifacts.
 func makeWorkDir(baseDir string, keepTemp bool) (string, func(), error) {
-	noop := func() {}
 	if strings.TrimSpace(baseDir) != "" {
 		if err := os.MkdirAll(baseDir, 0o700); err != nil {
-			return "", noop, err
+			return "", nil, err
 		}
 		if err := os.Chmod(baseDir, 0o700); err != nil { //nolint:gosec
-			return "", noop, err
+			return "", nil, err
 		}
-		return baseDir, noop, nil
+		return baseDir, nil, nil
 	}
 	dir, err := os.MkdirTemp("", "tinybpf-")
 	if err != nil {
-		return "", noop, err
+		return "", nil, err
 	}
 	if keepTemp {
-		return dir, noop, nil
+		return dir, nil, nil
 	}
 	return dir, func() { _ = os.RemoveAll(dir) }, nil
 }
@@ -691,205 +487,4 @@ func copyFile(src, dst string) (retErr error) {
 
 	_, retErr = io.Copy(out, in)
 	return retErr
-}
-
-// injectBTF runs pahole -J on the output object to embed BTF type information.
-func injectBTF(ctx context.Context, cfg Config, tools llvm.Tools) error {
-	if tools.Pahole == "" {
-		return diag.WrapCmd(diag.StageBTF, fmt.Errorf("pahole not found"),
-			"pahole", "", "install pahole or pass --pahole when using --btf")
-	}
-
-	res, err := llvm.Run(ctx, cfg.Timeout, tools.Pahole, "-J", cfg.Output)
-	if cfg.Verbose && strings.TrimSpace(res.Stderr) != "" {
-		fmt.Fprintf(cfg.Stderr, "%s\n", res.Stderr)
-	}
-	if err != nil {
-		return diag.WrapCmd(diag.StageBTF, err, res.Command, res.Stderr,
-			"failed to inject BTF data into output object")
-	}
-	return nil
-}
-
-// injectKfuncBTF augments the ELF's .BTF section with FUNC entries for kfunc
-// externs, copying signatures from the kernel's vmlinux BTF. Without these
-// entries libbpf cannot resolve the kfunc at load time (BTF FUNC lookup fails
-// with -ENOENT). pahole generates BTF from DWARF, which TinyGo does not emit
-// for extern-only declarations, so we have to add them ourselves.
-func (rc *runContext) injectKfuncBTF() error {
-	kfuncs, err := findUndefinedFuncSymbols(rc.cfg.Output)
-	if err != nil {
-		return diag.Wrap(diag.StageBTF, err, "scan ELF for kfunc externs")
-	}
-	if len(kfuncs) == 0 {
-		return nil
-	}
-	kernelSpec := loadKernelBTFOrSkip(rc.cfg.Stdout)
-	if kernelSpec == nil {
-		return nil
-	}
-	progSpec, err := loadELFBTFSection(rc.cfg.Output)
-	if err != nil {
-		return diag.Wrap(diag.StageBTF, err, "read .BTF section from ELF")
-	}
-	if progSpec == nil {
-		return diag.Wrap(diag.StageBTF, fmt.Errorf("no .BTF section"),
-			"pass --btf so pahole emits an initial BTF section that kfunc resolution can augment")
-	}
-	builder, added, err := buildAugmentedBTF(progSpec, kernelSpec, kfuncs)
-	if err != nil {
-		return err
-	}
-	if added == 0 {
-		return nil
-	}
-	newBTF, err := builder.Marshal(nil, nil)
-	if err != nil {
-		return diag.Wrap(diag.StageBTF, err, "marshal augmented BTF")
-	}
-	if err := replaceELFSection(rc.cfg.Output, ".BTF", newBTF, rc.tools.Objcopy); err != nil {
-		return diag.Wrap(diag.StageBTF, err, "update .BTF section in ELF")
-	}
-	if rc.cfg.Stdout != nil {
-		fmt.Fprintf(rc.cfg.Stdout, "[btf] injected %d kfunc FUNC entries from kernel BTF (%s)\n",
-			added, strings.Join(kfuncs, ", "))
-	}
-	return nil
-}
-
-// loadKernelBTFOrSkip returns the kernel BTF spec, or nil with a diagnostic
-// when the host cannot provide one (e.g. building on macOS). Callers should
-// treat nil as "skip kfunc injection silently".
-func loadKernelBTFOrSkip(w io.Writer) *btf.Spec {
-	spec, err := btf.LoadKernelSpec()
-	if err != nil {
-		if w != nil {
-			fmt.Fprintf(w, "[btf] skipping kfunc injection: kernel BTF unavailable (%v); build on Linux with CONFIG_DEBUG_INFO_BTF=y to populate kfunc entries\n", err)
-		}
-		return nil
-	}
-	return spec
-}
-
-// buildAugmentedBTF constructs a Builder seeded with all existing program BTF
-// types, then adds an extern FUNC entry for each requested kfunc (skipping any
-// the program already declares). Returns the builder and the count of added
-// FUNC entries.
-func buildAugmentedBTF(progSpec, kernelSpec *btf.Spec, kfuncs []string) (*btf.Builder, int, error) {
-	var existing []btf.Type
-	for t, err := range progSpec.All() {
-		if err != nil {
-			return nil, 0, diag.Wrap(diag.StageBTF, err, "iterate existing BTF types")
-		}
-		existing = append(existing, t)
-	}
-	builder, err := btf.NewBuilder(existing, nil)
-	if err != nil {
-		return nil, 0, diag.Wrap(diag.StageBTF, err, "construct BTF builder from program BTF")
-	}
-	added := 0
-	for _, name := range kfuncs {
-		var already *btf.Func
-		if err := progSpec.TypeByName(name, &already); err == nil {
-			continue
-		}
-		var kernelFn *btf.Func
-		if err := kernelSpec.TypeByName(name, &kernelFn); err != nil {
-			return nil, 0, diag.Wrap(diag.StageBTF, err,
-				fmt.Sprintf("kfunc %q not found in kernel BTF; ensure the kernel registers it (kernel >= 6.1 for task kfuncs)", name))
-		}
-		fn := &btf.Func{
-			Name:    kernelFn.Name,
-			Type:    kernelFn.Type,
-			Linkage: btf.ExternFunc,
-			Tags:    []string{"kfunc"},
-		}
-		if _, err := builder.Add(fn); err != nil {
-			return nil, 0, diag.Wrap(diag.StageBTF, err,
-				fmt.Sprintf("add kfunc %q to program BTF", name))
-		}
-		added++
-	}
-	return builder, added, nil
-}
-
-// findUndefinedFuncSymbols returns the names of undefined function symbols in
-// the ELF. In a tinybpf-compiled program these are kfunc externs -- helpers
-// are lowered to inttoptr calls during transform and don't appear as symbols.
-func findUndefinedFuncSymbols(elfPath string) ([]string, error) {
-	f, err := elf.Open(filepath.Clean(elfPath))
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	syms, err := f.Symbols()
-	if err != nil {
-		// SHT_SYMTAB may be absent on stripped objects; not fatal for our purposes.
-		if errors.Is(err, elf.ErrNoSymbols) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	var out []string
-	seen := map[string]bool{}
-	for _, s := range syms {
-		if s.Section != elf.SHN_UNDEF {
-			continue
-		}
-		if elf.ST_TYPE(s.Info) != elf.STT_NOTYPE && elf.ST_TYPE(s.Info) != elf.STT_FUNC {
-			continue
-		}
-		if s.Name == "" || seen[s.Name] {
-			continue
-		}
-		seen[s.Name] = true
-		out = append(out, s.Name)
-	}
-	return out, nil
-}
-
-// loadELFBTFSection reads the ELF's .BTF section and parses it via cilium/ebpf.
-// Returns (nil, nil) if the section is absent.
-func loadELFBTFSection(elfPath string) (*btf.Spec, error) {
-	f, err := elf.Open(filepath.Clean(elfPath))
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	sec := f.Section(".BTF")
-	if sec == nil {
-		return nil, nil
-	}
-	data, err := sec.Data()
-	if err != nil {
-		return nil, err
-	}
-	return btf.LoadSpecFromReader(bytes.NewReader(data))
-}
-
-// replaceELFSection rewrites the named section of the ELF at path using
-// llvm-objcopy --update-section. objcopyPath must point at llvm-objcopy; GNU
-// objcopy also supports --update-section but isn't guaranteed to be installed.
-func replaceELFSection(elfPath, sectionName string, data []byte, objcopyPath string) error {
-	if objcopyPath == "" {
-		objcopyPath = "llvm-objcopy"
-	}
-	tmp, err := os.CreateTemp("", "tinybpf-btf-*.bin")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	defer func() { _ = os.Remove(tmpPath) }()
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	cmd := exec.Command(objcopyPath, "--update-section", sectionName+"="+tmpPath, elfPath)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("%s --update-section %s: %w: %s", objcopyPath, sectionName, err, out)
-	}
-	return nil
 }
