@@ -1,8 +1,26 @@
-.PHONY: build test bench cover vet fmt lint check clean doctor setup vm sync e2e example
+.PHONY: help build test bench cover vet fmt lint check clean doctor setup vm sync e2e example
 
 BIN := tinybpf
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/kyleseneker/tinybpf/internal/cli.Version=$(VERSION)
+
+help:
+	@echo "tinybpf Makefile targets:"
+	@echo "  build              Build the tinybpf binary"
+	@echo "  test               Run unit tests"
+	@echo "  bench              Run transform-pass benchmarks"
+	@echo "  cover              Run tests with coverage report"
+	@echo "  vet                Run go vet"
+	@echo "  lint               Run golangci-lint"
+	@echo "  check              lint + test"
+	@echo "  fmt                Format with gofmt"
+	@echo "  doctor             Build and run toolchain diagnostic"
+	@echo "  setup              Install dev dependencies"
+	@echo "  vm                 Create and boot a QEMU VM (macOS only)"
+	@echo "  sync               Sync repo into the VM"
+	@echo "  e2e                Run E2E validation (Linux, requires root)"
+	@echo "  example NAME=<n>   Build CLI + a specific example"
+	@echo "  clean              Remove build artifacts"
 
 build:
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -trimpath -o $(BIN) ./cmd/tinybpf

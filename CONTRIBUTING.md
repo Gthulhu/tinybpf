@@ -1,6 +1,26 @@
-# Development
+# Contributing / Development
 
 Notes for hacking on `tinybpf` itself.
+
+## Conventions
+
+The full set of project rules lives in [CLAUDE.md](CLAUDE.md). The most
+contributor-facing ones:
+
+- Run `make lint` before every `git push`.
+- Use one-line conventional commits (`type(scope): subject`); no body
+  paragraphs and no `Co-Authored-By` trailer.
+- Transform passes are split into two error modes. Item-level passes
+  (`replace-alloc`, `rewrite-helpers`, `core`, `map-btf`) are **collect-all**:
+  accumulate every problem in one traversal. Structural passes
+  (`module-rewrite`, `extract-programs`, `sections`, `finalize`) are
+  **fail-fast**.
+- Transforms must **fail loud on partial match**. If a pass recognizes *what*
+  a construct is but cannot parse *how*, return an error -- do not silently
+  skip it.
+- The helper table in `internal/transform/bpfhelpers_gen.go` is generated.
+  Hand-edits will be reverted by `.github/workflows/helper-table-update.yml`.
+  The generator lives in `internal/transform/gen.go`.
 
 ## Setup
 
@@ -40,22 +60,6 @@ After local changes, re-run `make sync` and `make e2e` inside the VM.
 
 ## Makefile targets
 
-| Target | Description |
-|--------|-------------|
-| `make build` | Build the `tinybpf` binary |
-| `make test` | Run unit tests |
-| `make bench` | Run transform benchmarks |
-| `make cover` | Run tests with coverage report |
-| `make lint` | Run `go vet` + `golangci-lint` |
-| `make check` | Run lint + tests |
-| `make fmt` | Format code with `gofmt` |
-| `make doctor` | Build and run toolchain diagnostic |
-| `make setup` | Install dev dependencies |
-| `make vm` | Create and boot a QEMU VM |
-| `make sync` | Sync repo to VM |
-| `make e2e` | Run E2E validation (Linux, requires root) |
-| `make example NAME=<name>` | Build a specific example |
-| `make clean` | Remove build artifacts |
-
-See [docs/project-layout.md](docs/project-layout.md) for the package map and
-[docs/architecture.md](docs/architecture.md) for the pipeline design.
+Run `make help` for the full target list. See
+[CLAUDE.md](CLAUDE.md#common-commands) for the canonical reference and
+[docs/project-layout.md](docs/project-layout.md) for the package map.
