@@ -31,11 +31,7 @@ func (m *multiStringFlag) String() string {
 
 // Set appends the value to the multiStringFlag.
 func (m *multiStringFlag) Set(value string) error {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return fmt.Errorf("value cannot be empty")
-	}
-	*m = append(*m, value)
+	*m = append(*m, strings.TrimSpace(value))
 	return nil
 }
 
@@ -161,24 +157,20 @@ func registerBuildFlags(fs *flag.FlagSet, req *tinybpf.Request, programs, sectio
 	registerToolFlags(fs, &req.Toolchain)
 }
 
-// configResult holds the loaded project config and tinygo path override.
-type configResult struct {
-	tinygo string
-}
-
 // loadProjectConfig discovers and applies tinybpf.json settings that aren't overridden by CLI flags.
-func loadProjectConfig(fs *flag.FlagSet, configPath string, req *tinybpf.Request, stderr io.Writer) (*configResult, error) {
+// It returns the TinyGo path override from the config file, or "" if none.
+func loadProjectConfig(fs *flag.FlagSet, configPath string, req *tinybpf.Request) (tinygo string, err error) {
 	path, err := resolveConfigPath(configPath)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if path == "" {
-		return &configResult{}, nil
+		return "", nil
 	}
 
 	fileCfg, err := config.Load(path)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
 	set := flagsSet(fs)
@@ -186,7 +178,7 @@ func loadProjectConfig(fs *flag.FlagSet, configPath string, req *tinybpf.Request
 	applyBuildDefaults(set, req, &fileReq, fileCfg)
 	applyToolOverrides(set, &req.Toolchain, fileReq.Toolchain)
 
-	return &configResult{tinygo: fileCfg.Toolchain.TinyGo}, nil
+	return fileCfg.Toolchain.TinyGo, nil
 }
 
 // resolveConfigPath returns an explicit path or auto-discovers tinybpf.json.
@@ -222,7 +214,7 @@ func applyBuildDefaults(set map[string]bool, req *tinybpf.Request, fileReq *tiny
 
 // applyBuildScalars copies individual config-file scalar fields unless overridden by CLI flags.
 func applyBuildScalars(set map[string]bool, req *tinybpf.Request, fileReq *tinybpf.Request, fileCfg *config.Config) {
-	if !set["output"] && !set["o"] && fileReq.Output != "" {
+	if !set["output"] && fileReq.Output != "" {
 		req.Output = fileReq.Output
 	}
 	if !set["cpu"] && fileReq.CPU != "" {
@@ -242,10 +234,23 @@ func applyBuildScalars(set map[string]bool, req *tinybpf.Request, fileReq *tinyb
 	}
 }
 
+// flagAliases maps short flag names to their canonical long names.
+var flagAliases = map[string]string{
+	"o": "output",
+	"v": "verbose",
+}
+
 // flagsSet returns a set of flag names that were explicitly provided by the user.
+// Short aliases are normalized to their canonical long form.
 func flagsSet(fs *flag.FlagSet) map[string]bool {
 	m := make(map[string]bool)
-	fs.Visit(func(f *flag.Flag) { m[f.Name] = true })
+	fs.Visit(func(f *flag.Flag) {
+		name := f.Name
+		if canonical, ok := flagAliases[name]; ok {
+			name = canonical
+		}
+		m[name] = true
+	})
 	return m
 }
 

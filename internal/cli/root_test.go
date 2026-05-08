@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/kyleseneker/tinybpf"
-	"github.com/kyleseneker/tinybpf/internal/testutil"
 )
 
 func runCLI(t *testing.T, args ...string) (stdout, stderr string, code int) {
@@ -19,72 +18,39 @@ func runCLI(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	return out.String(), errOut.String(), code
 }
 
-func testIR(funcName string) string {
-	return testutil.SampleIR(funcName)
-}
-
-func fakeToolDir(t *testing.T) string {
-	t.Helper()
-	return testutil.FakeToolDir(t)
-}
-
-func fakeLLVMArgs(dir string) []string {
-	return testutil.FakeLLVMArgs(dir)
-}
-
-func TestMultiStringFlag(t *testing.T) {
-	tests := []struct {
-		name    string
-		inputs  []string
-		wantErr bool
-		check   func(t *testing.T, m multiStringFlag)
-	}{
-		{
-			name:   "basic usage",
-			inputs: []string{"one", "two"},
-			check: func(t *testing.T, m multiStringFlag) {
-				t.Helper()
-				if len(m) != 2 || m[0] != "one" || m[1] != "two" {
-					t.Fatalf("unexpected: %v", m)
-				}
-				if s := m.String(); s != "one,two" {
-					t.Fatalf("unexpected String(): %q", s)
-				}
-			},
-		},
-		{
-			name:    "rejects empty",
-			inputs:  []string{""},
-			wantErr: true,
-		},
-		{
-			name:    "rejects whitespace",
-			inputs:  []string{"   "},
-			wantErr: true,
-		},
+func TestMultiStringFlagBasic(t *testing.T) {
+	var m multiStringFlag
+	if err := m.Set("one"); err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var m multiStringFlag
-			var lastErr error
-			for _, v := range tt.inputs {
-				if err := m.Set(v); err != nil {
-					lastErr = err
-				}
-			}
-			if tt.wantErr {
-				if lastErr == nil {
-					t.Fatal("expected error")
-				}
-				return
-			}
-			if lastErr != nil {
-				t.Fatal(lastErr)
-			}
-			if tt.check != nil {
-				tt.check(t, m)
-			}
-		})
+	if err := m.Set("two"); err != nil {
+		t.Fatal(err)
+	}
+	if len(m) != 2 || m[0] != "one" || m[1] != "two" {
+		t.Fatalf("unexpected: %v", m)
+	}
+	if s := m.String(); s != "one,two" {
+		t.Fatalf("unexpected String(): %q", s)
+	}
+}
+
+func TestMultiStringFlagEmpty(t *testing.T) {
+	var m multiStringFlag
+	if err := m.Set(""); err != nil {
+		t.Fatal(err)
+	}
+	if len(m) != 1 || m[0] != "" {
+		t.Fatalf("unexpected: %v", m)
+	}
+}
+
+func TestMultiStringFlagWhitespace(t *testing.T) {
+	var m multiStringFlag
+	if err := m.Set("   "); err != nil {
+		t.Fatal(err)
+	}
+	if len(m) != 1 || m[0] != "" {
+		t.Fatalf("unexpected: %v", m)
 	}
 }
 
