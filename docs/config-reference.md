@@ -69,7 +69,11 @@ When omitted, programs are auto-detected from exported functions.
 
 ### Custom passes
 
-Additional LLVM opt passes appended to the optimization pipeline. Each pass name is validated against a strict pattern (`^-?[a-zA-Z][a-zA-Z0-9-]*(<...>)?$`) to prevent command injection.
+Additional LLVM opt passes appended to the optimization pipeline. Each pass
+name is validated against `^-?[a-zA-Z][a-zA-Z0-9-]*(<[a-zA-Z0-9=,;-]*>)?$`
+(see `internal/llvm/passes.go`). The "Prohibited characters" list in
+[Validation](#validation) below applies to the top level only -- `;` *is*
+allowed inside the angle brackets so multi-argument pass options work.
 
 ```json
 {
@@ -79,7 +83,12 @@ Additional LLVM opt passes appended to the optimization pipeline. Each pass name
 }
 ```
 
-Custom passes are appended regardless of `opt_profile`. To replace the entire pipeline, use the `--pass-pipeline` CLI flag instead.
+Custom passes are appended regardless of `opt_profile`. `build.custom_passes`
+is always applied from config when present; there is no flag-based override.
+To replace the entire pipeline, use the `--pass-pipeline` CLI flag instead.
+
+`pass_pipeline` is available only as a CLI flag (`--pass-pipeline`); it is
+not a config field by design.
 
 ### Optimization profiles
 
@@ -88,7 +97,15 @@ Custom passes are appended regardless of `opt_profile`. To replace the entire pi
 | `conservative` | `default<O1>` | Minimal optimization; preserves IR structure |
 | `default` | `default<Os>` | Size-optimized; fits BPF instruction count budgets |
 | `aggressive` | `default<O2>` | Maximum optimization |
-| `verifier-safe` | *(hand-tuned)* | Excludes loop unrolling and vectorization |
+| `verifier-safe` | (see below) | Excludes loop unrolling and vectorization |
+
+The `verifier-safe` pipeline is defined in `internal/llvm/passes.go` as:
+
+```
+function(sroa, early-cse<memssa>, instcombine,
+         simplifycfg<bonus-inst-threshold=4>, gvn, dse, mem2reg, adce,
+         sccp, instcombine, simplifycfg<bonus-inst-threshold=4>, adce)
+```
 
 ## Toolchain fields
 
@@ -101,7 +118,7 @@ Custom passes are appended regardless of `opt_profile`. To replace the entire pi
 | llvm-ar | `llvm_ar` | string | | Path to `llvm-ar` |
 | llvm-objcopy | `llvm_objcopy` | string | | Path to `llvm-objcopy` |
 | pahole | `pahole` | string | | Path to `pahole` |
-| TinyGo | `tinygo` | string | | Path to `tinygo` |
+| TinyGo | `tinygo` | string | | Path to `tinygo` (not prefixed by `llvm_dir`; provide the full path) |
 
 ### Tool resolution
 
@@ -126,9 +143,10 @@ CLI flags always override config file values. For each field, the config value i
 | `build.cache` | `--cache` | Flag wins if set |
 | `build.timeout` | `--timeout` | Flag wins if set |
 | `build.programs` | `--program` + `--section` | Flags win if set |
+| `build.custom_passes` | *(none)* | Always applied from config; no flag override |
+| *(none)* | `--program-type` | CLI-only flag |
+| *(none)* | `--pass-pipeline` | CLI-only flag |
 | `toolchain.*` | `--llvm-link`, `--opt`, etc. | Flag wins if set |
-
-`build.custom_passes` is always applied from config when present; there is no flag-based override for custom passes.
 
 ## Validation
 
