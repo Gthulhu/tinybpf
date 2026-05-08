@@ -47,27 +47,37 @@ make generate
 ```
 
 `tinybpf init` writes the project skeleton (`tinybpf.json`, `bpf/<name>.go`,
-`bpf/<name>_stub.go`, `gen.go`, `Makefile`) into the current directory.
-
-Write your BPF program in Go:
+`bpf/<name>_stub.go`, `gen.go`, `Makefile`) into the current directory. The
+generated `bpf/my_probe.go` looks like this (trimmed):
 
 ```go
 //go:build tinygo
+
 package main
 
 import "unsafe"
+
+// bpfMapDef describes a BPF map. tinybpf rewrites this to BTF-compatible encoding.
+type bpfMapDef struct {
+    Type       uint32
+    KeySize    uint32
+    ValueSize  uint32
+    MaxEntries uint32
+    MapFlags   uint32
+}
 
 //go:extern bpf_get_current_pid_tgid
 func bpfGetCurrentPidTgid() uint64
 
 //export my_probe
 func my_probe(ctx unsafe.Pointer) int32 {
-    _ = bpfGetCurrentPidTgid()
     return 0
 }
 
 func main() {}
 ```
+
+For a complete working example, see [`examples/kprobe-openat/bpf/`](examples/kprobe-openat/bpf/).
 
 Load and attach with the generated typed structs:
 
@@ -79,6 +89,12 @@ defer objs.Close()
 // objs.MyProbe is a *ebpf.Program -- use it directly with cilium/ebpf
 kp, err := link.Kprobe("do_sys_openat2", objs.MyProbe, nil)
 ```
+
+`loader` and `objs` come from running `tinybpf generate <object.bpf.o>`,
+which emits a Go file declaring the `Objects` struct and `Load(...)` function
+for the package directory it's run in. Field names like `MyProbe` are derived
+from the BPF program's exported function name (`my_probe`) by converting
+snake_case to PascalCase; see `internal/codegen/codegen.go` for the rule.
 
 ### Prerequisites
 
@@ -102,31 +118,31 @@ See [Getting Started](docs/getting-started.md) for toolchain install details.
 
 | Example | Hook type | What it demonstrates |
 |---------|-----------|---------------------|
-| [tracepoint-connect](examples/tracepoint-connect/) | Tracepoint | Ring buffer, event capture, `cilium/ebpf` loader |
-| [kprobe-openat](examples/kprobe-openat/) | Kprobe | Function tracing, `pt_regs` context |
-| [fentry-open](examples/fentry-open/) | Fentry | BTF-based tracing (kernel 5.5+) |
-| [rawtp-sched](examples/rawtp-sched/) | Raw tracepoint | CO-RE portable structs, perf event array |
-| [percpu-counter](examples/percpu-counter/) | Tracepoint | Per-CPU array map, lock-free counting |
+| [tracepoint-connect](examples/tracepoint-connect/) | Tracepoint | Ring buffer event delivery |
+| [kprobe-openat](examples/kprobe-openat/) | Kprobe | `pt_regs` context decoding |
+| [fentry-open](examples/fentry-open/) | Fentry | BTF-based function entry tracing |
+| [rawtp-sched](examples/rawtp-sched/) | Raw tracepoint | CO-RE portable struct access |
+| [percpu-counter](examples/percpu-counter/) | Tracepoint | Per-CPU array map |
 
 ### Networking and policy
 
 | Example | Hook type | What it demonstrates |
 |---------|-----------|---------------------|
-| [cgroup-connect](examples/cgroup-connect/) | Cgroup | Hash map blocklist, connection policy |
-| [xdp-filter](examples/xdp-filter/) | XDP | Packet parsing, source IP blocklist |
-| [tc-filter](examples/tc-filter/) | TC classifier | Port-based packet filtering |
+| [cgroup-connect](examples/cgroup-connect/) | Cgroup | Hash map policy lookup |
+| [xdp-filter](examples/xdp-filter/) | XDP | Source-IP packet drop |
+| [tc-filter](examples/tc-filter/) | TC classifier | Port-based packet drop |
 
 ### Security
 
 | Example | Hook type | What it demonstrates |
 |---------|-----------|---------------------|
-| [lsm-file-open](examples/lsm-file-open/) | LSM | Security audit hook, file open monitoring |
+| [lsm-file-open](examples/lsm-file-open/) | LSM | File-open audit hook |
 
 ### Kfuncs
 
 | Example | Hook type | What it demonstrates |
 |---------|-----------|---------------------|
-| [kfunc-task](examples/kfunc-task/) | Fentry | `bpf_task_from_pid` + `bpf_task_release`, BTF-resolved kernel functions |
+| [kfunc-task](examples/kfunc-task/) | Fentry | BTF-resolved kfunc calls (`bpf_task_from_pid`) |
 
 Build and run any example:
 
@@ -159,8 +175,11 @@ See the [`Request`](https://pkg.go.dev/github.com/kyleseneker/tinybpf#Request) d
 | CGo dependency | No | No | No |
 | Type-safe loader codegen | Yes | Yes | Yes |
 | Loader library | cilium/ebpf | cilium/ebpf | aya |
+| Maturity | Experimental 0.x [^1] | Mature | Mature |
 
-`tinybpf` is for teams that want to write eBPF in Go instead of maintaining a C/Go split. If your stack is already Go, you no longer need C for the kernel side.
+[^1]: `tinybpf` is solo-maintained and 0.x; `bpf2go` and `aya` are widely used in production.
+
+`tinybpf` is for teams that want to write eBPF in Go instead of maintaining a C/Go split.
 
 ## Documentation
 
