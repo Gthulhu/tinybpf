@@ -33,7 +33,7 @@ func runLinkWith(ctx context.Context, args []string, stdout, stderr io.Writer, w
 	registerBuildFlags(fs, &req, &programs, &sectionFlags, &configPath)
 	fs.IntVar(&req.Jobs, "jobs", 1, "Number of parallel input normalization workers.")
 	fs.IntVar(&req.Jobs, "j", 1, "Number of parallel input normalization workers (shorthand).")
-	fs.StringVar(&profilePath, "profile", "", "")
+	fs.StringVar(&profilePath, "profile", "", "Base path for CPU + heap profiles.")
 
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
