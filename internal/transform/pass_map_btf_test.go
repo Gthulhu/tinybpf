@@ -143,14 +143,14 @@ func TestCollectMapRenames(t *testing.T) {
 		{
 			name: "map global with prefix",
 			entries: []ir.TopLevelEntry{
-				{Kind: ir.TopGlobal, Global: &ir.Global{Name: "main.events"}, Raw: `@main.events = global %main.bpfMapDef section ".maps"`},
+				{Kind: ir.TopGlobal, Global: &ir.Global{Name: "main.events", Section: ".maps"}, Raw: `@main.events = global %main.bpfMapDef section ".maps"`},
 			},
 			want: 1,
 		},
 		{
 			name: "no dot in name",
 			entries: []ir.TopLevelEntry{
-				{Kind: ir.TopGlobal, Global: &ir.Global{Name: "events"}, Raw: `@events = global %bpfMapDef section ".maps"`},
+				{Kind: ir.TopGlobal, Global: &ir.Global{Name: "events", Section: ".maps"}, Raw: `@events = global %bpfMapDef section ".maps"`},
 			},
 			want: 0,
 		},

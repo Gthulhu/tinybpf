@@ -1,8 +1,6 @@
 package transform
 
 import (
-	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/kyleseneker/tinybpf/internal/ir"
@@ -30,41 +28,6 @@ func isRuntimeGlobal(name string) bool {
 	}
 	return false
 }
-
-// insertSectionAttr adds `, section ".name"` before the alignment or trailing comma.
-func insertSectionAttr(line, section string) string {
-	if idx := strings.Index(line, ", align "); idx >= 0 {
-		return line[:idx] + `, section "` + section + `"` + line[idx:]
-	}
-	return strings.TrimRight(line, " \t") + `, section "` + section + `"`
-}
-
-// insertSection inserts a section attribute into a define line before any metadata attachments.
-func insertSection(line, sec string) string {
-	attr := fmt.Sprintf(` section "%s"`, sec)
-
-	braceIdx := strings.LastIndex(line, "{")
-	if braceIdx < 0 {
-		return line + attr
-	}
-
-	insertPos := braceIdx
-	prefix := strings.TrimRight(line[:insertPos], " \t")
-	for strings.HasSuffix(prefix, ")") || reMetaAttach.MatchString(prefix) {
-		loc := reTrailingMeta.FindStringIndex(prefix)
-		if loc == nil {
-			break
-		}
-		prefix = strings.TrimRight(prefix[:loc[0]], " \t")
-	}
-
-	return prefix + attr + " " + line[len(prefix):braceIdx] + line[braceIdx:]
-}
-
-var (
-	reMetaAttach   = regexp.MustCompile(`!\w+\s*!\d+\s*$`)
-	reTrailingMeta = regexp.MustCompile(`\s*!\w+\s*!\d+\s*$`)
-)
 
 const (
 	memsetIntrinsicName = "llvm.memset.p0.i64"

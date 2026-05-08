@@ -1,7 +1,6 @@
 package transform
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/kyleseneker/tinybpf/internal/ir"
@@ -46,74 +45,6 @@ func TestIsRuntimeGlobal(t *testing.T) {
 		if got := isRuntimeGlobal(tt.name); got != tt.want {
 			t.Errorf("isRuntimeGlobal(%q) = %v, want %v", tt.name, got, tt.want)
 		}
-	}
-}
-
-func TestInsertSectionAttr(t *testing.T) {
-	tests := []struct {
-		name    string
-		line    string
-		section string
-		want    string
-	}{
-		{
-			name:    "before align",
-			line:    `@main.events = global { ptr, ptr } zeroinitializer, align 8`,
-			section: ".maps",
-			want:    `@main.events = global { ptr, ptr } zeroinitializer, section ".maps", align 8`,
-		},
-		{
-			name:    "no align",
-			line:    `@_license = global [4 x i8] c"GPL\00"`,
-			section: "license",
-			want:    `@_license = global [4 x i8] c"GPL\00", section "license"`,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := insertSectionAttr(tt.line, tt.section); got != tt.want {
-				t.Errorf("got  %q\nwant %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestInsertSection(t *testing.T) {
-	tests := []struct {
-		name string
-		line string
-		sec  string
-		want string
-	}{
-		{
-			name: "no brace",
-			line: `declare i32 @my_func(ptr %ctx)`,
-			sec:  "kprobe/test",
-			want: `declare i32 @my_func(ptr %ctx) section "kprobe/test"`,
-		},
-		{
-			name: "with brace",
-			line: `define i32 @my_func(ptr %ctx) {`,
-			sec:  "kprobe/test",
-			want: `define i32 @my_func(ptr %ctx) section "kprobe/test"  {`,
-		},
-		{
-			name: "with metadata",
-			line: `define i32 @my_func(ptr %ctx) !dbg !5 {`,
-			sec:  "kprobe/test",
-			want: `define i32 @my_func(ptr %ctx) section "kprobe/test"  !dbg !5 {`,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := insertSection(tt.line, tt.sec)
-			if !strings.Contains(got, `section "`+tt.sec+`"`) {
-				t.Errorf("missing section attr in: %s", got)
-			}
-			if tt.want != "" && got != tt.want {
-				t.Errorf("got  %q\nwant %q", got, tt.want)
-			}
-		})
 	}
 }
 

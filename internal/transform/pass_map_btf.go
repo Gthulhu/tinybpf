@@ -158,7 +158,7 @@ func collectMapRenames(m *ir.Module) []mapRename {
 		if e.Removed || e.Kind != ir.TopGlobal || e.Global == nil {
 			continue
 		}
-		if !strings.Contains(e.Raw, `section ".maps"`) {
+		if e.Global.Section != ".maps" {
 			continue
 		}
 		name := e.Global.Name
@@ -188,6 +188,9 @@ func applyRenames(m *ir.Module, renames []mapRename) {
 		for _, r := range renames {
 			if strings.Contains(e.Raw, r.oldRef) {
 				e.Raw = strings.ReplaceAll(e.Raw, r.oldRef, r.newRef)
+			}
+			if e.Kind == ir.TopGlobal && e.Global != nil && "@"+e.Global.Name == r.oldRef {
+				e.Global.Name = r.newRef[1:] // strip leading "@"
 			}
 		}
 		if e.Kind == ir.TopFunction && e.Function != nil {
@@ -389,6 +392,14 @@ func rewriteMapGlobalInModule(m *ir.Module, entryIdx int, name, ptrFields string
 	}
 	newGlobal = strings.Replace(newGlobal, "align 4", "align 8", 1)
 	e.Raw = newGlobal
+
+	if e.Global != nil && e.Global.Modified {
+		e.Global.Type = "{ " + ptrFields + " }"
+		e.Global.Initializer = "zeroinitializer"
+		if e.Global.Align == 4 {
+			e.Global.Align = 8
+		}
+	}
 }
 
 // rewriteMapTypeDefInModule replaces i32 fields with ptr fields in the bpfMapDef type definition.

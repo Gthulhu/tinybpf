@@ -488,6 +488,48 @@ func TestSerializeFunction(t *testing.T) {
 	}
 }
 
+func TestFunctionDefLine(t *testing.T) {
+	tests := []struct {
+		name string
+		fn   *Function
+		want string
+	}{
+		{
+			name: "no section returns raw unchanged",
+			fn:   &Function{Raw: "define i32 @f(ptr %ctx) #0 {"},
+			want: "define i32 @f(ptr %ctx) #0 {",
+		},
+		{
+			name: "section already in raw returns raw unchanged",
+			fn:   &Function{Raw: `define i32 @f(ptr %ctx) section "xdp" {`, Section: "xdp"},
+			want: `define i32 @f(ptr %ctx) section "xdp" {`,
+		},
+		{
+			name: "section set via AST injected before brace",
+			fn:   &Function{Raw: "define i32 @f(ptr %ctx) #0 {", Section: "kprobe/sys_connect"},
+			want: `define i32 @f(ptr %ctx) #0 section "kprobe/sys_connect" {`,
+		},
+		{
+			name: "section set via AST with metadata before brace",
+			fn:   &Function{Raw: "define i32 @f(ptr %ctx) #0 !dbg !5 {", Section: "tracepoint/tcp/connect"},
+			want: `define i32 @f(ptr %ctx) #0 !dbg !5 section "tracepoint/tcp/connect" {`,
+		},
+		{
+			name: "stale section in raw replaced by new section",
+			fn:   &Function{Raw: `define i32 @f(ptr %ctx) section "old" {`, Section: "new"},
+			want: `define i32 @f(ptr %ctx) section "new" {`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := functionDefLine(tt.fn)
+			if got != tt.want {
+				t.Errorf("got  %q\nwant %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestSerializeFunctionModified(t *testing.T) {
 	tests := []struct {
 		name string

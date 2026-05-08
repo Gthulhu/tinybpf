@@ -64,15 +64,18 @@ func assignProgramSectionsModule(m *ir.Module, sections map[string]string) {
 			if sec == "" {
 				sec = fn.Name
 			}
-			if !strings.Contains(fn.Raw, " section ") {
-				fn.Raw = insertSection(fn.Raw, sec)
+			if fn.Section == "" {
+				fn.Section = sec
+				fn.Modified = true
 			}
 		}
 		if e.Kind == ir.TopGlobal && e.Global != nil && strings.Contains(e.Raw, "bpfMapDef") {
-			e.Raw = strings.Replace(e.Raw, " internal ", " ", 1)
-			if !strings.Contains(e.Raw, " section ") {
-				e.Raw = insertSectionAttr(e.Raw, ".maps")
+			g := e.Global
+			g.Linkage = strings.Replace(g.Linkage, "internal ", "", 1)
+			if g.Section == "" {
+				g.Section = ".maps"
 			}
+			g.Modified = true
 		}
 	}
 }

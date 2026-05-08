@@ -168,9 +168,37 @@ func serializeFunction(b *strings.Builder, fn *Function) {
 	}
 }
 
+// functionDefLine returns the define header line for fn, injecting fn.Section when it is not
+// already present in fn.Raw. When fn.Section is empty or fn.Raw already encodes the same
+// section, fn.Raw is returned unchanged, preserving the round-trip invariant.
+func functionDefLine(fn *Function) string {
+	if fn.Section == "" {
+		return fn.Raw
+	}
+	want := `section "` + fn.Section + `"`
+	if strings.Contains(fn.Raw, want) {
+		return fn.Raw
+	}
+	// Strip any stale section clause before injecting the new one.
+	raw := fn.Raw
+	if idx := strings.Index(raw, ` section "`); idx >= 0 {
+		end := strings.IndexByte(raw[idx+len(` section "`):], '"')
+		if end >= 0 {
+			raw = raw[:idx] + raw[idx+len(` section "`)+end+1:]
+		}
+	}
+	// Insert before the opening brace (or append if no brace).
+	braceIdx := strings.LastIndexByte(raw, '{')
+	if braceIdx < 0 {
+		return strings.TrimRight(raw, " \t") + " " + want
+	}
+	prefix := strings.TrimRight(raw[:braceIdx], " \t")
+	return prefix + " " + want + " " + raw[braceIdx:]
+}
+
 // serializeFunctionModified regenerates a function body from its parsed blocks and instructions.
 func serializeFunctionModified(b *strings.Builder, fn *Function) {
-	b.WriteString(fn.Raw)
+	b.WriteString(functionDefLine(fn))
 	for _, block := range fn.Blocks {
 		if block.Label != "" {
 			b.WriteByte('\n')

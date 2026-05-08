@@ -1,7 +1,6 @@
 package transform
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/kyleseneker/tinybpf/internal/ir"
@@ -18,7 +17,7 @@ func TestSectionsPassModule(t *testing.T) {
 		globalRaw      string
 		sections       map[string]string
 		wantGlobalSect string
-		wantFuncHasSec bool
+		wantFuncSect   string
 	}{
 		{
 			name:           "assigns sections to globals and functions",
@@ -30,7 +29,7 @@ func TestSectionsPassModule(t *testing.T) {
 			globalRaw:      "@counter = global i32 0",
 			sections:       map[string]string{"probe_connect": "tracepoint/tcp/tcp_connect"},
 			wantGlobalSect: ".data",
-			wantFuncHasSec: true,
+			wantFuncSect:   "tracepoint/tcp/tcp_connect",
 		},
 	}
 	for _, tt := range tests {
@@ -51,10 +50,86 @@ func TestSectionsPassModule(t *testing.T) {
 			if g.Section != tt.wantGlobalSect {
 				t.Errorf("global section = %q, want %q", g.Section, tt.wantGlobalSect)
 			}
-			if tt.wantFuncHasSec && !strings.Contains(fn.Raw, "section") {
-				t.Error("function should have a section after sectionsPassModule")
+			if fn.Section != tt.wantFuncSect {
+				t.Errorf("function section = %q, want %q", fn.Section, tt.wantFuncSect)
+			}
+			if !fn.Modified {
+				t.Error("function Modified should be true after sectionsPassModule")
 			}
 		})
+	}
+}
+
+func TestAssignProgramSectionsModule(t *testing.T) {
+	tests := []struct {
+		name         string
+		fn           *ir.Function
+		sections     map[string]string
+		wantSection  string
+		wantModified bool
+	}{
+		{
+			name:         "section from map",
+			fn:           &ir.Function{Name: "kprobe_connect", Raw: "define i32 @kprobe_connect(ptr %ctx) #0 {"},
+			sections:     map[string]string{"kprobe_connect": "kprobe/sys_connect"},
+			wantSection:  "kprobe/sys_connect",
+			wantModified: true,
+		},
+		{
+			name:         "section defaults to function name",
+			fn:           &ir.Function{Name: "xdp_prog", Raw: "define i32 @xdp_prog(ptr %ctx) {"},
+			sections:     nil,
+			wantSection:  "xdp_prog",
+			wantModified: true,
+		},
+		{
+			name:         "already has section is not overwritten",
+			fn:           &ir.Function{Name: "xdp_prog", Section: "xdp", Raw: `define i32 @xdp_prog(ptr %ctx) section "xdp" {`},
+			sections:     map[string]string{"xdp_prog": "xdp/other"},
+			wantSection:  "xdp",
+			wantModified: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := &ir.Module{
+				Functions: []*ir.Function{tt.fn},
+				Entries:   []ir.TopLevelEntry{{Kind: ir.TopFunction, Function: tt.fn}},
+			}
+			assignProgramSectionsModule(m, tt.sections)
+			if tt.fn.Section != tt.wantSection {
+				t.Errorf("Section = %q, want %q", tt.fn.Section, tt.wantSection)
+			}
+			if tt.fn.Modified != tt.wantModified {
+				t.Errorf("Modified = %v, want %v", tt.fn.Modified, tt.wantModified)
+			}
+		})
+	}
+}
+
+func TestAssignProgramSectionsMapGlobal(t *testing.T) {
+	g := &ir.Global{
+		Name:        "main.events",
+		Linkage:     "internal global",
+		Type:        "%main.bpfMapDef",
+		Initializer: "{ i32 27, i32 0 }",
+		Raw:         `@main.events = internal global %main.bpfMapDef { i32 27, i32 0 }, align 4`,
+	}
+	m := &ir.Module{
+		Globals: []*ir.Global{g},
+		Entries: []ir.TopLevelEntry{
+			{Kind: ir.TopGlobal, Global: g, Raw: g.Raw},
+		},
+	}
+	assignProgramSectionsModule(m, nil)
+	if g.Section != ".maps" {
+		t.Errorf("Section = %q, want %q", g.Section, ".maps")
+	}
+	if g.Linkage != "global" {
+		t.Errorf("Linkage = %q, want %q", g.Linkage, "global")
+	}
+	if !g.Modified {
+		t.Error("Modified should be true")
 	}
 }
 
