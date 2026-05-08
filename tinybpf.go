@@ -5,6 +5,8 @@ package tinybpf
 import (
 	"io"
 	"time"
+
+	"github.com/kyleseneker/tinybpf/internal/llvm"
 )
 
 // Request describes the inputs and options for a BPF compilation.
@@ -105,11 +107,6 @@ type Result struct {
 
 // Toolchain configures explicit paths to LLVM and TinyGo binaries.
 type Toolchain struct {
-	TinyGo   string
-	LLVMLink string
-	Opt      string
-	LLC      string
-	LLVMAr   string
-	Objcopy  string
-	Pahole   string
+	llvm.ToolOverrides
+	TinyGo string
 }

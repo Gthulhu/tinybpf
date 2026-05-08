@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/kyleseneker/tinybpf"
+	"github.com/kyleseneker/tinybpf/internal/llvm"
 )
 
 // ToRequest converts a Config into a [tinybpf.Request], applying defaults
@@ -61,12 +62,14 @@ func ResolveToolchain(tc Toolchain) tinybpf.Toolchain {
 		return ""
 	}
 	return tinybpf.Toolchain{
-		TinyGo:   tc.TinyGo,
-		LLVMLink: resolve(tc.LLVMLink, "llvm-link"),
-		Opt:      resolve(tc.Opt, "opt"),
-		LLC:      resolve(tc.LLC, "llc"),
-		LLVMAr:   resolve(tc.LLVMAr, "llvm-ar"),
-		Objcopy:  resolve(tc.LLVMObjcopy, "llvm-objcopy"),
-		Pahole:   resolve(tc.Pahole, "pahole"),
+		ToolOverrides: llvm.ToolOverrides{
+			LLVMLink: resolve(tc.LLVMLink, "llvm-link"),
+			Opt:      resolve(tc.Opt, "opt"),
+			LLC:      resolve(tc.LLC, "llc"),
+			LLVMAr:   resolve(tc.LLVMAr, "llvm-ar"),
+			Objcopy:  resolve(tc.LLVMObjcopy, "llvm-objcopy"),
+			Pahole:   resolve(tc.Pahole, "pahole"),
+		},
+		TinyGo: tc.TinyGo,
 	}
 }

@@ -8,7 +8,6 @@ import (
 
 	"github.com/kyleseneker/tinybpf"
 	"github.com/kyleseneker/tinybpf/internal/doctor"
-	"github.com/kyleseneker/tinybpf/internal/llvm"
 )
 
 // runDoctor checks the toolchain installation and version compatibility.
@@ -25,14 +24,7 @@ func runDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	}
 
 	cfg := doctor.Config{
-		Tools: llvm.ToolOverrides{
-			LLVMLink: toolchain.LLVMLink,
-			Opt:      toolchain.Opt,
-			LLC:      toolchain.LLC,
-			LLVMAr:   toolchain.LLVMAr,
-			Objcopy:  toolchain.Objcopy,
-			Pahole:   toolchain.Pahole,
-		},
+		Tools:   toolchain.ToolOverrides,
 		Stdout:  stdout,
 		Stderr:  stderr,
 		Timeout: timeout,
