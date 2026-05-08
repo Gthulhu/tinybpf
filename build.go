@@ -11,7 +11,6 @@ import (
 
 	"github.com/kyleseneker/tinybpf/diag"
 	"github.com/kyleseneker/tinybpf/internal/codegen"
-	"github.com/kyleseneker/tinybpf/internal/llvm"
 	"github.com/kyleseneker/tinybpf/internal/pipeline"
 )
 
@@ -40,7 +39,7 @@ func Build(ctx context.Context, req Request) (*Result, error) {
 				return nil, fmt.Errorf("creating build directory: %w", err)
 			}
 			defer func() {
-				if cleanTempDir != nil {
+				if !req.KeepTemp && cleanTempDir != nil {
 					cleanTempDir()
 				}
 			}()
@@ -57,10 +56,6 @@ func Build(ctx context.Context, req Request) (*Result, error) {
 	artifacts, err := pipeline.Run(ctx, cfg)
 	if err != nil {
 		return nil, err
-	}
-
-	if req.KeepTemp {
-		cleanTempDir = nil
 	}
 
 	result := &Result{
@@ -108,14 +103,7 @@ func requestToPipelineConfig(req Request, inputs []string) pipeline.Config {
 		EnableBTF:    req.EnableBTF,
 		Programs:     req.Programs,
 		Sections:     req.Sections,
-		Tools: llvm.ToolOverrides{
-			LLVMLink: req.Toolchain.LLVMLink,
-			Opt:      req.Toolchain.Opt,
-			LLC:      req.Toolchain.LLC,
-			LLVMAr:   req.Toolchain.LLVMAr,
-			Objcopy:  req.Toolchain.Objcopy,
-			Pahole:   req.Toolchain.Pahole,
-		},
+		Tools:        req.Toolchain.ToolOverrides,
 		Stdout:       req.Stdout,
 		Stderr:       req.Stderr,
 		Jobs:         req.Jobs,
