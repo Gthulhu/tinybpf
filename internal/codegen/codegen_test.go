@@ -294,7 +294,7 @@ func testBPFELF(t *testing.T, progNames, mapNames []string) string {
 	out = append(out, sections...)
 
 	p := filepath.Join(t.TempDir(), "test.bpf.o")
-	if err := os.WriteFile(p, out, 0o644); err != nil {
+	if err := os.WriteFile(p, out, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -355,7 +355,7 @@ func TestExtractELFInfo(t *testing.T) {
 			setup: func(t *testing.T) string {
 				t.Helper()
 				p := filepath.Join(t.TempDir(), "bad.o")
-				os.WriteFile(p, []byte("not an elf"), 0o644)
+				os.WriteFile(p, []byte("not an elf"), 0o600)
 				return p
 			},
 			wantErr: "open ELF",

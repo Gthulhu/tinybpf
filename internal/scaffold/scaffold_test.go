@@ -83,7 +83,7 @@ func TestRun(t *testing.T) {
 			setup: func(t *testing.T, dir string) {
 				t.Helper()
 				os.MkdirAll(filepath.Join(dir, "bpf"), 0o755)
-				os.WriteFile(filepath.Join(dir, "bpf", "xdp_filter.go"), []byte("existing"), 0o644)
+				os.WriteFile(filepath.Join(dir, "bpf", "xdp_filter.go"), []byte("existing"), 0o600)
 			},
 			wantErr: "already exists",
 		},
@@ -95,7 +95,7 @@ func TestRun(t *testing.T) {
 			setup: func(t *testing.T, dir string) {
 				t.Helper()
 				os.MkdirAll(filepath.Join(dir, "bpf"), 0o755)
-				os.WriteFile(filepath.Join(dir, "Makefile"), []byte("existing"), 0o644)
+				os.WriteFile(filepath.Join(dir, "Makefile"), []byte("existing"), 0o600)
 			},
 			wantErr: "already exists",
 		},
@@ -215,7 +215,7 @@ func TestBuildPlan(t *testing.T) {
 func TestCheckCollisions(t *testing.T) {
 	dir := t.TempDir()
 	existing := filepath.Join(dir, "exists.go")
-	os.WriteFile(existing, []byte("x"), 0o644)
+	os.WriteFile(existing, []byte("x"), 0o600)
 
 	tests := []struct {
 		name    string

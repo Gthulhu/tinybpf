@@ -88,7 +88,7 @@ func bpfELFWithProgram(t *testing.T) string {
 	out = append(out, sections...)
 
 	p := filepath.Join(t.TempDir(), "test.bpf.o")
-	if err := os.WriteFile(p, out, 0o644); err != nil {
+	if err := os.WriteFile(p, out, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -137,7 +137,7 @@ func TestRunGenerate(t *testing.T) {
 			setup: func(t *testing.T) []string {
 				t.Helper()
 				p := filepath.Join(t.TempDir(), "bad.o")
-				os.WriteFile(p, []byte("not elf"), 0o644)
+				os.WriteFile(p, []byte("not elf"), 0o600)
 				return []string{"generate", p}
 			},
 			wantCode: 1,

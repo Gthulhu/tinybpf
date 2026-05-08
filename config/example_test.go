@@ -40,7 +40,7 @@ func ExampleToRequest() {
 
 	cfgData := []byte(`{"build":{"output":"build/probe.bpf.o","programs":{"handler":"kprobe/do_sys_openat2"}}}`)
 	cfgPath := filepath.Join(dir, "tinybpf.json")
-	os.WriteFile(cfgPath, cfgData, 0o644)
+	os.WriteFile(cfgPath, cfgData, 0o600)
 
 	cfg, err := config.Load(cfgPath)
 	if err != nil {

@@ -212,7 +212,7 @@ func buildELFWithMaps(class byte, machine uint16, addCode bool, sym symMode, map
 func writeELF(t *testing.T, name string, data []byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -231,7 +231,7 @@ func validBPFObjectWithMaps(t *testing.T) string {
 func nonELFFile(t *testing.T) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "not-elf.o")
-	if err := os.WriteFile(p, []byte("not an elf"), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte("not an elf"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return p
