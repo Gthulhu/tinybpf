@@ -53,21 +53,10 @@ jobs:
           bash -n scripts/setup.sh
           bash -n scripts/create-vm.sh
           bash -n scripts/e2e.sh
+          bash -n scripts/check-doc-links.sh
 
       - name: Check documentation links
-        run: |
-          broken=0
-          while IFS= read -r md; do
-            dir=$(dirname "$md")
-            while IFS= read -r link; do
-              link=$(echo "$link" | sed 's/#.*//')
-              if [ -n "$link" ] && [ ! -e "$dir/$link" ]; then
-                echo "::error file=$md::broken link: $link"
-                broken=1
-              fi
-            done < <(grep -oE '\]\([^)]+\)' "$md" | sed -E 's/^\]\(//;s/\)$//' | grep -v '^http' | grep -v '^#')
-          done < <(find . -name '*.md' -not -path './.git/*')
-          exit $broken
+        run: bash scripts/check-doc-links.sh
 
       - name: Validate GoReleaser config
         uses: goreleaser/goreleaser-action@v6
