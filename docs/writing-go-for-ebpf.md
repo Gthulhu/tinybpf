@@ -456,6 +456,6 @@ The transform pipeline preserves kfunc extern declarations (instead of rewriting
 - **LLVM version must be >= TinyGo's bundled LLVM.** TinyGo 0.40.x bundles LLVM 20. Ubuntu 24.04 defaults to LLVM 18; install 20+ from [apt.llvm.org](https://apt.llvm.org).
 - **macOS: compile only.** The build pipeline works on macOS, but loading programs into the kernel requires Linux.
 - **struct_ops programs are not supported.** BPF struct_ops require function pointers as struct members, which Go/TinyGo cannot express. This is a fundamental language limitation.
-- **Iterator programs (`iter/`) are not supported.** BPF iterators rely on iterator-specific context struct handling and `bpf_iter_*` kfunc sequencing that tinybpf does not implement. Passing `--program-type iter` or an `iter/` section is rejected with an explicit error. This is not on the v1.0 roadmap -- use C + libbpf for iterators.
+- **Iterator programs (`iter/`) are not supported.** BPF iterators rely on iterator-specific context struct handling and `bpf_iter_*` kfunc sequencing that tinybpf does not implement. Passing `--program-type iter` or an `iter/` section is rejected with an explicit error. Not implemented; use C + libbpf for iterators.
 - **Stack usage is estimated, not exact.** tinybpf warns when `alloca` instructions approach the 512-byte BPF stack limit, but the estimate does not account for register spills or call frame overhead. The kernel verifier is the authoritative check.
 

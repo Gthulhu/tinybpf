@@ -5,7 +5,7 @@ Package map for contributors working on `tinybpf` internals.
 ## Public API
 
 ```
-tinybpf.go                 Request, Result, Toolchain types — the stable SDK surface
+tinybpf.go                 Request, Result, Toolchain types — the public SDK surface
 build.go                   Build() entrypoint — validates, compiles, and orchestrates the pipeline
 ```
 

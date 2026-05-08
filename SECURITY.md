@@ -13,6 +13,4 @@ Instead, use one of the following:
 
 You should receive an acknowledgment within 72 hours. A fix will be developed privately and released as soon as practical.
 
-## Supported Versions
-
-Only the latest release is actively supported with security fixes.
+tinybpf is experimental 0.x; only the most recent commit on `main` receives security fixes.
