@@ -117,6 +117,7 @@ examples/
   cgroup-connect/          Cgroup connect4 + hash map policy
   xdp-filter/              XDP packet filter + hash map blocklist
   tc-filter/               TC classifier + port-based filtering
+  kfunc-task/              Fentry + BTF-resolved kfunc calls (bpf_task_from_pid)
 ```
 
 Examples are unified under a Go workspace (`go.work`) for IDE navigation and cross-module refactoring. Each example retains its own `go.mod` for independent dependency management. Build any example with `make example NAME=<name>`.
@@ -128,6 +129,7 @@ scripts/
   setup.sh                 Install all development dependencies (macOS + Linux)
   create-vm.sh             Create and boot an Ubuntu 24.04 QEMU VM for testing
   e2e.sh                   End-to-end validation (TinyGo -> pipeline -> verifier -> attach)
+  inner-test.sh            Guest-side BPF program load test invoked inside a virtme-ng VM (used by kernel-matrix.sh)
   kernel-matrix.sh         CO-RE validation across kernel versions (used by CI)
 ```
 
@@ -137,7 +139,7 @@ scripts/
 |------|-----------|
 | Use tinybpf as a library | `tinybpf.go` (types), `build.go` (Build function) |
 | Add a CLI flag | `internal/cli/root.go` (shared flags), `internal/cli/build.go` or `link.go` (command-specific) |
-| Add a config field | `config/config.go` (struct), `config/convert.go` (to Request), `internal/cli/root.go` (merge logic) |
+| Add a config field | `tinybpf.go` (Request field), `config/config.go` (struct), `config/convert.go` (to Request), `internal/cli/root.go` (flag + merge logic) |
 | Add a transform pass | `internal/transform/stages.go` (registration), new `pass_*.go` file in `internal/transform/` |
 | Change optimization profiles | `internal/llvm/passes.go` |
 | Change ELF validation | `elfcheck/validate.go` |
