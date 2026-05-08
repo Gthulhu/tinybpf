@@ -206,7 +206,7 @@ func (rc *runContext) runTransformStage() error {
 			return err
 		}
 		return diag.Wrap(diag.StageTransform, err,
-			"check that the input IR was produced by TinyGo with --gc=none --scheduler=none")
+			"check that the input IR was produced by TinyGo with -gc=none -scheduler=none -panic=trap -opt=1")
 	}
 
 	if err := stripHostPaths(rc.artifacts.TransformedLL, rc.workDir); err != nil {

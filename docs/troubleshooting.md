@@ -103,7 +103,7 @@ The input IR modules could not be linked together.
 The IR rewrite step failed. This is the `tinybpf`-specific transformation that converts TinyGo IR to BPF-compatible IR.
 
 **Common causes:**
-- Input IR was not produced by TinyGo (or was compiled without `-gc=none -scheduler=none`)
+- Input IR was not produced by TinyGo (or was compiled without `-gc=none -scheduler=none -panic=trap -opt=1`)
 - Input uses an unrecognized BPF helper name (error includes "did you mean?" suggestions)
 - IR structure does not match expected TinyGo output patterns
 

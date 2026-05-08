@@ -4,7 +4,7 @@ The BPF verifier statically analyzes every execution path before load and
 rejects programs that violate memory safety, exceed the 512-byte stack, use
 unbounded loops, or call disallowed helpers. The constraints below reflect
 those rules plus the subset of Go that TinyGo can compile with
-`-gc=none -scheduler=none -panic=trap`.
+`-gc=none -scheduler=none -panic=trap -opt=1`.
 
 ## Language constraints
 
@@ -80,7 +80,7 @@ func main() {}
 |---------|---------|
 | `//export` | Prevents dead code elimination of entry points |
 | `//go:extern` | Creates external declarations rewritten to BPF helper calls |
-| `-gc=none -scheduler=none` | Eliminates runtime; produces clean IR |
+| `-gc=none -scheduler=none -panic=trap -opt=1` | Eliminates runtime, replaces panics with trap, and constrains optimizations to the BPF-friendly set |
 
 ## Map types
 
