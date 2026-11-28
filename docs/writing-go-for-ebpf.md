@@ -422,6 +422,8 @@ func (r *ptRegs) rc() uint64    { return r.Regs[0] }
 
 On amd64 the arguments are in `Di`, `Si`, `Dx`, `Cx`, `R8`; on arm64 in `Regs[0]` through `Regs[7]`. A kprobe and a kretprobe on the same function can share one object; see [`examples/kprobe`](../examples/kprobe/).
 
+A uprobe on a Go function sees Go's register ABI instead: on amd64 the integer arguments are in `Ax`, `Bx`, `Cx`, `Di`, `Si`, `R8`, `R9`, `R10`, `R11` and the results start in `Ax`; on arm64 both use `Regs[0]` onward, as C does. Do not put uretprobes on Go functions: the kernel replaces the return address on the goroutine stack, and the Go runtime's stack unwinding fails on it. Attach a uprobe at each of the function's return instructions instead; see [`examples/uprobe`](../examples/uprobe/).
+
 ### Printing to the trace pipe
 
 `bpf_trace_printk` takes a NUL-terminated format string and its size, which a Go string constant can supply:

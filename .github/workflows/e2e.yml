@@ -69,3 +69,6 @@ jobs:
 
       - name: fentry smoke (pid, filename, and result of known unlinks)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/fentry/scripts/smoke.sh
+
+      - name: uprobe smoke (arguments and results of known Go calls; the traced process survives)
+        run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/uprobe/scripts/smoke.sh

@@ -120,6 +120,7 @@ See [Toolchain Install](docs/getting-started.md) for details.
 |---------|-----------|---------------------|
 | [tracepoint-connect](examples/tracepoint-connect/) | Tracepoint | Ring buffer event delivery |
 | [kprobe](examples/kprobe/) | Kprobe pair | Port of libbpf-bootstrap's kprobe: kprobe and kretprobe on one function, per-architecture `pt_regs`, `bpf_printk` |
+| [uprobe](examples/uprobe/) | Uprobe | Port of libbpf-bootstrap's uprobe: uprobes on Go functions, Go's register ABI, return probes at each return instruction |
 | [fentry](examples/fentry/) | Fentry pair | Port of libbpf-bootstrap's fentry: fentry and fexit on one function, typed BTF arguments, direct CO-RE reads |
 | [bootstrap](examples/bootstrap/) | Tracepoint pair | Port of libbpf-bootstrap's bootstrap: process lifetimes, ring buffer, CO-RE, loader-set variable |
 | [execsnoop](examples/execsnoop/) | Tracepoint pair | Port of libbpf-tools execsnoop: per-pid map state, argv capture, CO-RE pointer read |

@@ -1,0 +1,87 @@
+package loader
+
+import (
+	"debug/elf"
+	"os"
+	"runtime"
+	"slices"
+	"testing"
+)
+
+func TestFindReturns(t *testing.T) {
+	tests := []struct {
+		name    string
+		code    []byte
+		machine elf.Machine
+		want    []uint64
+		wantErr bool
+	}{
+		{
+			name:    "amd64 add then ret",
+			code:    []byte{0x48, 0x01, 0xd8, 0xc3},
+			machine: elf.EM_X86_64,
+			want:    []uint64{3},
+		},
+		{
+			name:    "amd64 ret byte inside an immediate is not a return",
+			code:    []byte{0x48, 0xc7, 0xc0, 0xc3, 0x00, 0x00, 0x00, 0xc3},
+			machine: elf.EM_X86_64,
+			want:    []uint64{7},
+		},
+		{
+			name:    "amd64 two returns",
+			code:    []byte{0x48, 0x85, 0xc0, 0x74, 0x01, 0xc3, 0x31, 0xc0, 0xc3},
+			machine: elf.EM_X86_64,
+			want:    []uint64{5, 8},
+		},
+		{
+			name:    "arm64 sub then ret",
+			code:    []byte{0x00, 0x00, 0x01, 0xcb, 0xc0, 0x03, 0x5f, 0xd6},
+			machine: elf.EM_AARCH64,
+			want:    []uint64{4},
+		},
+		{
+			name:    "unsupported machine",
+			code:    []byte{0x00},
+			machine: elf.EM_RISCV,
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := findReturns(tt.code, tt.machine)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("findReturns() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestReturnOffsetsOfTestBinary(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("needs an ELF executable")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	offsets, err := returnOffsets(exe, "github.com/kyleseneker/tinybpf/examples/uprobe/internal/loader.findReturns")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(offsets) == 0 {
+		t.Fatal("no return instructions found")
+	}
+	if _, err := returnOffsets(exe, "main.noSuchFunction"); err == nil {
+		t.Fatal("expected an error for a missing symbol")
+	}
+}

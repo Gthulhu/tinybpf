@@ -1,0 +1,11 @@
+{
+  "build": {
+    "output": "build/uprobe.bpf.o",
+    "programs": {
+      "uprobe_add": "uprobe",
+      "uretprobe_add": "uprobe",
+      "uprobe_sub": "uprobe",
+      "uretprobe_sub": "uprobe"
+    }
+  }
+}
