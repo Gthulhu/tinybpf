@@ -163,6 +163,13 @@ jobs:
             (cd "$dir" && go vet ./...)
           done
 
+      - name: Test all examples
+        run: |
+          for dir in examples/*/; do
+            echo "--- test $dir ---"
+            (cd "$dir" && go test ./...)
+          done
+
       - name: Install golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
