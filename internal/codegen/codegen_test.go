@@ -106,6 +106,7 @@ func TestGenerate(t *testing.T) {
 				"Events",
 				`ebpf:"events"`,
 				"func Load(objectPath string)",
+				"rlimit.RemoveMemlock()",
 				"spec.LoadAndAssign",
 				"func (o *Objects) Close()",
 				"func (p *Programs) Close()",

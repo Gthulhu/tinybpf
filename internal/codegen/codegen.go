@@ -162,6 +162,7 @@ func writeHeader(b *strings.Builder, pkg, embedPath string) {
 	}
 	fmt.Fprintf(b, "\t\"fmt\"\n\n")
 	fmt.Fprintf(b, "\t\"github.com/cilium/ebpf\"\n")
+	fmt.Fprintf(b, "\t\"github.com/cilium/ebpf/rlimit\"\n")
 	fmt.Fprintf(b, ")\n\n")
 }
 
@@ -173,6 +174,9 @@ func writeEmbed(b *strings.Builder, embedPath string) {
 func writeEmbedLoadFunc(b *strings.Builder) {
 	fmt.Fprintf(b, "// Load loads the embedded BPF object and returns populated Objects.\n")
 	fmt.Fprintf(b, "func Load() (*Objects, error) {\n")
+	fmt.Fprintf(b, "\tif err := rlimit.RemoveMemlock(); err != nil {\n")
+	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"remove memlock limit: %%w\", err)\n")
+	fmt.Fprintf(b, "\t}\n")
 	fmt.Fprintf(b, "\tspec, err := ebpf.LoadCollectionSpecFromReader(bytes.NewReader(_bpfBytes))\n")
 	fmt.Fprintf(b, "\tif err != nil {\n")
 	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"load BPF spec: %%w\", err)\n")
@@ -232,6 +236,9 @@ func writeLoadWithFuncs(b *strings.Builder, embedded bool) {
 	fmt.Fprintf(b, "}\n\n")
 	fmt.Fprintf(b, "// LoadWith loads %s, calling configure (if non-nil) to set variables first.\n", what)
 	fmt.Fprintf(b, "func LoadWith(%sconfigure func(*VariableSpecs) error) (*Objects, error) {\n", param)
+	fmt.Fprintf(b, "\tif err := rlimit.RemoveMemlock(); err != nil {\n")
+	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"remove memlock limit: %%w\", err)\n")
+	fmt.Fprintf(b, "\t}\n")
 	fmt.Fprintf(b, "\tspec, err := %s\n", specExpr)
 	fmt.Fprintf(b, "\tif err != nil {\n")
 	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"load BPF spec: %%w\", err)\n")
@@ -256,6 +263,9 @@ func writeLoadWithFuncs(b *strings.Builder, embedded bool) {
 func writeLoadFunc(b *strings.Builder) {
 	fmt.Fprintf(b, "// Load loads the BPF object from objectPath and returns populated Objects.\n")
 	fmt.Fprintf(b, "func Load(objectPath string) (*Objects, error) {\n")
+	fmt.Fprintf(b, "\tif err := rlimit.RemoveMemlock(); err != nil {\n")
+	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"remove memlock limit: %%w\", err)\n")
+	fmt.Fprintf(b, "\t}\n")
 	fmt.Fprintf(b, "\tspec, err := ebpf.LoadCollectionSpec(objectPath)\n")
 	fmt.Fprintf(b, "\tif err != nil {\n")
 	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"load BPF spec: %%w\", err)\n")

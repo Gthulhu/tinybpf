@@ -10,6 +10,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - `execsnoop` example, a port of libbpf-tools execsnoop: paired execve tracepoints, per-pid state in a hash map, argv capture, a CO-RE parent pid read, and in-kernel filters set by the loader. A CI smoke test checks the reported pid, parent pid, and argv, and the in-kernel uid filter
 
 ### Fixed
+- Loaders from `tinybpf generate` failed to create maps on kernels before 5.11 ("MEMLOCK may be too low"), which charge BPF memory against `RLIMIT_MEMLOCK`. Generated `Load`/`LoadWith` now call cilium/ebpf's `rlimit.RemoveMemlock` first, as libbpf does automatically; it is a no-op on 5.11 and newer
 - CO-RE accesses through a `bpfCore` struct whose layout matched another type in the program were silently not relocated: TinyGo reuses one LLVM type for identical layouts, so the access no longer named the `bpfCore` type. Accesses are now also recognized through the debug type of the pointer they go through
 - Renaming a map global (`@main.events` to `@events`) also rewrote longer symbols that start with the same name, such as a function `main.eventsHandler`, leaving a call to an undefined symbol; renames now match whole symbols only
 
