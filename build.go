@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/kyleseneker/tinybpf/diag"
 	"github.com/kyleseneker/tinybpf/internal/codegen"
@@ -82,9 +84,20 @@ func validateRequest(req *Request) error {
 }
 
 // applyRequestDefaults applies the default values to the request.
+// Timeout and the writers are needed here, not just in the pipeline, because the
+// TinyGo compile runs before the pipeline applies its own defaults.
 func applyRequestDefaults(req *Request) {
 	if req.Output == "" {
 		req.Output = "bpf.o"
+	}
+	if req.Timeout <= 0 {
+		req.Timeout = 30 * time.Second
+	}
+	if req.Stdout == nil {
+		req.Stdout = io.Discard
+	}
+	if req.Stderr == nil {
+		req.Stderr = io.Discard
 	}
 }
 
@@ -138,9 +151,18 @@ func compileTinyGo(ctx context.Context, req Request, tinygo, pkg, workDir string
 	if err := cmd.Run(); err != nil {
 		cmdStr := tinygo + " " + strings.Join(args, " ")
 		return "", diag.WrapCmd(diag.StageCompile, err, cmdStr, stderrBuf.String(),
-			"ensure TinyGo is installed and the package compiles with: tinygo build -gc=none -scheduler=none -panic=trap -opt=1 "+pkg)
+			tinygoCompileHint(stderrBuf.String(), pkg))
 	}
 	return irFile, nil
+}
+
+// tinygoCompileHint picks a user-facing hint for a failed TinyGo compile.
+func tinygoCompileHint(stderr, pkg string) string {
+	if strings.Contains(stderr, "requires go version") {
+		return "this TinyGo release does not support the Go toolchain on PATH; " +
+			"upgrade TinyGo or put a supported Go first on PATH (see docs/support-matrix.md)"
+	}
+	return "ensure TinyGo is installed and the package compiles with: tinygo build -gc=none -scheduler=none -panic=trap -opt=1 " + pkg
 }
 
 // resolveTinyGo resolves the TinyGo binary and returns the path.
