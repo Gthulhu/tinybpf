@@ -95,7 +95,7 @@ tinybpf verify --input <file>
 |------|-------|---------|-------------|
 | `--input` | `-i` | *(required)* | Path to the BPF ELF object to validate |
 
-Checks (from `elfcheck/validate.go`): ELF64 format, `EM_BPF` machine type, at least one executable `SHT_PROGBITS` section, `.maps` section is not executable, and at least one symbol.
+Checks (from `elfcheck`): ELF64 format, `EM_BPF` machine type, at least one executable `SHT_PROGBITS` section, `.maps` section is not executable, at least one symbol, and that every name in `.BTF` passes the BTF name checks of every supported kernel, so an object the kernel would reject at load fails here instead.
 
 ---
 

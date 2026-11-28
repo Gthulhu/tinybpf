@@ -25,7 +25,10 @@ func Validate(path string) error {
 	if err := validateMapsSection(f); err != nil {
 		return err
 	}
-	return validateSymbols(f)
+	if err := validateSymbols(f); err != nil {
+		return err
+	}
+	return validateBTFNames(f)
 }
 
 // validateClassAndMachine checks for 64-bit class and EM_BPF machine type.

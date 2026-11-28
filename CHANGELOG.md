@@ -11,6 +11,9 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - `fentry` example, a port of libbpf-bootstrap's fentry: an fentry and fexit pair with typed arguments from the BTF-described context, a direct CO-RE read through a kernel pointer, and programs retargeted before load to the kernel's unlink function. A CI smoke test checks the reported pid, filename, and result of known unlinks on the runner's 7.0 kernel, and the kernel matrix checks them on every longterm kernel
 - `execsnoop` example, a port of libbpf-tools execsnoop: paired execve tracepoints, per-pid state in a hash map, argv capture, a CO-RE parent pid read, and in-kernel filters set by the loader. A CI smoke test checks the reported pid, parent pid, and argv, and the in-kernel uid filter
 
+### Changed
+- ELF validation, which runs at the end of every build and in `tinybpf verify`, checks every name in `.BTF` against the BTF name rules of every supported kernel (no dots before Linux 6.4, at most 127 bytes before 6.1), so an object the kernel would reject at load fails the build instead. bpftool and libbpf drop BTF the kernel rejects with a warning, so loading with them did not catch it; cilium/ebpf fails
+
 ### Fixed
 - Programs with string constants, such as `bpf_trace_printk` format strings, failed to load with cilium/ebpf ("VAR main$string ... Invalid name"). TinyGo gives each string constant a debug variable named `main$string`, which became a BTF variable with a name the kernel rejects. String constants now get no BTF variable, as C string literals get none, and every BTF name is made a valid identifier, which also covers Go methods kept as subprograms
 - Builds with sections of more than one program type, such as a `kprobe`/`kretprobe` or `fentry`/`fexit` pair, failed with "conflicting program types" unless `--program-type` was set, and setting it then rejected the other half of the pair. Mixed sections are now allowed when `--program-type` is omitted

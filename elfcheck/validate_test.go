@@ -209,6 +209,28 @@ func buildELFWithMaps(class byte, machine uint16, addCode bool, sym symMode, map
 	return b.finalize(shstrtabNameOff)
 }
 
+func buildELFWithBTF(btf []byte) []byte {
+	b := newELFBuilder(elfClass64, machBPF)
+	codeNameOff := b.addStrtabEntry(".text")
+	btfNameOff := b.addStrtabEntry(".BTF")
+	symtabNameOff := b.addStrtabEntry(".symtab")
+	symstrtabNameOff := b.addStrtabEntry(".strtab")
+	shstrtabNameOff := b.addStrtabEntry(".shstrtab")
+	b.padStrtab()
+
+	b.appendSH(0, 0, 0, 0, 0, 0, 0, 0) // null section
+	codeData := []byte{0x95, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
+	codeOff := b.appendData(codeData)
+	b.padData()
+	b.appendSH(codeNameOff, 1, 6, codeOff, uint64(len(codeData)), 0, 0, 0)
+	btfOff := b.appendData(btf)
+	b.padData()
+	b.appendSH(btfNameOff, 1, 0, btfOff, uint64(len(btf)), 0, 0, 0)
+
+	b.addSymtab(symOne, symtabNameOff, symstrtabNameOff)
+	return b.finalize(shstrtabNameOff)
+}
+
 func writeELF(t *testing.T, name string, data []byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
@@ -302,6 +324,26 @@ func TestValidate(t *testing.T) {
 		{
 			name: "valid with non-exec maps section",
 			path: validBPFObjectWithMaps,
+		},
+		{
+			name: "valid BTF",
+			path: func(t *testing.T) string {
+				t.Helper()
+				return writeELF(t, "btf.o", buildELFWithBTF(buildBTF(
+					btfTestType{name: "task_struct", kind: btfKindStruct, members: []string{"pid"}},
+					btfTestType{name: "events", kind: btfKindVar},
+					btfTestType{name: ".maps", kind: btfKindDatasec, members: []string{""}},
+				)))
+			},
+		},
+		{
+			name: "BTF name the kernel rejects",
+			path: func(t *testing.T) string {
+				t.Helper()
+				return writeELF(t, "badbtf.o", buildELFWithBTF(buildBTF(btfTestType{name: "main$string", kind: btfKindVar})))
+			},
+			wantErr:  `VAR has name "main$string"`,
+			wantHint: "tinybpf bug",
 		},
 		{
 			name: "missing file",

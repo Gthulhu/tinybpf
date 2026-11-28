@@ -24,7 +24,7 @@ config/                    Project config loading (tinybpf.json), validation, an
 
 diag/                      Structured error types with stage context, hints, and snippets
 
-elfcheck/                  Post-link ELF validation (class, machine, sections, symbols)
+elfcheck/                  Post-link ELF validation (class, machine, sections, symbols, BTF names)
 ```
 
 ## CLI
@@ -145,7 +145,7 @@ scripts/
 | Add a config field | `tinybpf.go` (Request field), `config/config.go` (struct), `config/convert.go` (to Request), `internal/cli/root.go` (flag + merge logic) |
 | Add a transform pass | `internal/transform/stages.go` (registration), new `pass_*.go` file in `internal/transform/` |
 | Change optimization profiles | `internal/llvm/passes.go` |
-| Change ELF validation | `elfcheck/validate.go` |
+| Change ELF validation | `elfcheck/validate.go`, `elfcheck/btf.go` (BTF name rules) |
 | Change doctor checks | `internal/doctor/doctor.go` |
 | Change scaffolded output | `internal/scaffold/scaffold.go` |
 | Add a new example | Copy an existing `examples/` directory and adapt |
