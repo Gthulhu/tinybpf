@@ -150,7 +150,7 @@ func isTrapCallLine(line string) bool {
 // isUnreachable reports whether inst is an unreachable terminator.
 func isUnreachable(inst *ir.Instruction) bool {
 	s := strings.TrimSpace(inst.Raw)
-	return s == "unreachable" || strings.HasPrefix(s, "unreachable ")
+	return s == "unreachable" || strings.HasPrefix(s, "unreachable ") || strings.HasPrefix(s, "unreachable,")
 }
 
 // leadingWhitespace returns the leading whitespace characters of line.

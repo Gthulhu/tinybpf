@@ -576,7 +576,7 @@ ok:
 deref.throw:
   call void @runtime.nilPanic(ptr undef), !dbg !5
     #dbg_value(ptr %ctx, !6, !DIExpression(), !5)
-  unreachable
+  unreachable, !dbg !5
 }
 `
 	m, err := ir.Parse(src)
