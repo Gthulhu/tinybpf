@@ -1,0 +1,65 @@
+# profile
+
+Samples every CPU at a fixed frequency and prints the kernel and user stacks of whatever was running, symbolized. A port of [profile](https://github.com/libbpf/libbpf-bootstrap/blob/master/examples/c/profile.bpf.c) from libbpf-bootstrap, the core of a sampling profiler.
+
+```mermaid
+graph LR
+    subgraph Kernel
+        A["perf event per CPU<br>(cycles or cpu-clock)"] --> B["profile<br>bpf_get_stack × 2"]
+        B --> C["Ring buffer"]
+    end
+    subgraph Userspace
+        C --> D["profile<br>symbolizes + prints"]
+    end
+```
+
+**Concepts:** a `perf_event` program attached to a sampling perf event on each CPU, kernel and user stacks with `bpf_get_stack` written straight into a ring buffer record too large for the BPF stack, symbolization from `/proc/kallsyms` and ELF symbol and DWARF line tables
+
+## Prerequisites
+
+- Linux 5.10+ (ring buffer)
+- Root or `CAP_BPF` + `CAP_PERFMON` (and root to read real addresses from `/proc/kallsyms`)
+- [Toolchain requirements](../../docs/getting-started.md#prerequisites)
+
+## Build and run
+
+```bash
+./scripts/build.sh
+sudo ./scripts/run.sh                    # 1 sample per second per CPU, from CPU cycles
+sudo ./scripts/run.sh -f 99 --sw-event   # 99 per second, from the cpu-clock software event (VMs)
+```
+
+```
+COMM: burn (pid=4242) @ CPU 1
+No Kernel Stack
+Userspace:
+0000000000498cb1: main.burnCPU @ 0x498c80+0x31 /src/examples/profile/cmd/burn/main.go:25
+0000000000498c4f: main.main @ 0x498be0+0x6f /src/examples/profile/cmd/burn/main.go:13
+000000000043e8b6: runtime.main @ 0x43e6c0+0x1f6 /usr/local/go/src/runtime/proc.go:285
+
+COMM: swapper/3 (pid=0) @ CPU 3
+Kernel:
+ffffffff8f2a8e3e: pv_native_safe_halt @ 0xffffffff8f2a8e30+0xe
+ffffffff8f2a90c5: default_idle @ 0xffffffff8f2a90b0+0x15
+...
+```
+
+`scripts/smoke.sh` (run in CI) profiles a Go program that spins in a known function and checks that the function appears, symbolized, in its sampled user stack, and that kernel stacks are symbolized.
+
+## How it works
+
+The command opens a perf event on every online CPU that fires `-f` times a second, counting CPU cycles or, with `--sw-event`, the cpu-clock software event, for machines such as VMs without a hardware PMU. The loader attaches `profile` to each event through a BPF link on kernels that support one (5.15+) and the `PERF_EVENT_IOC_SET_BPF` ioctl otherwise, as libbpf does.
+
+On each sample, `profile` reserves a ring buffer record for the pid, CPU, `comm`, and the two stacks, 2 KB in all, far over the 512-byte BPF stack, and has `bpf_get_stack` write the kernel stack and then, with `BPF_F_USER_STACK`, the user stack directly into it. A sample that interrupts user code has no kernel stack.
+
+The command resolves kernel addresses against `/proc/kallsyms`, and user addresses by finding the file mapped at each address in `/proc/<pid>/maps`, translating the address to that ELF file's virtual address, and looking it up in the file's symbol tables, with the source line from its DWARF line table when it has one.
+
+## Differences from the C version
+
+- Symbolization is written in Go rather than done with blazesym, a Rust library a Go program cannot link without cgo. It resolves function names and source lines but does not list inlined functions.
+
+See [Troubleshooting](../../docs/troubleshooting.md) for general guidance.
+
+## License
+
+This example is a port of libbpf-bootstrap's profile: the BPF program is licensed BSD-3-Clause, and the event layout, flags, perf event setup, and output format BSD-2-Clause; see [LICENSE](LICENSE). The rest of the example is MIT, like the rest of tinybpf.

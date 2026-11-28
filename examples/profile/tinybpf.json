@@ -1,0 +1,8 @@
+{
+  "build": {
+    "output": "build/profile.bpf.o",
+    "programs": {
+      "profile": "perf_event"
+    }
+  }
+}

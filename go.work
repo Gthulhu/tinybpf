@@ -9,7 +9,7 @@ use (
 	./examples/kfunc-task
 	./examples/kprobe
 	./examples/lsm-file-open
-	./examples/percpu-counter
+	./examples/profile
 	./examples/tc-filter
 	./examples/tracepoint-connect
 	./examples/uprobe

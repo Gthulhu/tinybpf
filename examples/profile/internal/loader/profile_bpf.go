@@ -17,12 +17,12 @@ type Objects struct {
 
 // Programs contains all BPF programs.
 type Programs struct {
-	TracepointSyscallsSysEnter *ebpf.Program `ebpf:"tracepoint_syscalls_sys_enter"`
+	Profile *ebpf.Program `ebpf:"profile"`
 }
 
 // Maps contains all BPF maps.
 type Maps struct {
-	Counters *ebpf.Map `ebpf:"counters"`
+	Events *ebpf.Map `ebpf:"events"`
 }
 
 // Specs contains the specs of the BPF object's programs, maps, and variables, which LoadWith's
@@ -35,12 +35,12 @@ type Specs struct {
 
 // ProgramSpecs contains the specs of all BPF programs, such as their attach targets.
 type ProgramSpecs struct {
-	TracepointSyscallsSysEnter *ebpf.ProgramSpec `ebpf:"tracepoint_syscalls_sys_enter"`
+	Profile *ebpf.ProgramSpec `ebpf:"profile"`
 }
 
 // MapSpecs contains the specs of all BPF maps, such as their sizes.
 type MapSpecs struct {
-	Counters *ebpf.MapSpec `ebpf:"counters"`
+	Events *ebpf.MapSpec `ebpf:"events"`
 }
 
 // VariableSpecs contains the global variables that can be set before loading.
@@ -89,14 +89,14 @@ func (o *Objects) Close() {
 
 // Close releases all programs.
 func (p *Programs) Close() {
-	if p.TracepointSyscallsSysEnter != nil {
-		_ = p.TracepointSyscallsSysEnter.Close()
+	if p.Profile != nil {
+		_ = p.Profile.Close()
 	}
 }
 
 // Close releases all maps.
 func (m *Maps) Close() {
-	if m.Counters != nil {
-		_ = m.Counters.Close()
+	if m.Events != nil {
+		_ = m.Events.Close()
 	}
 }

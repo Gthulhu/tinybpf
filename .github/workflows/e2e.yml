@@ -72,3 +72,6 @@ jobs:
 
       - name: uprobe smoke (arguments and results of known Go calls; the traced process survives)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/uprobe/scripts/smoke.sh
+
+      - name: profile smoke (a busy Go function, symbolized, in sampled user stacks)
+        run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/profile/scripts/smoke.sh

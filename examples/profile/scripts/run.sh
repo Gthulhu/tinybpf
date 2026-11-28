@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EXAMPLE_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
 if [[ "$(uname -s)" != "Linux" ]]; then
-  echo "percpu-counter requires Linux" >&2
+  echo "profile requires Linux" >&2
   exit 1
 fi
 
@@ -17,4 +17,4 @@ if [[ "${EUID}" -ne 0 ]]; then
 fi
 
 cd "${EXAMPLE_DIR}"
-go run ./cmd/reader --object ./build/counter.bpf.o
+go run ./cmd/profile --object ./build/profile.bpf.o "$@"
