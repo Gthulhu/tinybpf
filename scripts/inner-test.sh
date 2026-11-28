@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 # Guest-side BPF program load test, executed inside a virtme-ng VM.
 #
-# Usage: inner-test.sh <bpf-object> [bpftool-path] [tracer-path] [unlink-tracer:object ...]
+# Usage: inner-test.sh <bpf-object> [bpftool-path] [tracer-path] [check ...]
 #
 # With a tracer (the bootstrap example's binary), also checks that the CO-RE
 # reads return real data for processes whose pid, parent pid, filename, and
-# exit code are known. Each unlink tracer (the kprobe and fentry examples'
-# binaries, with their objects) must report the pid, filename, and result of a
-# known unlink in the trace pipe.
+# exit code are known. Each further check is one of:
+#
+#   unlink:<binary>:<object>          the kprobe or fentry example must report
+#                                     the pid, filename, and result of a known
+#                                     unlink in the trace pipe
+#   profile:<binary>:<object>:<burn>  the profile example must sample the burn
+#                                     command and symbolize its busy function
 set -euo pipefail
 
-OBJ="${1:?Usage: $0 <bpf-object> [bpftool-path] [tracer-path] [unlink-tracer:object ...]}"
+OBJ="${1:?Usage: $0 <bpf-object> [bpftool-path] [tracer-path] [check ...]}"
 BPFTOOL="${2:-bpftool}"
 TRACER="${3:-}"
-UNLINK_TRACERS=("${@:4}")
+CHECKS=("${@:4}")
 
 cleanup() { rm -f "${PIN}" 2>/dev/null || true; }
 
@@ -90,6 +94,30 @@ check_unlink_tracer() {
   check "${trace}" "pid = ${unlink_pid}, (.*, )?ret = 0$" "$(basename "${bin}"): exit with ret 0 for pid ${unlink_pid}"
 }
 
+# check_profile runs the profile example (binary:object:burn) and checks that it samples the burn command's busy
+# function, symbolized, in its user stack.
+check_profile() {
+  local bin obj burn log burn_pid
+  IFS=: read -r bin obj burn <<< "$1"
+  log="$(mktemp)"
+  "${bin}" --object "${obj}" --sw-event -f 49 > "${log}" 2>&1 &
+  local bin_pid=$!
+  for _ in $(seq 1 100); do
+    grep -q "^COMM: " "${log}" && break
+    kill -0 "${bin_pid}" 2>/dev/null || break
+    sleep 0.1
+  done
+  "${burn}" --for 2s > /dev/null &
+  burn_pid=$!
+  wait "${burn_pid}"
+  sleep 0.5
+  kill "${bin_pid}" 2>/dev/null || true
+  wait "${bin_pid}" 2>/dev/null || true
+
+  check "${log}" "^COMM: burn \\(pid=${burn_pid}\\)" "profile: sampled burn (pid ${burn_pid})"
+  check "${log}" " main\\.burnCPU @ 0x" "profile: symbolized main.burnCPU in a user stack"
+}
+
 # check fails the test unless the file matches the pattern.
 check() {
   if grep -Eq "$2" "$1"; then
@@ -107,9 +135,13 @@ if [[ -n "${TRACER}" ]]; then
 fi
 
 TRACE_PIPE=/sys/kernel/tracing/trace_pipe
-if (( ${#UNLINK_TRACERS[@]} )) && [[ ! -e "${TRACE_PIPE}" ]]; then
+if [[ ! -e "${TRACE_PIPE}" ]]; then
   mount -t tracefs nodev /sys/kernel/tracing
 fi
-for spec in "${UNLINK_TRACERS[@]}"; do
-  check_unlink_tracer "${spec}"
+for spec in "${CHECKS[@]}"; do
+  case "${spec%%:*}" in
+    unlink) check_unlink_tracer "${spec#*:}" ;;
+    profile) check_profile "${spec#*:}" ;;
+    *) echo "  guest: FAIL — unknown check ${spec}"; exit 1 ;;
+  esac
 done
