@@ -112,6 +112,7 @@ examples/
   kprobe-openat/           Kprobe tracing with pt_regs context
   fentry-open/             Fentry BTF-based tracing
   rawtp-sched/             Raw tracepoint + CO-RE + perf event array
+  execsnoop/               Port of libbpf-tools execsnoop: tracepoint pair + per-pid hash map + perf output
   lsm-file-open/           LSM security audit hook + ring buffer
   percpu-counter/          Per-CPU array map + syscall counting
   cgroup-connect/          Cgroup connect4 + hash map policy

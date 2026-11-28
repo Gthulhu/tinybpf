@@ -1,0 +1,9 @@
+{
+  "build": {
+    "output": "build/execsnoop.bpf.o",
+    "programs": {
+      "execve_enter": "tracepoint/syscalls/sys_enter_execve",
+      "execve_exit": "tracepoint/syscalls/sys_exit_execve"
+    }
+  }
+}

@@ -1,0 +1,49 @@
+# execsnoop
+
+Traces new processes as they call `execve`, printing the parent pid, return value, and full argument list. A port of [execsnoop](https://github.com/iovisor/bcc/blob/master/libbpf-tools/execsnoop.bpf.c) from BCC's libbpf-tools.
+
+```mermaid
+graph LR
+    subgraph Kernel
+        A["sys_enter_execve<br>tracepoint"] --> B["execs hash map<br>(event per pid)"]
+        C["sys_exit_execve<br>tracepoint"] --> B
+        C --> D["Perf event array"]
+    end
+    subgraph Userspace
+        D --> E["execsnoop<br>decodes + prints"]
+    end
+```
+
+**Concepts:** paired entry/exit tracepoints, per-pid state in a hash map, map values larger than the 512-byte BPF stack, bounded loops, `bpf_probe_read_user_str`, CO-RE read through a pointer field (`task->real_parent->tgid`), variable-length perf output
+
+## Prerequisites
+
+- Linux with tracepoint support and BTF (`CONFIG_DEBUG_INFO_BTF=y`) for the CO-RE parent pid read
+- Root or `CAP_BPF` + `CAP_PERFMON`
+- [Toolchain requirements](../../docs/getting-started.md#prerequisites)
+
+## Build and run
+
+```bash
+./scripts/build.sh
+sudo ./scripts/run.sh            # all processes
+sudo ./scripts/run.sh --uid 1000 # only processes run by uid 1000
+```
+
+```
+TIME     PCOMM            PID     PPID    RET ARGS
+14:02:11 ls               4242    4100      0 /usr/bin/ls -la /tmp
+```
+
+## How it works
+
+`execve_enter` creates an entry in the `execs` map for the calling pid, then copies the filename and up to 20 `argv` strings into it with `bpf_probe_read_user_str`. The event is about 7.7 KB, so it lives in the map rather than on the 512-byte BPF stack. `execve_exit` looks the entry up, adds the return value and `comm`, sends the used part of the event to userspace, and deletes the entry. The parent pid comes from `task->real_parent->tgid`, read through a `bpfCoreTaskStruct` pointer so the offsets are relocated for the running kernel.
+
+## Differences from the C version
+
+- Failed `execve` calls are not reported, and there is no `-x` flag to include them.
+- The uid filter runs in userspace. The C version filters in the kernel with a `const volatile` global set by the loader; tinybpf does not support loader-configurable globals yet.
+- The argument limit is fixed at 20; there is no `--max-args` flag, for the same reason.
+- No cgroup, time, or name filters.
+
+See [Troubleshooting](../../docs/troubleshooting.md) for general guidance.

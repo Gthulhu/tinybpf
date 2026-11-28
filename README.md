@@ -122,6 +122,7 @@ See [Toolchain Install](docs/getting-started.md) for details.
 | [kprobe-openat](examples/kprobe-openat/) | Kprobe | `pt_regs` context decoding |
 | [fentry-open](examples/fentry-open/) | Fentry | BTF-based function entry tracing |
 | [rawtp-sched](examples/rawtp-sched/) | Raw tracepoint | CO-RE portable struct access |
+| [execsnoop](examples/execsnoop/) | Tracepoint pair | Port of libbpf-tools execsnoop: per-pid map state, argv capture, CO-RE pointer read |
 | [percpu-counter](examples/percpu-counter/) | Tracepoint | Per-CPU array map |
 
 ### Networking and policy

@@ -3,6 +3,7 @@ go 1.25.0
 use (
 	.
 	./examples/cgroup-connect
+	./examples/execsnoop
 	./examples/fentry-open
 	./examples/kfunc-task
 	./examples/kprobe-openat
