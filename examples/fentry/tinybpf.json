@@ -2,8 +2,8 @@
   "build": {
     "output": "build/fentry.bpf.o",
     "programs": {
-      "do_unlinkat": "fentry/do_unlinkat",
-      "do_unlinkat_exit": "fexit/do_unlinkat"
+      "do_unlinkat": "fentry/filename_unlinkat",
+      "do_unlinkat_exit": "fexit/filename_unlinkat"
     }
   }
 }

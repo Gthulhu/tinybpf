@@ -31,7 +31,7 @@ func LoadAndAttach(objectPath string) (*Loaded, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load BPF spec: %w", err)
 	}
-	// The sections name do_unlinkat, as in the C version; retarget them before load, like bpf_program__set_attach_target.
+	// The sections name filename_unlinkat; on older kernels retarget them before load, like bpf_program__set_attach_target.
 	for _, name := range []string{"do_unlinkat", "do_unlinkat_exit"} {
 		spec.Programs[name].AttachTo = fn
 	}
