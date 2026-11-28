@@ -61,22 +61,13 @@ type unlinkatExitArgs struct {
 	Ret  int64
 }
 
-//go:extern bpf_get_current_pid_tgid
+// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
+// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
 func bpfGetCurrentPidTgid() uint64
-
-//go:extern bpf_probe_read_kernel_str
 func bpfProbeReadKernelStr(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-
-//go:extern bpf_map_update_elem
 func bpfMapUpdateElem(mapPtr, key, value unsafe.Pointer, flags uint64) int64
-
-//go:extern bpf_map_lookup_elem
 func bpfMapLookupElem(mapPtr, key unsafe.Pointer) unsafe.Pointer
-
-//go:extern bpf_map_delete_elem
 func bpfMapDeleteElem(mapPtr, key unsafe.Pointer) int64
-
-//go:extern bpf_trace_printk
 func bpfTracePrintk(format unsafe.Pointer, formatSize uint32, arg1, arg2, arg3 uint64) int64
 
 // printk writes to the kernel trace pipe, like bpf_printk with up to three arguments.

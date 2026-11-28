@@ -27,7 +27,8 @@ var blocked_addrs = bpfMapDef{
 	MaxEntries: 256,
 }
 
-//go:extern bpf_map_lookup_elem
+// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
+// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
 func bpfMapLookupElem(mapPtr unsafe.Pointer, key unsafe.Pointer) unsafe.Pointer
 
 // check_connect4 is the cgroup/connect4 entry point. //export keeps TinyGo from

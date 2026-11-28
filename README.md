@@ -66,7 +66,7 @@ type bpfMapDef struct {
     MapFlags   uint32
 }
 
-//go:extern bpf_get_current_pid_tgid
+// bpf_get_current_pid_tgid, declared without a body; tinybpf rewrites calls to the helper.
 func bpfGetCurrentPidTgid() uint64
 
 //export my_probe

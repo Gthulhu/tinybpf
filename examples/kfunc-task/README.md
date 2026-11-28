@@ -24,10 +24,7 @@ Kfuncs are kernel functions exposed to BPF programs and resolved by the loader v
 In tinybpf, kfuncs use a naming convention:
 
 ```go
-//go:extern bpf_task_from_pid
 func bpfKfuncBpfTaskFromPid(pid int32) unsafe.Pointer
-
-//go:extern bpf_task_release
 func bpfKfuncBpfTaskRelease(task unsafe.Pointer)
 ```
 

@@ -28,16 +28,11 @@ type fileOpenEvent struct {
 	Comm [16]byte
 }
 
-//go:extern bpf_get_current_pid_tgid
+// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
+// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
 func bpfGetCurrentPidTgid() uint64
-
-//go:extern bpf_get_current_uid_gid
 func bpfGetCurrentUidGid() uint64
-
-//go:extern bpf_get_current_comm
 func bpfGetCurrentComm(buf unsafe.Pointer, size uint32) int32
-
-//go:extern bpf_ringbuf_output
 func bpfRingbufOutput(ringbuf unsafe.Pointer, data unsafe.Pointer, size uint64, flags uint64) int64
 
 // lsm_file_open is an LSM hook that audits every file open.

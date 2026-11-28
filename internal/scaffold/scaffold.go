@@ -112,10 +112,9 @@ type bpfMapDef struct {
 	MapFlags   uint32
 }
 
-// Declare BPF helpers with //go:extern. tinybpf rewrites these to kernel helper calls.
-// See docs/writing-go-for-ebpf.md for the full list of supported helpers.
-//
-//go:extern bpf_get_current_pid_tgid
+// Declare a BPF helper as a function without a body, named bpf plus the helper's name in
+// camel case; tinybpf rewrites calls to it into kernel helper calls. See
+// docs/writing-go-for-ebpf.md for the supported helpers.
 func bpfGetCurrentPidTgid() uint64
 
 // ` + programName + ` is the BPF program entry point.

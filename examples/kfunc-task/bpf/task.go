@@ -27,25 +27,19 @@ type taskEvent struct {
 	Found uint32
 }
 
-// Helpers.
-
-//go:extern bpf_get_current_pid_tgid
+// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
+// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
 func bpfGetCurrentPidTgid() uint64
-
-//go:extern bpf_ringbuf_output
 func bpfRingbufOutput(ringbuf unsafe.Pointer, data unsafe.Pointer, size uint64, flags uint64) int64
 
-// kfuncs. The loader resolves these via kernel BTF at load time.
+// Kfuncs, declared without a body: bpfKfunc plus the kfunc name in camel case, such as
+// bpfKfuncBpfTaskFromPid for bpf_task_from_pid, which the loader resolves against kernel BTF.
 //
 // bpf_task_from_pid returns a referenced task_struct pointer for the given
 // PID, or NULL if no task is found. The verifier requires the returned
 // reference to be released via bpf_task_release before the program exits.
 // Available since kernel 6.1.
-
-//go:extern bpf_task_from_pid
 func bpfKfuncBpfTaskFromPid(pid int32) unsafe.Pointer
-
-//go:extern bpf_task_release
 func bpfKfuncBpfTaskRelease(task unsafe.Pointer)
 
 // trace_openat2 fires on every file open, looks up the calling task via a

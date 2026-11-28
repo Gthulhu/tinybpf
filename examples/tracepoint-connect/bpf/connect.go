@@ -46,13 +46,10 @@ type sockaddrIn struct {
 	_      [8]byte
 }
 
-//go:extern bpf_get_current_pid_tgid
+// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
+// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
 func bpfGetCurrentPidTgid() uint64
-
-//go:extern bpf_probe_read_user
 func bpfProbeReadUser(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-
-//go:extern bpf_ringbuf_output
 func bpfRingbufOutput(mapPtr unsafe.Pointer, data unsafe.Pointer, size uint64, flags uint64) int64
 
 // handle_connect is the tracepoint entry point. //export keeps TinyGo from

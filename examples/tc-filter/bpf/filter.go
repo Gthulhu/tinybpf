@@ -31,10 +31,9 @@ var blocked_ports = bpfMapDef{
 	MaxEntries: 1024,
 }
 
-//go:extern bpf_map_lookup_elem
+// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
+// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
 func bpfMapLookupElem(mapPtr unsafe.Pointer, key unsafe.Pointer) unsafe.Pointer
-
-//go:extern bpf_skb_load_bytes
 func bpfSkbLoadBytes(skb unsafe.Pointer, offset uint32, to unsafe.Pointer, len uint32) int64
 
 // classify_ingress is the TC classifier entry point. //export keeps TinyGo from

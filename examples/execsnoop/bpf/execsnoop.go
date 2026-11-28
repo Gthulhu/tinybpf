@@ -94,37 +94,18 @@ type sysExitExecve struct {
 	Ret int64
 }
 
-//go:extern bpf_get_current_uid_gid
+// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
+// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
 func bpfGetCurrentUidGid() uint64
-
-//go:extern bpf_get_current_pid_tgid
 func bpfGetCurrentPidTgid() uint64
-
-//go:extern bpf_map_update_elem
 func bpfMapUpdateElem(mapPtr, key, value unsafe.Pointer, flags uint64) int64
-
-//go:extern bpf_map_lookup_elem
 func bpfMapLookupElem(mapPtr, key unsafe.Pointer) unsafe.Pointer
-
-//go:extern bpf_map_delete_elem
 func bpfMapDeleteElem(mapPtr, key unsafe.Pointer) int64
-
-//go:extern bpf_get_current_task
 func bpfGetCurrentTask() unsafe.Pointer
-
-//go:extern bpf_probe_read_kernel
 func bpfProbeReadKernel(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-
-//go:extern bpf_probe_read_user
 func bpfProbeReadUser(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-
-//go:extern bpf_probe_read_user_str
 func bpfProbeReadUserStr(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-
-//go:extern bpf_get_current_comm
 func bpfGetCurrentComm(buf unsafe.Pointer, size uint32) int64
-
-//go:extern bpf_perf_event_output
 func bpfPerfEventOutput(ctx, mapPtr unsafe.Pointer, flags uint64, data unsafe.Pointer, size uint64) int64
 
 // execve_enter records the filename and argv of a starting execve.

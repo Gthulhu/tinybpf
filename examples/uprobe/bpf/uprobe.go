@@ -22,7 +22,8 @@ const (
 	subExitFormat  = "uprobed_sub EXIT: return = %d\x00"
 )
 
-//go:extern bpf_trace_printk
+// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
+// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
 func bpfTracePrintk(format unsafe.Pointer, formatSize uint32, arg1, arg2, arg3 uint64) int64
 
 // printk writes to the kernel trace pipe, like bpf_printk with up to three arguments.

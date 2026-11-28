@@ -36,10 +36,9 @@ var blocklist = bpfMapDef{
 	MaxEntries: 1024,
 }
 
-//go:extern bpf_map_lookup_elem
+// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
+// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
 func bpfMapLookupElem(mapPtr unsafe.Pointer, key unsafe.Pointer) unsafe.Pointer
-
-//go:extern bpf_xdp_load_bytes
 func bpfXdpLoadBytes(xdpMD unsafe.Pointer, offset uint32, buf unsafe.Pointer, size uint32) int64
 
 // xdp_filter drops packets whose IPv4 source address is in the blocklist map.

@@ -53,7 +53,7 @@ type bpfMapDef struct {
 
 var events = bpfMapDef{Type: 27, MaxEntries: 1 << 24} // BPF_MAP_TYPE_RINGBUF
 
-//go:extern bpf_get_current_pid_tgid
+// bpf_get_current_pid_tgid, declared without a body; tinybpf rewrites calls to the helper.
 func bpfGetCurrentPidTgid() uint64
 
 //export my_program
@@ -70,7 +70,7 @@ func main() {}
 |------------|---------|
 | Build tag | `//go:build tinygo` -- add a `_stub.go` with `//go:build !tinygo` for IDE compatibility |
 | Entry points | `//export funcname` (not `//go:export`) |
-| Helpers | `//go:extern kernel_helper_name` |
+| Helpers | A function without a body, named `bpf` plus the helper's name in camel case: `bpfGetCurrentPidTgid` for `bpf_get_current_pid_tgid`. Case and underscores are ignored, so `bpfGetCurrentUIDGID` and `bpf_get_current_uid_gid` also work |
 | Compilation | `tinygo build -gc=none -scheduler=none -panic=trap -opt=0` |
 
 ### TinyGo features used
@@ -78,7 +78,7 @@ func main() {}
 | Feature | Purpose |
 |---------|---------|
 | `//export` | Prevents dead code elimination of entry points |
-| `//go:extern` | Creates external declarations rewritten to BPF helper calls |
+| Functions without a body | External declarations that tinybpf rewrites by name to BPF helper calls, CO-RE intrinsics, and kfunc calls |
 | `-gc=none -scheduler=none -panic=trap -opt=0` | Eliminates runtime and replaces panics with trap; `-opt=0` leaves optimization to tinybpf's `opt` stage so `bpfCore` field accesses stay typed for CO-RE |
 
 ## Map types
@@ -309,13 +309,15 @@ Do not copy the whole struct with one read (`bpfProbeReadKernel(&local, size, ta
 
 ### Field naming convention
 
-Go struct fields use CamelCase (`Pid`, `LoginUid`), but kernel structs use snake_case (`pid`, `login_uid`). The transform automatically converts field names in BTF metadata:
+Go struct fields use CamelCase (`Pid`, `LoginUid`), but kernel structs use snake_case (`pid`, `login_uid`). The transform automatically converts field names in BTF metadata, treating a run of capitals as one word and keeping underscores:
 
 | Go field | Kernel BTF |
 |----------|-----------|
-| `Pid` | `pid` |
+| `Pid` or `PID` | `pid` |
 | `Tgid` | `tgid` |
-| `LoginUid` | `login_uid` |
+| `LoginUid` or `LoginUID` | `login_uid` |
+| `SkcV6Daddr` | `skc_v6_daddr` |
+| `__data_loc_filename` | `__data_loc_filename` |
 
 The struct type name is also converted: `bpfCoreTaskStruct` becomes `task_struct` in BTF (the `bpfCore` prefix is stripped and the remainder is converted to snake_case).
 
@@ -324,10 +326,7 @@ The struct type name is also converted: `bpfCoreTaskStruct` becomes `task_struct
 Check whether a field or type exists in the running kernel's BTF before accessing it:
 
 ```go
-//go:extern bpf_core_field_exists
 func bpfCoreFieldExists(field unsafe.Pointer) int32
-
-//go:extern bpf_core_type_exists
 func bpfCoreTypeExists(typePtr unsafe.Pointer) int32
 ```
 
@@ -429,7 +428,6 @@ A uprobe on a Go function sees Go's register ABI instead: on amd64 the integer a
 `bpf_trace_printk` takes a NUL-terminated format string and its size, which a Go string constant can supply:
 
 ```go
-//go:extern bpf_trace_printk
 func bpfTracePrintk(format unsafe.Pointer, formatSize uint32, arg1, arg2, arg3 uint64) int64
 
 // printk is bpf_printk for up to three arguments; format must end in \x00.
@@ -447,7 +445,6 @@ The format strings go in `.rodata.str1.1`, as C string literals do, and the outp
 Direct dereference of userspace pointers is rejected. Use `bpf_probe_read_user`:
 
 ```go
-//go:extern bpf_probe_read_user
 func bpfProbeReadUser(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
 
 var sa sockaddrIn
@@ -530,7 +527,6 @@ Modern kernel extensions beyond the 211-helper set use **kfuncs** -- kernel func
 Declare a kfunc with the `bpfKfunc` prefix:
 
 ```go
-//go:extern bpf_cast_to_kern_ctx
 func bpfKfuncBpfCastToKernCtx(ctx unsafe.Pointer) unsafe.Pointer
 ```
 
@@ -539,7 +535,7 @@ The transform pipeline preserves kfunc extern declarations (instead of rewriting
 | Convention | Details |
 |------------|---------|
 | Prefix | `bpfKfunc` -- e.g. `bpfKfuncBpfCastToKernCtx` |
-| Declaration | `//go:extern kernel_kfunc_name` |
+| Name | The kfunc's name in camel case after the prefix; a run of capitals is one word, so `bpfKfuncBpfTaskFromPID` also names `bpf_task_from_pid`. Underscores are kept, for names camel case cannot express, such as two single-letter words in a row (`bpfKfuncBpf_x_y` names `bpf_x_y`) |
 | Resolution | Handled by the BPF loader (cilium/ebpf, libbpf) via kernel BTF |
 
 **Note:** kfunc support is basic -- extern preservation and prefix stripping. The loader must support BTF-based kfunc resolution.

@@ -27,7 +27,8 @@ var counters = bpfMapDef{
 	MaxEntries: 1,
 }
 
-//go:extern bpf_map_lookup_elem
+// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
+// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
 func bpfMapLookupElem(mapPtr unsafe.Pointer, key unsafe.Pointer) unsafe.Pointer
 
 // tracepoint_syscalls_sys_enter increments a per-CPU counter on every syscall entry.
