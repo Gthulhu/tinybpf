@@ -290,6 +290,14 @@ sudo make setup  # install toolchain
 sudo make e2e    # full validation
 ```
 
+### Syscall entry tracepoint programs only run on CPU 0
+
+**Symptom:** a program on a `syscalls/sys_enter_*` tracepoint (for example `sys_enter_execve`, `sys_enter_openat`, or `sys_enter_connect`) misses most events, while `sys_exit_*` programs see them all. Pinning the traced process to CPU 0 (`taskset -c 0 ...`) makes the events appear.
+
+**Cause:** a kernel regression in some stable 7.0 kernels, including Ubuntu's 7.0 cloud kernels on GitHub-hosted runners ([Ubuntu LP#2170225](https://bugs.launchpad.net/bugs/2170225), [runner-images#15003](https://github.com/actions/runner-images/issues/15003)). For syscalls whose arguments include user pointers, the kernel only calls the BPF program on the CPU where the loader opened the tracepoint's perf event, which is CPU 0 for both libbpf and cilium/ebpf. It is not specific to tinybpf.
+
+**Fix:** use a kernel without the bad backport. If you cannot, attach to the `raw_syscalls/sys_enter` raw tracepoint and filter by syscall number, or use a kprobe on the syscall wrapper.
+
 ### Ubuntu 24.04
 
 Ubuntu 24.04 ships LLVM 18 by default. TinyGo 0.44.x requires LLVM 22+. See [LLVM version mismatch](#llvm-version-mismatch) for installation instructions.

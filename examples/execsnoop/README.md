@@ -48,4 +48,8 @@ TIME     PCOMM            PID     PPID    RET ARGS
 - The argument limit is fixed at 20; there is no `--max-args` flag, for the same reason.
 - No cgroup, time, or name filters.
 
+## Known issue
+
+On some stable 7.0 kernels, including GitHub's Ubuntu runners, the kernel only runs programs on syscall entry tracepoints on CPU 0, so execsnoop misses execs that start on other CPUs. See [Syscall entry tracepoint programs only run on CPU 0](../../docs/troubleshooting.md#syscall-entry-tracepoint-programs-only-run-on-cpu-0).
+
 See [Troubleshooting](../../docs/troubleshooting.md) for general guidance.

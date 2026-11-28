@@ -26,9 +26,11 @@ for _ in $(seq 1 100); do
   sleep 0.1
 done
 
-# exec keeps the child shell's pid, and its parent is this script.
+# exec keeps the child shell's pid, and its parent is this script. Pinned to CPU 0
+# because some stable 7.0 kernels (including GitHub's runners) only run syscall
+# entry tracepoint programs on CPU 0; see docs/troubleshooting.md.
 PID_FILE="$(mktemp)"
-sh -c 'echo $$ > "$1"; exec /bin/echo tinybpf-smoke one two' sh "${PID_FILE}" >/dev/null
+taskset -c 0 sh -c 'echo $$ > "$1"; exec /bin/echo tinybpf-smoke one two' sh "${PID_FILE}" >/dev/null
 PID="$(cat "${PID_FILE}")"
 sleep 1
 

@@ -214,9 +214,10 @@ else
     sleep 0.1
   done
 
-  # Generate outbound IPv4 TCP traffic.
-  curl -4 -m 5 -sS http://example.com > /dev/null 2>&1 || true
-  curl -4 -m 5 -sS http://one.one.one.one > /dev/null 2>&1 || true
+  # Generate outbound IPv4 TCP traffic, pinned to CPU 0: some stable 7.0 kernels
+  # only run syscall entry tracepoint programs there (see docs/troubleshooting.md).
+  taskset -c 0 curl -4 -m 5 -sS http://example.com > /dev/null 2>&1 || true
+  taskset -c 0 curl -4 -m 5 -sS http://one.one.one.one > /dev/null 2>&1 || true
 
   sleep 2
   kill "${TRACER_PID}" 2>/dev/null || true
