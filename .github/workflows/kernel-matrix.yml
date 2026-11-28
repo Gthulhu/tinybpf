@@ -10,18 +10,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Per the support policy, test every kernel.org longterm series that is not
+  # end-of-life, so the list follows kernel.org without manual edits.
+  kernels:
+    runs-on: ubuntu-24.04
+    outputs:
+      list: ${{ steps.longterm.outputs.list }}
+    steps:
+      - name: Fetch kernel.org longterm series
+        id: longterm
+        run: |
+          list=$(curl -fsSL https://www.kernel.org/releases.json | python3 -c '
+          import json, sys
+          rel = json.load(sys.stdin)["releases"]
+          series = [".".join(r["version"].split(".")[:2]) for r in rel if r["moniker"] == "longterm" and not r["iseol"]]
+          print(json.dumps(series))')
+          echo "longterm kernels: ${list}"
+          echo "list=${list}" >> "$GITHUB_OUTPUT"
+
   kernel-matrix:
+    needs: kernels
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        kernel:
-          - "5.15"
-          - "6.1"
-          - "6.6"
-          - "6.12"
-          - "6.18"
+        kernel: ${{ fromJSON(needs.kernels.outputs.list) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7

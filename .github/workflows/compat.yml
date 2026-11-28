@@ -1,11 +1,17 @@
 name: Compat Matrix
 
-# Weekly compatibility sweep. Every toolchain combination the support matrix
-# claims (TinyGo 0.40/0.44, Go 1.25-1.27, LLVM 20-23) runs the test suite and
-# builds every example; on Linux amd64 and arm64 each example is also loaded
-# through the kernel verifier, on macOS it is compile-only. Plus fuzz and benchmark
-# runs. Too slow for every PR; run manually with `gh workflow run compat.yml`
-# when a change touches toolchain-sensitive code.
+# Weekly compatibility sweep for the support policy in docs/support-matrix.md:
+# the latest TinyGo release, the Go releases Go still supports, and LLVM from
+# TinyGo's bundled major to the newest stable. Every cell runs the test suite
+# and builds every example; on Linux amd64 and arm64 each example is also
+# loaded through the kernel verifier, on macOS it is compile-only.
+#
+# The canary cell resolves the newest TinyGo, Go, and LLVM releases at run
+# time. When it fails while the pinned cells pass, upstream has moved: bump
+# the pinned versions (and the policy table) to match.
+#
+# Plus fuzz and benchmark runs. Too slow for every PR; run manually with
+# `gh workflow run compat.yml` when a change touches toolchain-sensitive code.
 
 on:
   workflow_dispatch:
@@ -25,48 +31,47 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
-        # Each cell is a toolchain combination docs/support-matrix.md claims.
-        # TinyGo 0.40 pairs with Go 1.25 only; TinyGo 0.44 accepts Go 1.25-1.27
-        # and needs LLVM >= its bundled 22.
         toolchain:
-          - { tinygo: "0.40.1", go: "1.25.x", llvm: "20" }
-          - { tinygo: "0.40.1", go: "1.25.x", llvm: "21" }
-          - { tinygo: "0.40.1", go: "1.25.x", llvm: "22" }
-          - { tinygo: "0.44.0", go: "1.25.x", llvm: "22" }
           - { tinygo: "0.44.0", go: "1.26.x", llvm: "22" }
+          - { tinygo: "0.44.0", go: "1.26.x", llvm: "23" }
           - { tinygo: "0.44.0", go: "1.27.x", llvm: "22" }
           - { tinygo: "0.44.0", go: "1.27.x", llvm: "23" }
         include:
-          # macOS is compile-only: Homebrew TinyGo and LLVM, no kernel load.
           - runner: macos-latest
-            toolchain: { go: "1.27.x", brew: true }
+            toolchain: { tinygo: "0.44.0", go: "1.27.x", llvm: "22" }
+          - runner: ubuntu-24.04
+            toolchain: { canary: true }
     runs-on: ${{ matrix.runner }}
-    name: test (${{ matrix.runner }}, go${{ matrix.toolchain.go }}${{ matrix.toolchain.tinygo && format(', tinygo{0}, llvm{1}', matrix.toolchain.tinygo, matrix.toolchain.llvm) || ', homebrew tinygo+llvm' }})
+    name: test (${{ matrix.runner }}, ${{ matrix.toolchain.canary && 'canary, latest releases' || format('go{0}, tinygo{1}, llvm{2}', matrix.toolchain.go, matrix.toolchain.tinygo, matrix.toolchain.llvm) }})
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Resolve latest releases (canary)
+        id: latest
+        if: matrix.toolchain.canary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tinygo=$(gh api repos/tinygo-org/tinygo/releases/latest --jq .tag_name)
+          llvm=""
+          for v in $(seq 40 -1 22); do
+            if curl -sfL -o /dev/null "https://apt.llvm.org/noble/dists/llvm-toolchain-noble-${v}/Release"; then
+              llvm=$v
+              break
+            fi
+          done
+          echo "tinygo=${tinygo#v}" >> "$GITHUB_OUTPUT"
+          echo "llvm=${llvm}" >> "$GITHUB_OUTPUT"
+          echo "canary: tinygo ${tinygo#v}, llvm ${llvm}, go stable"
+
       - name: Setup toolchain
-        if: matrix.toolchain.tinygo
         uses: ./.github/actions/setup-toolchain
         with:
-          go-version: ${{ matrix.toolchain.go }}
-          tinygo-version: ${{ matrix.toolchain.tinygo }}
-          llvm-version: ${{ matrix.toolchain.llvm }}
-          bpftool: "true"
-
-      - name: Setup Go (macOS)
-        if: matrix.toolchain.brew
-        uses: actions/setup-go@v6
-        with:
-          go-version: ${{ matrix.toolchain.go }}
-          cache: false
-
-      - name: Install TinyGo and LLVM (macOS)
-        if: matrix.toolchain.brew
-        run: |
-          brew install tinygo llvm
-          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          go-version: ${{ matrix.toolchain.go || 'stable' }}
+          tinygo-version: ${{ matrix.toolchain.tinygo || steps.latest.outputs.tinygo }}
+          llvm-version: ${{ matrix.toolchain.llvm || steps.latest.outputs.llvm }}
+          bpftool: ${{ runner.os == 'Linux' }}
 
       - name: Generate fresh IR fixture
         run: |
@@ -83,11 +88,11 @@ jobs:
         run: ./tinybpf doctor
 
       - name: Build, validate, and verifier-load all examples
-        if: matrix.toolchain.tinygo
+        if: runner.os == 'Linux'
         run: TINYBPF_BIN="$PWD/tinybpf" ./scripts/verify-examples.sh
 
       - name: Build and validate all examples (macOS, no load)
-        if: matrix.toolchain.brew
+        if: runner.os == 'macOS'
         run: TINYBPF_BIN="$PWD/tinybpf" ./scripts/verify-examples.sh --build-only
 
   fuzz:
