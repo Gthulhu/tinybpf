@@ -167,13 +167,61 @@ type AttrGroup struct {
 }
 
 // MetadataNode represents a numbered metadata definition: !N = ...
+//
+// Fields is safe to read directly. Writers should use SetString, SetValue, and
+// DeleteField so that field order and quoting survive re-serialization.
 type MetadataNode struct {
 	ID       int               // numeric ID
 	Kind     string            // "DICompositeType", "DIDerivedType", "DIBasicType", "" (for tuples)
+	Distinct bool              // true for "!N = distinct !..." definitions
 	Fields   map[string]string // parsed key-value fields: "name" -> "main.bpfCoreTaskStruct"
 	Tuple    []string          // for "!N = !{!1, !2}" nodes, the raw references
 	Raw      string
 	Modified bool
+
+	order  []string        // field keys in source order
+	quoted map[string]bool // keys whose values were (or must be) double-quoted
+}
+
+// SetString sets a quoted string field (name, linkageName, filename, ...) and marks the node modified.
+func (mn *MetadataNode) SetString(key, value string) {
+	mn.setField(key, value, true)
+}
+
+// SetValue sets an unquoted field (metadata refs, integers, DW_* and DIFlag* enums) and marks the node modified.
+func (mn *MetadataNode) SetValue(key, value string) {
+	mn.setField(key, value, false)
+}
+
+// DeleteField removes a field if present and marks the node modified.
+func (mn *MetadataNode) DeleteField(key string) {
+	if _, ok := mn.Fields[key]; !ok {
+		return
+	}
+	delete(mn.Fields, key)
+	delete(mn.quoted, key)
+	for i, k := range mn.order {
+		if k == key {
+			mn.order = append(mn.order[:i], mn.order[i+1:]...)
+			break
+		}
+	}
+	mn.Modified = true
+}
+
+func (mn *MetadataNode) setField(key, value string, quoted bool) {
+	if mn.Fields == nil {
+		mn.Fields = make(map[string]string)
+	}
+	if mn.quoted == nil {
+		mn.quoted = make(map[string]bool)
+	}
+	if _, ok := mn.Fields[key]; !ok {
+		mn.order = append(mn.order, key)
+	}
+	mn.Fields[key] = value
+	mn.quoted[key] = quoted
+	mn.Modified = true
 }
 
 // NamedMetadata represents a named metadata node: !llvm.dbg.cu = !{!0}

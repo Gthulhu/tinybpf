@@ -510,9 +510,22 @@ func TestFunctionDefLine(t *testing.T) {
 			want: `define i32 @f(ptr %ctx) #0 section "kprobe/sys_connect" {`,
 		},
 		{
-			name: "section set via AST with metadata before brace",
+			name: "section goes before metadata attachments",
 			fn:   &Function{Raw: "define i32 @f(ptr %ctx) #0 !dbg !5 {", Section: "tracepoint/tcp/connect"},
-			want: `define i32 @f(ptr %ctx) #0 !dbg !5 section "tracepoint/tcp/connect" {`,
+			want: `define i32 @f(ptr %ctx) #0 section "tracepoint/tcp/connect" !dbg !5 {`,
+		},
+		{
+			name: "section goes before align, ignoring align in params",
+			fn: &Function{
+				Raw:     "define noundef i32 @f(ptr align 8 captures(none) %ctx) local_unnamed_addr #2 align 16 !dbg !9 {",
+				Section: "xdp",
+			},
+			want: `define noundef i32 @f(ptr align 8 captures(none) %ctx) local_unnamed_addr #2 section "xdp" align 16 !dbg !9 {`,
+		},
+		{
+			name: "quoted function name with parens",
+			fn:   &Function{Raw: `define i32 @"main.(*T).m"(ptr %p) #0 !dbg !3 {`, Section: "kprobe/x"},
+			want: `define i32 @"main.(*T).m"(ptr %p) #0 section "kprobe/x" !dbg !3 {`,
 		},
 		{
 			name: "stale section in raw replaced by new section",

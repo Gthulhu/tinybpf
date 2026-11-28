@@ -2,6 +2,7 @@ package ir
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -179,7 +180,6 @@ func functionDefLine(fn *Function) string {
 	if strings.Contains(fn.Raw, want) {
 		return fn.Raw
 	}
-	// Strip any stale section clause before injecting the new one.
 	raw := fn.Raw
 	if idx := strings.Index(raw, ` section "`); idx >= 0 {
 		end := strings.IndexByte(raw[idx+len(` section "`):], '"')
@@ -187,13 +187,67 @@ func functionDefLine(fn *Function) string {
 			raw = raw[:idx] + raw[idx+len(` section "`)+end+1:]
 		}
 	}
-	// Insert before the opening brace (or append if no brace).
-	braceIdx := strings.LastIndexByte(raw, '{')
-	if braceIdx < 0 {
-		return strings.TrimRight(raw, " \t") + " " + want
+	at := sectionInsertPos(raw)
+	return strings.TrimRight(raw[:at], " \t") + " " + want + " " + strings.TrimLeft(raw[at:], " \t")
+}
+
+// defineTrailers are the define-line clauses that LLVM requires to follow `section "..."`.
+var defineTrailers = []string{" partition ", " comdat", " align ", " gc ", " prefix ", " prologue ", " personality ", " !", " {"}
+
+// sectionInsertPos returns the byte offset in a define line where a section clause belongs:
+// after the parameter list and function attributes, before comdat/align/gc/prefix/prologue/
+// personality, metadata attachments, and the opening brace.
+func sectionInsertPos(raw string) int {
+	tailStart := paramListEnd(raw)
+	if tailStart < 0 {
+		tailStart = 0
 	}
-	prefix := strings.TrimRight(raw[:braceIdx], " \t")
-	return prefix + " " + want + " " + raw[braceIdx:]
+	pos := len(raw)
+	tail := raw[tailStart:]
+	for _, tok := range defineTrailers {
+		if i := strings.Index(tail, tok); i >= 0 && tailStart+i < pos {
+			pos = tailStart + i
+		}
+	}
+	return pos
+}
+
+// paramListEnd returns the offset just past the closing paren of the function's parameter
+// list, or -1 if it cannot be found. Nested parens (e.g. addrspace(1)) and quoted names are skipped.
+func paramListEnd(raw string) int {
+	at := strings.IndexByte(raw, '@')
+	if at < 0 {
+		return -1
+	}
+	i := at + 1
+	if i < len(raw) && raw[i] == '"' {
+		close := strings.IndexByte(raw[i+1:], '"')
+		if close < 0 {
+			return -1
+		}
+		i += close + 2
+	}
+	open := strings.IndexByte(raw[i:], '(')
+	if open < 0 {
+		return -1
+	}
+	depth := 0
+	inQuote := false
+	for j := i + open; j < len(raw); j++ {
+		switch c := raw[j]; {
+		case c == '"':
+			inQuote = !inQuote
+		case inQuote:
+		case c == '(':
+			depth++
+		case c == ')':
+			depth--
+			if depth == 0 {
+				return j + 1
+			}
+		}
+	}
+	return -1
 }
 
 // serializeFunctionModified regenerates a function body from its parsed blocks and instructions.
@@ -303,19 +357,26 @@ func serializeAttrGroup(b *strings.Builder, ag *AttrGroup) {
 
 // serializeMetadata writes a modified metadata node as either a tuple or DI definition.
 func serializeMetadata(b *strings.Builder, mn *MetadataNode) {
+	distinct := ""
+	if mn.Distinct {
+		distinct = "distinct "
+	}
 	if mn.Kind == "" && len(mn.Tuple) > 0 {
-		fmt.Fprintf(b, "!%d = !{%s}", mn.ID, strings.Join(mn.Tuple, ", "))
+		fmt.Fprintf(b, "!%d = %s!{%s}", mn.ID, distinct, strings.Join(mn.Tuple, ", "))
 		return
 	}
 	if mn.Kind != "" && len(mn.Fields) > 0 {
-		fmt.Fprintf(b, "!%d = !%s(", mn.ID, mn.Kind)
-		first := true
-		for k, v := range mn.Fields {
-			if !first {
+		fmt.Fprintf(b, "!%d = %s!%s(", mn.ID, distinct, mn.Kind)
+		for i, k := range metadataFieldOrder(mn) {
+			if i > 0 {
 				b.WriteString(", ")
 			}
-			first = false
-			if needsQuoting(v) {
+			v := mn.Fields[k]
+			quote, known := mn.quoted[k]
+			if !known {
+				quote = needsQuoting(v)
+			}
+			if quote {
 				fmt.Fprintf(b, "%s: \"%s\"", k, v)
 			} else {
 				fmt.Fprintf(b, "%s: %s", k, v)
@@ -325,6 +386,27 @@ func serializeMetadata(b *strings.Builder, mn *MetadataNode) {
 		return
 	}
 	b.WriteString(mn.Raw)
+}
+
+// metadataFieldOrder returns the node's field keys: source order first, then any keys
+// written directly to Fields (bypassing SetString/SetValue) in sorted order for determinism.
+func metadataFieldOrder(mn *MetadataNode) []string {
+	keys := make([]string, 0, len(mn.Fields))
+	seen := make(map[string]bool, len(mn.Fields))
+	for _, k := range mn.order {
+		if _, ok := mn.Fields[k]; ok && !seen[k] {
+			keys = append(keys, k)
+			seen[k] = true
+		}
+	}
+	var extra []string
+	for k := range mn.Fields {
+		if !seen[k] {
+			extra = append(extra, k)
+		}
+	}
+	sort.Strings(extra)
+	return append(keys, extra...)
 }
 
 // serializeMetaAttachments appends ", !key !N" metadata attachments to the builder.

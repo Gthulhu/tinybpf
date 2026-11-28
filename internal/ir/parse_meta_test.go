@@ -326,7 +326,7 @@ func TestParseDIFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := parseDIFields(tt.s)
+			got, _, _ := parseDIFields(tt.s)
 			if tt.want == nil {
 				if got != nil {
 					t.Fatalf("got %v, want nil", got)
@@ -418,7 +418,7 @@ func TestSplitDIKeyValues(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := splitDIKeyValues(tt.body)
+			got, _, _ := splitDIKeyValues(tt.body)
 			if len(got) != len(tt.want) {
 				t.Fatalf("len = %d, want %d; got %v", len(got), len(tt.want), got)
 			}

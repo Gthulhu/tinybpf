@@ -16,6 +16,7 @@ func parseMetadataNode(line, trimmed string, id int) *MetadataNode {
 	rhs := strings.TrimSpace(trimmed[eqIdx+1:])
 
 	if strings.HasPrefix(rhs, "distinct ") {
+		mn.Distinct = true
 		rhs = strings.TrimSpace(rhs[9:])
 	}
 
@@ -29,7 +30,7 @@ func parseMetadataNode(line, trimmed string, id int) *MetadataNode {
 		if parenIdx > 1 {
 			mn.Kind = rhs[1:parenIdx]
 		}
-		mn.Fields = parseDIFields(rhs)
+		mn.Fields, mn.order, mn.quoted = parseDIFields(rhs)
 	}
 
 	return mn
@@ -67,37 +68,43 @@ func parseTupleRefs(s string) []string {
 	return refs
 }
 
-// parseDIFields extracts key-value pairs from a DI metadata node's parenthesized body.
-func parseDIFields(s string) map[string]string {
+// parseDIFields extracts key-value pairs from a DI metadata node's parenthesized body,
+// along with the keys in source order and which values were quoted.
+func parseDIFields(s string) (fields map[string]string, order []string, quoted map[string]bool) {
 	parenIdx := strings.IndexByte(s, '(')
 	if parenIdx < 0 {
-		return nil
+		return nil, nil, nil
 	}
 	closeIdx := strings.LastIndexByte(s, ')')
 	if closeIdx <= parenIdx {
-		return nil
+		return nil, nil, nil
 	}
 	body := s[parenIdx+1 : closeIdx]
 	return splitDIKeyValues(body)
 }
 
-// splitDIKeyValues splits comma-separated "key: value" pairs into a map.
-func splitDIKeyValues(body string) map[string]string {
-	fields := make(map[string]string)
-	kvPairs := splitDIPairs(body)
-	for _, kv := range kvPairs {
+// splitDIKeyValues splits comma-separated "key: value" pairs into a map, unquoting string values.
+func splitDIKeyValues(body string) (fields map[string]string, order []string, quoted map[string]bool) {
+	fields = make(map[string]string)
+	quoted = make(map[string]bool)
+	for _, kv := range splitDIPairs(body) {
 		colonIdx := strings.IndexByte(kv, ':')
 		if colonIdx <= 0 {
 			continue
 		}
 		key := strings.TrimSpace(kv[:colonIdx])
 		val := strings.TrimSpace(kv[colonIdx+1:])
-		if strings.HasPrefix(val, `"`) && strings.HasSuffix(val, `"`) && len(val) >= 2 {
+		isQuoted := strings.HasPrefix(val, `"`) && strings.HasSuffix(val, `"`) && len(val) >= 2
+		if isQuoted {
 			val = val[1 : len(val)-1]
+		}
+		quoted[key] = isQuoted
+		if _, dup := fields[key]; !dup {
+			order = append(order, key)
 		}
 		fields[key] = val
 	}
-	return fields
+	return fields, order, quoted
 }
 
 // splitDIPairs splits on commas, respecting nested delimiters and quoted strings.
