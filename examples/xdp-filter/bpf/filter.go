@@ -38,7 +38,7 @@ func xdp_filter(ctx unsafe.Pointer) int32 {
 	if bpf.XDPLoadBytes(ctx, ethProtoOff, unsafe.Pointer(&proto), 2) != 0 {
 		return bpf.XDPPass
 	}
-	if ntohs(proto) != ethPIPv4 {
+	if bpf.Ntohs(proto) != ethPIPv4 {
 		return bpf.XDPPass
 	}
 
@@ -51,8 +51,4 @@ func xdp_filter(ctx unsafe.Pointer) int32 {
 		return bpf.XDPDrop
 	}
 	return bpf.XDPPass
-}
-
-func ntohs(v uint16) uint16 {
-	return (v >> 8) | (v << 8)
 }

@@ -1,8 +1,0 @@
-{
-  "build": {
-    "output": "build/filter.bpf.o",
-    "programs": {
-      "classify_ingress": "tc/ingress"
-    }
-  }
-}

@@ -123,7 +123,7 @@ val := bpf.MapLookupElem(unsafe.Pointer(&counts), unsafe.Pointer(&key))
 task := (*bpfCoreTaskStruct)(unsafe.Pointer(uintptr(bpf.GetCurrentTask())))
 ```
 
-The package also has the flags helpers take (`bpf.Any`, `bpf.NoExist`, `bpf.FUserStack`, `bpf.FCurrentCPU`, ...) and XDP and TC results (`bpf.XDPPass`, `bpf.TCActShot`, ...). Its helpers work only in programs `tinybpf` builds; under the standard Go toolchain they panic, so `go vet` and gopls can still load the package.
+`bpf.Htons`, `bpf.Ntohs`, `bpf.Htonl`, and `bpf.Ntohl` convert byte order, as `bpf_endian.h` does in C. The package also has the flags helpers take (`bpf.Any`, `bpf.NoExist`, `bpf.FUserStack`, `bpf.FCurrentCPU`, ...) and XDP and TC results (`bpf.XDPPass`, `bpf.TCActShot`, ...). Its helpers work only in programs `tinybpf` builds; under the standard Go toolchain they panic, so `go vet` and gopls can still load the package.
 
 Without the package, declare a helper in package `main` as a function without a body named `bpf` plus the helper's name in camel case, such as `func bpfGetCurrentPidTgid() uint64`. Case and underscores are ignored, so `bpfGetCurrentUIDGID` and `bpf_get_current_uid_gid` also work. An unknown helper name fails the build with a suggestion.
 
