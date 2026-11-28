@@ -48,6 +48,46 @@ func TestGenerate(t *testing.T) {
 		wantErr   string
 	}{
 		{
+			name: "variables add VariableSpecs and LoadWith (file path mode)",
+			pkg:  "loader",
+			info: &ELFInfo{
+				Programs:  []string{"execve_enter"},
+				Maps:      []string{"events"},
+				Variables: []string{"maxArgs", "targUID"},
+			},
+			contains: []string{
+				"type VariableSpecs struct",
+				`MaxArgs *ebpf.VariableSpec ` + "`" + `ebpf:"maxArgs"` + "`",
+				`TargUID *ebpf.VariableSpec ` + "`" + `ebpf:"targUID"` + "`",
+				"func Load(objectPath string) (*Objects, error)",
+				"return LoadWith(objectPath, nil)",
+				"func LoadWith(objectPath string, configure func(*VariableSpecs) error) (*Objects, error)",
+				"spec.Assign(&vars)",
+			},
+		},
+		{
+			name: "variables in embed mode",
+			pkg:  "loader",
+			info: &ELFInfo{
+				Programs:  []string{"execve_enter"},
+				Variables: []string{"targUID"},
+			},
+			embedPath: "prog.bpf.o",
+			contains: []string{
+				"func Load() (*Objects, error)",
+				"return LoadWith(nil)",
+				"func LoadWith(configure func(*VariableSpecs) error) (*Objects, error)",
+				"bytes.NewReader(_bpfBytes)",
+			},
+			absent: []string{"objectPath"},
+		},
+		{
+			name:   "no variables keeps the plain loader",
+			pkg:    "loader",
+			info:   &ELFInfo{Programs: []string{"xdp_filter"}},
+			absent: []string{"VariableSpecs", "LoadWith"},
+		},
+		{
 			name: "two programs and two maps (file path mode)",
 			pkg:  "loader",
 			info: &ELFInfo{

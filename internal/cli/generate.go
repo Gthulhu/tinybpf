@@ -60,7 +60,8 @@ func runGenerate(_ context.Context, args []string, stdout, stderr io.Writer) int
 		return cliErrorf(stderr, "write %s: %v", output, err)
 	}
 
-	fmt.Fprintf(stdout, "wrote %s (%d programs, %d maps)\n", output, len(info.Programs), len(info.Maps))
+	fmt.Fprintf(stdout, "wrote %s (%d programs, %d maps, %d variables)\n",
+		output, len(info.Programs), len(info.Maps), len(info.Variables))
 	return 0
 }
 
