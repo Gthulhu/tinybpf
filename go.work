@@ -5,7 +5,7 @@ use (
 	./examples/bootstrap
 	./examples/cgroup-connect
 	./examples/execsnoop
-	./examples/fentry-open
+	./examples/fentry
 	./examples/kfunc-task
 	./examples/kprobe
 	./examples/lsm-file-open

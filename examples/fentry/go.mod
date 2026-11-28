@@ -1,4 +1,4 @@
-module github.com/kyleseneker/tinybpf/examples/fentry-open
+module github.com/kyleseneker/tinybpf/examples/fentry
 
 go 1.25.0
 

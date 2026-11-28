@@ -66,3 +66,6 @@ jobs:
 
       - name: kprobe smoke (pid, filename, and result of known unlinks)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/kprobe/scripts/smoke.sh
+
+      - name: fentry smoke (pid, filename, and result of known unlinks)
+        run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/fentry/scripts/smoke.sh
