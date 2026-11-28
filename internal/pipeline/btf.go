@@ -64,7 +64,7 @@ func (rc *runContext) injectKfuncBTF() error {
 	if err != nil {
 		return err
 	}
-	if added == 0 {
+	if builder == nil {
 		return nil
 	}
 	newBTF, err := builder.Marshal(nil, nil)
@@ -97,44 +97,98 @@ func loadKernelBTFOrSkip(w io.Writer) *btf.Spec {
 
 // buildAugmentedBTF constructs a Builder seeded with all existing program BTF
 // types, then adds an extern FUNC entry for each requested kfunc (skipping any
-// the program already declares). Returns the builder and the count of added
-// FUNC entries.
+// the program already declares). Every kfunc FUNC is also listed in a ".ksyms"
+// DATASEC, as clang emits for __ksym externs: libbpf refuses to open an object
+// whose extern has no DATASEC ("failed to find BTF for extern ... section"),
+// even though cilium/ebpf tolerates it. Returns the builder (nil when the BTF
+// needs no change) and the count of added FUNC entries.
 func buildAugmentedBTF(progSpec, kernelSpec *btf.Spec, kfuncs []string) (*btf.Builder, int, error) {
-	var existing []btf.Type
-	for t, err := range progSpec.All() {
-		if err != nil {
-			return nil, 0, diag.Wrap(diag.StageBTF, err, "iterate existing BTF types")
-		}
-		existing = append(existing, t)
+	existing, ksyms, err := splitKsyms(progSpec)
+	if err != nil {
+		return nil, 0, err
 	}
 	builder, err := btf.NewBuilder(existing, nil)
 	if err != nil {
 		return nil, 0, diag.Wrap(diag.StageBTF, err, "construct BTF builder from program BTF")
 	}
+
 	added := 0
 	for _, name := range kfuncs {
 		var already *btf.Func
 		if err := progSpec.TypeByName(name, &already); err == nil {
+			ksyms.add(already)
 			continue
 		}
-		var kernelFn *btf.Func
-		if err := kernelSpec.TypeByName(name, &kernelFn); err != nil {
-			return nil, 0, diag.Wrap(diag.StageBTF, err,
-				fmt.Sprintf("kfunc %q not found in kernel BTF; ensure the kernel registers it (kernel >= 6.1 for task kfuncs)", name))
-		}
-		fn := &btf.Func{
-			Name:    kernelFn.Name,
-			Type:    kernelFn.Type,
-			Linkage: btf.ExternFunc,
-			Tags:    []string{"kfunc"},
+		fn, err := externKfunc(kernelSpec, name)
+		if err != nil {
+			return nil, 0, err
 		}
 		if _, err := builder.Add(fn); err != nil {
 			return nil, 0, diag.Wrap(diag.StageBTF, err,
 				fmt.Sprintf("add kfunc %q to program BTF", name))
 		}
+		ksyms.add(fn)
 		added++
 	}
+	if added == 0 && !ksyms.grew {
+		return nil, 0, nil
+	}
+	if _, err := builder.Add(ksyms.sec); err != nil {
+		return nil, 0, diag.Wrap(diag.StageBTF, err, "add .ksyms DATASEC to program BTF")
+	}
 	return builder, added, nil
+}
+
+// ksymsSec accumulates the ".ksyms" DATASEC entries for kfunc externs.
+type ksymsSec struct {
+	sec  *btf.Datasec
+	have map[btf.Type]bool
+	grew bool
+}
+
+func (k *ksymsSec) add(fn *btf.Func) {
+	if k.have[fn] {
+		return
+	}
+	k.sec.Vars = append(k.sec.Vars, btf.VarSecinfo{Type: fn})
+	k.have[fn] = true
+	k.grew = true
+}
+
+// splitKsyms returns the program's BTF types minus any existing ".ksyms" DATASEC, plus a
+// ksymsSec seeded with that DATASEC's entries so it can be re-emitted with additions.
+func splitKsyms(progSpec *btf.Spec) ([]btf.Type, *ksymsSec, error) {
+	ksyms := &ksymsSec{sec: &btf.Datasec{Name: ".ksyms"}, have: map[btf.Type]bool{}}
+	var existing []btf.Type
+	for t, err := range progSpec.All() {
+		if err != nil {
+			return nil, nil, diag.Wrap(diag.StageBTF, err, "iterate existing BTF types")
+		}
+		if ds, ok := t.(*btf.Datasec); ok && ds.Name == ".ksyms" {
+			for _, v := range ds.Vars {
+				ksyms.sec.Vars = append(ksyms.sec.Vars, v)
+				ksyms.have[v.Type] = true
+			}
+			continue
+		}
+		existing = append(existing, t)
+	}
+	return existing, ksyms, nil
+}
+
+// externKfunc copies a kfunc's signature from kernel BTF as an extern FUNC.
+func externKfunc(kernelSpec *btf.Spec, name string) (*btf.Func, error) {
+	var kernelFn *btf.Func
+	if err := kernelSpec.TypeByName(name, &kernelFn); err != nil {
+		return nil, diag.Wrap(diag.StageBTF, err,
+			fmt.Sprintf("kfunc %q not found in kernel BTF; ensure the kernel registers it (kernel >= 6.1 for task kfuncs)", name))
+	}
+	return &btf.Func{
+		Name:    kernelFn.Name,
+		Type:    kernelFn.Type,
+		Linkage: btf.ExternFunc,
+		Tags:    []string{"kfunc"},
+	}, nil
 }
 
 // findUndefinedFuncSymbols returns the names of undefined function symbols in
