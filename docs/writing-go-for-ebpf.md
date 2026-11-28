@@ -392,6 +392,54 @@ func my_program(ctx unsafe.Pointer) int32 {
 }
 ```
 
+### Kprobe arguments and return values
+
+A kprobe's context is the probed function's saved registers, `struct pt_regs`, which is laid out differently on each architecture. Declare one layout per architecture in files with a `GOARCH` suffix, which Go selects for the host architecture (or for `GOARCH` when set), as libbpf selects registers with `__TARGET_ARCH_*`:
+
+```go
+// ptregs_amd64.go
+type ptRegs struct {
+    R15, R14, R13, R12, Bp, Bx, R11, R10, R9, R8 uint64
+    Ax, Cx, Dx, Si, Di, OrigAx, Ip, Cs, Flags, Sp, Ss uint64
+}
+
+func (r *ptRegs) parm2() uint64 { return r.Si } // PT_REGS_PARM2
+func (r *ptRegs) rc() uint64    { return r.Ax } // PT_REGS_RC
+```
+
+```go
+// ptregs_arm64.go
+type ptRegs struct {
+    Regs   [31]uint64
+    Sp     uint64
+    Pc     uint64
+    Pstate uint64
+}
+
+func (r *ptRegs) parm2() uint64 { return r.Regs[1] }
+func (r *ptRegs) rc() uint64    { return r.Regs[0] }
+```
+
+On amd64 the arguments are in `Di`, `Si`, `Dx`, `Cx`, `R8`; on arm64 in `Regs[0]` through `Regs[7]`. A kprobe and a kretprobe on the same function can share one object; see [`examples/kprobe`](../examples/kprobe/).
+
+### Printing to the trace pipe
+
+`bpf_trace_printk` takes a NUL-terminated format string and its size, which a Go string constant can supply:
+
+```go
+//go:extern bpf_trace_printk
+func bpfTracePrintk(format unsafe.Pointer, formatSize uint32, arg1, arg2, arg3 uint64) int64
+
+// printk is bpf_printk for up to three arguments; format must end in \x00.
+func printk(format string, arg1, arg2, arg3 uint64) {
+    bpfTracePrintk(unsafe.Pointer(unsafe.StringData(format)), uint32(len(format)), arg1, arg2, arg3)
+}
+
+printk("pid = %d\n\x00", pid, 0, 0)
+```
+
+The format strings go in `.rodata.str1.1`, as C string literals do, and the output appears in `/sys/kernel/tracing/trace_pipe`. Without the trailing `\x00` the kernel rejects the call at run time.
+
 ### Reading user memory
 
 Direct dereference of userspace pointers is rejected. Use `bpf_probe_read_user`:

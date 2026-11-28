@@ -109,7 +109,7 @@ internal/
 ```
 examples/
   tracepoint-connect/      Tracepoint + ring buffer + cilium/ebpf loader
-  kprobe-openat/           Kprobe tracing with pt_regs context
+  kprobe/                  Port of libbpf-bootstrap's kprobe: kprobe/kretprobe pair + per-arch pt_regs + bpf_printk
   fentry-open/             Fentry BTF-based tracing
   bootstrap/               Port of libbpf-bootstrap's bootstrap: sched tracepoints + ring buffer + CO-RE
   execsnoop/               Port of libbpf-tools execsnoop: tracepoint pair + per-pid hash map + perf output

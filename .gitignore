@@ -37,7 +37,8 @@ Thumbs.db
 # LLVM intermediates (keep testdata fixtures)
 *.bpf.o
 
-# Example binaries (go build ./cmd/... outputs)
+# Example build outputs (scripts/build.sh, smoke.sh) and binaries (go build ./cmd/...)
+examples/*/build/
 examples/*/tracer
 examples/*/reader
 examples/*/loader

@@ -63,3 +63,6 @@ jobs:
 
       - name: execsnoop smoke (pid, ppid, and argv of a known exec)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/execsnoop/scripts/smoke.sh
+
+      - name: kprobe smoke (pid, filename, and result of known unlinks)
+        run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/kprobe/scripts/smoke.sh

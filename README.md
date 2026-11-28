@@ -77,7 +77,7 @@ func my_probe(ctx unsafe.Pointer) int32 {
 func main() {}
 ```
 
-For a complete working example, see [`examples/kprobe-openat/bpf/`](examples/kprobe-openat/bpf/).
+For a complete working example, see [`examples/kprobe/bpf/`](examples/kprobe/bpf/).
 
 Load and attach with the generated typed structs:
 
@@ -119,7 +119,7 @@ See [Toolchain Install](docs/getting-started.md) for details.
 | Example | Hook type | What it demonstrates |
 |---------|-----------|---------------------|
 | [tracepoint-connect](examples/tracepoint-connect/) | Tracepoint | Ring buffer event delivery |
-| [kprobe-openat](examples/kprobe-openat/) | Kprobe | `pt_regs` context decoding |
+| [kprobe](examples/kprobe/) | Kprobe pair | Port of libbpf-bootstrap's kprobe: kprobe and kretprobe on one function, per-architecture `pt_regs`, `bpf_printk` |
 | [fentry-open](examples/fentry-open/) | Fentry | BTF-based function entry tracing |
 | [bootstrap](examples/bootstrap/) | Tracepoint pair | Port of libbpf-bootstrap's bootstrap: process lifetimes, ring buffer, CO-RE, loader-set variable |
 | [execsnoop](examples/execsnoop/) | Tracepoint pair | Port of libbpf-tools execsnoop: per-pid map state, argv capture, CO-RE pointer read |

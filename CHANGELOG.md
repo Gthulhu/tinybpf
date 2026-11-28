@@ -7,6 +7,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 ### Added
 - Variables set by the loader: package-level variables in package `main` are exported as global variables without the `main.` prefix and are no longer folded into constants, so a loader can set them before load (the Go equivalent of C's `const volatile` options). `tinybpf generate` emits a `VariableSpecs` struct and `LoadWith` for objects with variables
 - `bootstrap` example, a port of libbpf-bootstrap's bootstrap: process exec and exit with lifetimes and exit codes, a ring buffer, CO-RE reads of `task_struct` and of the tracepoint record, and a minimum-duration filter set by the loader. A CI smoke test checks the reported values for known processes, and the kernel matrix checks them on every longterm kernel
+- `kprobe` example, a port of libbpf-bootstrap's kprobe: a kprobe and kretprobe pair on `do_unlinkat`, arguments and the return value from per-architecture `pt_regs` layouts selected by `GOARCH`, a CO-RE read of `struct filename`, and `bpf_printk`-style output. A CI smoke test checks the reported pid, filename, and result of known unlinks
 - `execsnoop` example, a port of libbpf-tools execsnoop: paired execve tracepoints, per-pid state in a hash map, argv capture, a CO-RE parent pid read, and in-kernel filters set by the loader. A CI smoke test checks the reported pid, parent pid, and argv, and the in-kernel uid filter
 
 ### Fixed
@@ -17,6 +18,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 
 ### Removed
 - `rawtp-sched` example, replaced by `bootstrap`, which covers the same CO-RE reads and more
+- `kprobe-openat` example, replaced by `kprobe`. It declared the arm64 `pt_regs` layout only, so on amd64 it read the wrong registers
 
 ## [0.8.1] - 2026-11-28
 

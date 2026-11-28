@@ -1,4 +1,4 @@
-module github.com/kyleseneker/tinybpf/examples/kprobe-openat
+module github.com/kyleseneker/tinybpf/examples/kprobe
 
 go 1.25.0
 

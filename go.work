@@ -7,7 +7,7 @@ use (
 	./examples/execsnoop
 	./examples/fentry-open
 	./examples/kfunc-task
-	./examples/kprobe-openat
+	./examples/kprobe
 	./examples/lsm-file-open
 	./examples/percpu-counter
 	./examples/tc-filter

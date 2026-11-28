@@ -1,0 +1,9 @@
+{
+  "build": {
+    "output": "build/kprobe.bpf.o",
+    "programs": {
+      "do_unlinkat": "kprobe/do_unlinkat",
+      "do_unlinkat_exit": "kretprobe/do_unlinkat"
+    }
+  }
+}

@@ -1,0 +1,57 @@
+# kprobe
+
+Traces file deletions: a kprobe on `do_unlinkat` prints the pid and filename of each unlink, and a kretprobe prints its result. A port of [kprobe](https://github.com/libbpf/libbpf-bootstrap/blob/master/examples/c/kprobe.bpf.c) from libbpf-bootstrap.
+
+```mermaid
+graph LR
+    subgraph Kernel
+        A["do_unlinkat<br>kprobe"] --> C["bpf_trace_printk"]
+        B["do_unlinkat<br>kretprobe"] --> C
+        C --> D["trace_pipe"]
+    end
+    subgraph Userspace
+        D --> E["cat trace_pipe"]
+    end
+```
+
+**Concepts:** a kprobe and kretprobe pair on one function, function arguments and the return value from `pt_regs` with per-architecture layouts, a CO-RE read of `struct filename`, `bpf_printk`-style output with format strings in `.rodata`
+
+## Prerequisites
+
+- Linux 5.10+ with BTF (`CONFIG_DEBUG_INFO_BTF=y`) for the CO-RE read
+- amd64 or arm64
+- Root or `CAP_BPF` + `CAP_PERFMON`
+- [Toolchain requirements](../../docs/getting-started.md#prerequisites)
+
+## Build and run
+
+```bash
+./scripts/build.sh
+sudo ./scripts/run.sh
+# in another terminal:
+sudo cat /sys/kernel/tracing/trace_pipe
+```
+
+```
+          unlink-4242    [003] ...21  1802.411353: bpf_trace_printk: KPROBE ENTRY pid = 4242, filename = /tmp/tmp.Xb3kQ
+          unlink-4242    [003] ...21  1802.411370: bpf_trace_printk: KPROBE EXIT: pid = 4242, ret = 0
+```
+
+`scripts/smoke.sh` (run in CI) unlinks a file and a missing file from known pids and checks the reported pid, filename, and result of each.
+
+## How it works
+
+The kprobe context is the probed function's saved registers, `struct pt_regs`, whose layout differs per architecture. `bpf/ptregs_amd64.go` and `bpf/ptregs_arm64.go` define it for each, with `parm2` and `rc` accessors in place of libbpf's `PT_REGS_PARM2` and `PT_REGS_RC`. Go selects the file for `GOARCH`, which is the host architecture unless set, as libbpf-bootstrap selects registers with `__TARGET_ARCH_$(ARCH)`. Build with `GOARCH=arm64` (or `amd64`) to target another architecture.
+
+`do_unlinkat` reads the second argument, a `struct filename *`, and reads its `name` field through a `bpfCoreFilename` pointer, so the offset is relocated for the running kernel. `printk` passes a NUL-terminated Go string constant to `bpf_trace_printk`, as C's `bpf_printk` passes a `static const char[]`. TinyGo places the string in `.rodata.str1.1`, which libbpf and cilium/ebpf load as a read-only map.
+
+## Differences from the C version
+
+- `bpf_printk` is a small Go function over `bpf_trace_printk`, limited to three arguments, and its format strings end in `\x00`.
+- The command prints the tracefs path `/sys/kernel/tracing/trace_pipe` rather than the debugfs path, which needs debugfs mounted.
+
+See [Troubleshooting](../../docs/troubleshooting.md) for general guidance.
+
+## License
+
+This example is a port of libbpf-bootstrap's kprobe: the BPF program is licensed BSD-3-Clause and the startup message BSD-2-Clause; see [LICENSE](LICENSE). The rest of the example is MIT, like the rest of tinybpf.

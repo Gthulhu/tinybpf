@@ -17,12 +17,12 @@ type Objects struct {
 
 // Programs contains all BPF programs.
 type Programs struct {
-	KprobeOpenat *ebpf.Program `ebpf:"kprobe_openat"`
+	DoUnlinkat     *ebpf.Program `ebpf:"do_unlinkat"`
+	DoUnlinkatExit *ebpf.Program `ebpf:"do_unlinkat_exit"`
 }
 
 // Maps contains all BPF maps.
 type Maps struct {
-	Events *ebpf.Map `ebpf:"events"`
 }
 
 // Load loads the BPF object from objectPath and returns populated Objects.
@@ -52,14 +52,14 @@ func (o *Objects) Close() {
 
 // Close releases all programs.
 func (p *Programs) Close() {
-	if p.KprobeOpenat != nil {
-		_ = p.KprobeOpenat.Close()
+	if p.DoUnlinkat != nil {
+		_ = p.DoUnlinkat.Close()
+	}
+	if p.DoUnlinkatExit != nil {
+		_ = p.DoUnlinkatExit.Close()
 	}
 }
 
 // Close releases all maps.
 func (m *Maps) Close() {
-	if m.Events != nil {
-		_ = m.Events.Close()
-	}
 }
