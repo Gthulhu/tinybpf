@@ -47,11 +47,13 @@ if command -v bpftool >/dev/null; then
   bpftool map show 2>/dev/null | grep -A1 -E 'name (execs|events)' >&2 || true
   bpftool map dump name execs 2>/dev/null | grep -c key >&2 || true
   bpftool perf list 2>/dev/null | grep -E 'execve' >&2 || true
-  echo "--- after 5s and 5 more execs ---" >&2
-  sleep 5
-  for _ in 1 2 3 4 5; do /bin/true; done
-  sleep 1
-  bpftool prog show 2>/dev/null | grep -A0 -E 'execve_(enter|exit)' >&2 || true
-  sed -n '2,10p' "${LOG_FILE}" >&2
+  runs() { bpftool prog show name "$1" 2>/dev/null | grep -o 'run_cnt [0-9]*' | awk '{print $2+0}'; }
+  echo "--- runs per CPU for 10 pinned execs each ---" >&2
+  for cpu in $(seq 0 $(($(nproc) - 1))); do
+    e0=$(runs execve_enter); x0=$(runs execve_exit)
+    for _ in $(seq 1 10); do taskset -c "${cpu}" /bin/true; done
+    e1=$(runs execve_enter); x1=$(runs execve_exit)
+    echo "cpu ${cpu}: enter +$(( ${e1:-0} - ${e0:-0} )) exit +$(( ${x1:-0} - ${x0:-0} ))" >&2
+  done
 fi
 exit 1
