@@ -89,10 +89,10 @@ setup_linux() {
     *) echo "error: unsupported architecture: $ARCH" >&2; exit 1 ;;
   esac
 
-  GO_VERSION="1.25.9"
-  TINYGO_VERSION="0.40.1"
-  # Must be >= TinyGo's bundled LLVM major version. TinyGo 0.40.x ships LLVM 20.
-  LLVM_VERSION="20"
+  GO_VERSION="1.26.11"
+  TINYGO_VERSION="0.44.0"
+  # Must be >= TinyGo's bundled LLVM major version. TinyGo 0.44.x ships LLVM 22.
+  LLVM_VERSION="22"
 
   echo "=== tinybpf setup (Linux) ==="
   echo "arch:   $ARCH_LABEL"
@@ -114,7 +114,7 @@ setup_linux() {
     linux-headers-"$(uname -r)" \
     ca-certificates
 
-  # LLVM 20 is not in Ubuntu 24.04's default repos; add apt.llvm.org.
+  # Ubuntu 24.04's default repos stop at LLVM 18; add apt.llvm.org.
   if [[ ! -f /etc/apt/sources.list.d/llvm-${LLVM_VERSION}.list ]]; then
     echo "  adding apt.llvm.org for LLVM ${LLVM_VERSION}..."
     wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key \

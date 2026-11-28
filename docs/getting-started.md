@@ -8,10 +8,10 @@ installation only.
 
 The canonical, version-tested prerequisites list (including platform
 support) lives in [Support Matrix](support-matrix.md). At a minimum you need
-Go 1.25+, TinyGo 0.40+, and LLVM 20+ (`llvm-link`, `opt`, `llc`); `llvm-ar` /
-`llvm-objcopy` are required for archive and object inputs, and `pahole` is
-required when building with `--btf`. System LLVM must be >= the major version
-bundled with TinyGo (TinyGo 0.40.x bundles LLVM 20).
+Go 1.25+, TinyGo 0.40+ (0.44 recommended), and LLVM (`llvm-link`, `opt`,
+`llc`); `llvm-ar` / `llvm-objcopy` are required for archive and object inputs,
+and `pahole` is required when building with `--btf`. System LLVM must be >=
+the major version bundled with TinyGo (TinyGo 0.44.x bundles LLVM 22).
 
 ## Install
 

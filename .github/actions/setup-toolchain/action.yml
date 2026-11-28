@@ -1,13 +1,18 @@
 name: Setup Toolchain
-description: Install Go and TinyGo for tinybpf CI workflows.
+description: Install Go, TinyGo, and LLVM for tinybpf CI workflows.
 
+# Keep defaults in sync with docs/support-matrix.md. TinyGo 0.44.x bundles
+# LLVM 22, and system LLVM must be at least that major version to read its IR.
 inputs:
   go-version:
     description: Go version to install.
-    default: "1.25.x"
+    default: "1.26.x"
   tinygo-version:
     description: TinyGo version to install.
-    default: "0.40.1"
+    default: "0.44.0"
+  llvm-version:
+    description: LLVM major version to install from apt.llvm.org (empty to skip).
+    default: "22"
 
 runs:
   using: composite
@@ -24,6 +29,18 @@ runs:
         arch=$(dpkg --print-architecture)
         wget -qO /tmp/tinygo.deb "https://github.com/tinygo-org/tinygo/releases/download/v${{ inputs.tinygo-version }}/tinygo_${{ inputs.tinygo-version }}_${arch}.deb"
         sudo dpkg -i /tmp/tinygo.deb
+
+    - name: Install LLVM
+      if: inputs.llvm-version != ''
+      shell: bash
+      run: |
+        v=${{ inputs.llvm-version }}
+        codename=$(lsb_release -cs)
+        wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+        echo "deb http://apt.llvm.org/${codename}/ llvm-toolchain-${codename}-${v} main" | sudo tee /etc/apt/sources.list.d/llvm-${v}.list
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq llvm-${v}
+        echo "/usr/lib/llvm-${v}/bin" >> "$GITHUB_PATH"
 
     - name: Print versions
       shell: bash

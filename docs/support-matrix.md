@@ -6,23 +6,31 @@ Tested versions for `tinybpf`. This page is the canonical prerequisites list; ot
 
 | Dependency | Versions | Required | Purpose |
 |------------|----------|----------|---------|
-| Go | 1.25.x | Yes | Build `tinybpf` and userspace loaders |
-| TinyGo | 0.40.x [^tinygo-patch] | Yes | Compile Go to LLVM IR (bundles LLVM 20) |
-| `llvm-link` | 20, 21, 22 | Yes | Link IR modules |
-| `opt` | 20, 21, 22 | Yes | Optimization pass pipeline |
-| `llc` | 20, 21, 22 | Yes | BPF code generation |
-| `llvm-ar` | 20, 21, 22 | For `.a` inputs | Expand archive inputs |
-| `llvm-objcopy` | 20, 21, 22 | For `.o` inputs and kfunc BTF augmentation | Extract embedded bitcode; rewrite `.BTF` section |
+| Go | 1.25.x, 1.26.x, 1.27.x | Yes | Build `tinybpf` and userspace loaders; TinyGo compiles against it |
+| TinyGo | 0.40.x, 0.44.x [^tinygo-patch] | Yes | Compile Go to LLVM IR |
+| `llvm-link` | 20, 21, 22, 23 | Yes | Link IR modules |
+| `opt` | 20, 21, 22, 23 | Yes | Optimization pass pipeline |
+| `llc` | 20, 21, 22, 23 | Yes | BPF code generation |
+| `llvm-ar` | 20, 21, 22, 23 | For `.a` inputs | Expand archive inputs |
+| `llvm-objcopy` | 20, 21, 22, 23 | For `.o` inputs and kfunc BTF augmentation | Extract embedded bitcode; rewrite `.BTF` section |
 | `pahole` | recent | For `--btf` | BTF metadata injection |
 | `bpftool` | 7.4.0 | Optional | Verifier debugging on Linux; required for the project's e2e and CI workflows, not for end users |
 
-System LLVM must be >= TinyGo's bundled major version. TinyGo 0.40.x emits
-LLVM 20 IR; LLVM 18/19 cannot parse it. LLVM 20, 21, and 22 are
-forward-compatible. The full allowed-tool basename list lives in
-`internal/llvm/runner.go`; `tinybpf doctor` (`internal/doctor/doctor.go`)
-checks each entry at runtime.
+Each TinyGo release accepts a fixed range of Go versions and emits IR for the
+LLVM it bundles, and system LLVM must be at least that major version (older
+LLVM cannot parse newer IR). The tested combinations are:
 
-[^tinygo-patch]: Latest tested patch release: 0.40.1 (bundles LLVM 20.1.1).
+| TinyGo | Go | Bundled LLVM | System LLVM |
+|--------|----|--------------|-------------|
+| 0.44.x (recommended) | 1.26, 1.27 | 22 | 22, 23 |
+| 0.40.x | 1.25 | 20 | 20, 21, 22 |
+
+TinyGo 0.41 through 0.43 are untested. TinyGo 0.40.x rejects Go 1.26 and
+newer, so on a current Go install use TinyGo 0.44. `tinybpf doctor` reads the
+installed TinyGo's bundled LLVM version and warns if system LLVM is older. The
+full allowed-tool basename list lives in `internal/llvm/runner.go`.
+
+[^tinygo-patch]: Tested patch releases: 0.40.1 (LLVM 20.1.1) and 0.44.0 (LLVM 22.1.4).
 
 ## Platforms
 

@@ -98,9 +98,10 @@ snake_case to PascalCase; see `internal/codegen/codegen.go` for the rule.
 
 ### Prerequisites
 
-You need Go 1.25+, TinyGo 0.40+, and LLVM 20+ (`llvm-link`, `opt`, `llc`, plus
-`llvm-ar` / `llvm-objcopy` for archive and object inputs, and `pahole` for
-`--btf`). The canonical version list lives in
+You need Go 1.25+, TinyGo 0.40+ (0.44 recommended), and an LLVM no older
+than the one TinyGo bundles (22 for TinyGo 0.44): `llvm-link`, `opt`, `llc`,
+plus `llvm-ar` / `llvm-objcopy` for archive and object inputs, and `pahole`
+for `--btf`. The canonical version list lives in
 [Support Matrix](docs/support-matrix.md).
 
 Or install everything at once:
