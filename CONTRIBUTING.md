@@ -4,8 +4,7 @@ Notes for hacking on `tinybpf` itself.
 
 ## Conventions
 
-The full set of project rules lives in [CLAUDE.md](CLAUDE.md). The most
-contributor-facing ones:
+The contributor-facing project rules:
 
 - Run `make lint` before every `git push`.
 - Use one-line conventional commits (`type(scope): subject`); no body
@@ -61,5 +60,4 @@ After local changes, re-run `make sync` and `make e2e` inside the VM.
 ## Makefile targets
 
 Run `make help` for the full target list. See
-[CLAUDE.md](CLAUDE.md#common-commands) for the canonical reference and
 [docs/project-layout.md](docs/project-layout.md) for the package map.
