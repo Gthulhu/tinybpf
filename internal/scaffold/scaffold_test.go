@@ -69,7 +69,7 @@ func TestRun(t *testing.T) {
 			cfg: func(dir string) Config {
 				return Config{Dir: dir, Program: "tc_filter", Stdout: nil}
 			},
-			wantFiles: []string{"tinybpf.json", "bpf/tc_filter.go", "bpf/tc_filter_stub.go", "gen.go", "Makefile"},
+			wantFiles: []string{"tinybpf.json", "bpf/tc_filter.go", "bpf/tc_filter_stub.go", "gen.go", "main.go", "Makefile"},
 		},
 		{
 			name:    "missing name",
