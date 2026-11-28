@@ -49,6 +49,7 @@ The loader finds the unlink function in the kernel's BTF and attaches both probe
 
 - `bpf_printk` is a small Go function over `bpf_trace_printk`, limited to three arguments, and its format strings end in `\x00`.
 - Linux 7.0 renamed `do_unlinkat` to `filename_unlinkat`. The loader attaches to whichever the kernel has; the C version only probes `do_unlinkat`.
+- The kretprobe reads the return value as the `int` the function returns; the C version reads the whole register as a `long`, so it prints errors such as -ENOENT as 4294967294.
 - The command prints the tracefs path `/sys/kernel/tracing/trace_pipe` rather than the debugfs path, which needs debugfs mounted.
 
 See [Troubleshooting](../../docs/troubleshooting.md) for general guidance.

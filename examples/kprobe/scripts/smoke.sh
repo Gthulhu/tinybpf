@@ -56,7 +56,6 @@ wait "${KPROBE_PID}" "${CAT_PID}" 2>/dev/null || true
 grep -qF "KPROBE ENTRY pid = ${PID}, filename = ${TARGET}" "${TRACE_FILE}" || fail "no entry for the unlink of ${TARGET} by pid ${PID}"
 grep -qE "KPROBE EXIT: pid = ${PID}, ret = 0$" "${TRACE_FILE}" || fail "no exit with ret 0 for pid ${PID}"
 grep -qF "KPROBE ENTRY pid = ${MISSING_PID}, filename = ${MISSING}" "${TRACE_FILE}" || fail "no entry for the unlink of ${MISSING} by pid ${MISSING_PID}"
-# do_unlinkat returns an int, and the kretprobe reads the whole return register as upstream's long ret does.
-grep -qE "KPROBE EXIT: pid = ${MISSING_PID}, ret = (-2|4294967294)$" "${TRACE_FILE}" || fail "no exit with ENOENT for pid ${MISSING_PID}"
+grep -qE "KPROBE EXIT: pid = ${MISSING_PID}, ret = -2$" "${TRACE_FILE}" || fail "no exit with -ENOENT for pid ${MISSING_PID}"
 echo "smoke passed:"
 grep -E "KPROBE (ENTRY|EXIT:) pid = (${PID}|${MISSING_PID})," "${TRACE_FILE}" | sed 's/.*bpf_trace_printk: /  /'

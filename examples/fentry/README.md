@@ -6,7 +6,9 @@ Traces file deletions: an fentry program on the kernel's unlink function (`do_un
 graph LR
     subgraph Kernel
         A["unlink function<br>fentry"] --> C["bpf_trace_printk"]
-        B["unlink function<br>fexit"] --> C
+        A --> M["names hash map<br>(tid → filename)"]
+        M --> B["unlink function<br>fexit"]
+        B --> C
         C --> D["trace_pipe"]
     end
     subgraph Userspace
@@ -14,7 +16,7 @@ graph LR
     end
 ```
 
-**Concepts:** an fentry and fexit pair on one function, typed arguments and the return value from the BTF-described context, a direct CO-RE read through a kernel pointer (`name->name`), retargeting a program before load, `bpf_printk`-style output
+**Concepts:** an fentry and fexit pair on one function, typed arguments and the return value from the BTF-described context, a direct CO-RE read through a kernel pointer (`name->name`), per-thread state from entry to exit in a hash map, retargeting a program before load, `bpf_printk`-style output
 
 ## Prerequisites
 
@@ -42,15 +44,17 @@ sudo cat /sys/kernel/tracing/trace_pipe
 
 An fentry or fexit program's context is the traced function's arguments, one 8-byte slot each, followed for fexit by the return value. `unlinkatArgs` and `unlinkatExitArgs` declare those slots with their types, as C's `BPF_PROG(do_unlinkat, int dfd, struct filename *name)` does. The verifier knows the argument types from the kernel's BTF, so `args.Name.Name` reads `name->name` directly, without `bpf_probe_read_kernel`, and tinybpf relocates the field offset for the running kernel.
 
+Before Linux 7.0 the unlink function releases the `struct filename` before it returns, so fexit cannot read the name through its argument. `do_unlinkat` copies the filename into the `names` hash map under the thread id, and `do_unlinkat_exit` prints it from there and deletes the entry.
+
 The sections name `filename_unlinkat`, so the object as built loads on current kernels, including with `bpftool prog load`, which resolves the target when it loads the program. The loader finds the kernel's unlink function in its BTF and, in the `configure` function it passes to the generated `LoadWith`, sets each program's `AttachTo` before loading, as libbpf's `bpf_program__set_attach_target` does.
 
 ## Differences from the C version
 
 - `bpf_printk` is a small Go function over `bpf_trace_printk`, limited to three arguments, and its format strings end in `\x00`.
 - Linux 7.0 renamed `do_unlinkat` to `filename_unlinkat`. The sections name `filename_unlinkat` and the loader attaches to whichever the kernel has; the C version only traces `do_unlinkat`.
+- fexit prints the filename saved at entry; the C version reads `name->name` at exit, after kernels before 7.0 have released it.
+- The return value is read as the `int` the function returns; the C version reads the whole slot as a `long`, so it prints errors such as -ENOENT as 4294967294.
 - The command prints the tracefs path `/sys/kernel/tracing/trace_pipe` rather than the debugfs path, which needs debugfs mounted.
-
-As in the C version, the unlink function has released the `struct filename` by the time fexit runs, so the filename fexit prints can be stale.
 
 See [Troubleshooting](../../docs/troubleshooting.md) for general guidance.
 

@@ -23,6 +23,7 @@ type Programs struct {
 
 // Maps contains all BPF maps.
 type Maps struct {
+	Names *ebpf.Map `ebpf:"names"`
 }
 
 // Specs contains the specs of the BPF object's programs, maps, and variables, which LoadWith's
@@ -41,6 +42,7 @@ type ProgramSpecs struct {
 
 // MapSpecs contains the specs of all BPF maps, such as their sizes.
 type MapSpecs struct {
+	Names *ebpf.MapSpec `ebpf:"names"`
 }
 
 // VariableSpecs contains the global variables that can be set before loading.
@@ -99,4 +101,7 @@ func (p *Programs) Close() {
 
 // Close releases all maps.
 func (m *Maps) Close() {
+	if m.Names != nil {
+		_ = m.Names.Close()
+	}
 }

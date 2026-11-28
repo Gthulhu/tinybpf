@@ -4,8 +4,8 @@
 // Compiled by TinyGo; see kprobe_stub.go for the standard-Go IDE placeholder.
 //
 // A port of kprobe from libbpf-bootstrap (see LICENSE in this directory): a
-// kprobe and a kretprobe on do_unlinkat print each unlink and its result to
-// the kernel trace pipe.
+// kprobe and a kretprobe on the kernel's unlink function print each unlink and
+// its result to the kernel trace pipe.
 
 //go:build tinygo
 
@@ -58,7 +58,9 @@ func do_unlinkat(ctx unsafe.Pointer) int32 { //nolint:revive
 func do_unlinkat_exit(ctx unsafe.Pointer) int32 { //nolint:revive
 	regs := (*ptRegs)(ctx)
 	pid := bpfGetCurrentPidTgid() >> 32
-	printk(exitFormat, pid, regs.rc(), 0)
+	// The unlink function returns an int; the upper half of the register is not part of it.
+	ret := int64(int32(regs.rc()))
+	printk(exitFormat, pid, uint64(ret), 0)
 	return 0
 }
 
