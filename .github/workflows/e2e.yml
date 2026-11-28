@@ -58,5 +58,8 @@ jobs:
       - name: Run E2E (full attach + events)
         run: sudo -E env "PATH=$PATH" ./scripts/e2e.sh
 
+      - name: bootstrap smoke (pid, ppid, filename, exit code, and lifetime of known processes)
+        run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/bootstrap/scripts/smoke.sh
+
       - name: execsnoop smoke (pid, ppid, and argv of a known exec)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/execsnoop/scripts/smoke.sh

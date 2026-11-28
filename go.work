@@ -2,6 +2,7 @@ go 1.25.0
 
 use (
 	.
+	./examples/bootstrap
 	./examples/cgroup-connect
 	./examples/execsnoop
 	./examples/fentry-open
@@ -9,7 +10,6 @@ use (
 	./examples/kprobe-openat
 	./examples/lsm-file-open
 	./examples/percpu-counter
-	./examples/rawtp-sched
 	./examples/tc-filter
 	./examples/tracepoint-connect
 	./examples/xdp-filter

@@ -111,7 +111,7 @@ examples/
   tracepoint-connect/      Tracepoint + ring buffer + cilium/ebpf loader
   kprobe-openat/           Kprobe tracing with pt_regs context
   fentry-open/             Fentry BTF-based tracing
-  rawtp-sched/             Raw tracepoint + CO-RE + perf event array
+  bootstrap/               Port of libbpf-bootstrap's bootstrap: sched tracepoints + ring buffer + CO-RE
   execsnoop/               Port of libbpf-tools execsnoop: tracepoint pair + per-pid hash map + perf output
   lsm-file-open/           LSM security audit hook + ring buffer
   percpu-counter/          Per-CPU array map + syscall counting

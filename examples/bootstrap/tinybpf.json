@@ -1,0 +1,9 @@
+{
+  "build": {
+    "output": "build/bootstrap.bpf.o",
+    "programs": {
+      "handle_exec": "tracepoint/sched/sched_process_exec",
+      "handle_exit": "tracepoint/sched/sched_process_exit"
+    }
+  }
+}
