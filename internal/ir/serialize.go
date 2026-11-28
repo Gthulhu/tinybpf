@@ -194,9 +194,7 @@ func functionDefLine(fn *Function) string {
 // defineTrailers are the define-line clauses that LLVM requires to follow `section "..."`.
 var defineTrailers = []string{" partition ", " comdat", " align ", " gc ", " prefix ", " prologue ", " personality ", " !", " {"}
 
-// sectionInsertPos returns the byte offset in a define line where a section clause belongs:
-// after the parameter list and function attributes, before comdat/align/gc/prefix/prologue/
-// personality, metadata attachments, and the opening brace.
+// sectionInsertPos returns the offset in a define line where a section clause belongs.
 func sectionInsertPos(raw string) int {
 	tailStart := paramListEnd(raw)
 	if tailStart < 0 {
@@ -212,8 +210,7 @@ func sectionInsertPos(raw string) int {
 	return pos
 }
 
-// paramListEnd returns the offset just past the closing paren of the function's parameter
-// list, or -1 if it cannot be found. Nested parens (e.g. addrspace(1)) and quoted names are skipped.
+// paramListEnd returns the offset just past a define line's parameter list, or -1 if not found.
 func paramListEnd(raw string) int {
 	at := strings.IndexByte(raw, '@')
 	if at < 0 {
@@ -388,8 +385,7 @@ func serializeMetadata(b *strings.Builder, mn *MetadataNode) {
 	b.WriteString(mn.Raw)
 }
 
-// metadataFieldOrder returns the node's field keys: source order first, then any keys
-// written directly to Fields (bypassing SetString/SetValue) in sorted order for determinism.
+// metadataFieldOrder returns field keys in source order, followed by any other keys sorted.
 func metadataFieldOrder(mn *MetadataNode) []string {
 	keys := make([]string, 0, len(mn.Fields))
 	seen := make(map[string]bool, len(mn.Fields))

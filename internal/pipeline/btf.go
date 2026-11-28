@@ -17,11 +17,7 @@ import (
 	"github.com/kyleseneker/tinybpf/internal/llvm"
 )
 
-// injectBTF runs pahole -J on the output object to embed BTF type information,
-// unless llc already emitted a .BTF section. llc generates BTF from the IR's debug
-// info, consistent with .BTF.ext and including the .maps DATASEC; pahole -J would
-// replace it with DWARF-derived BTF that lacks that DATASEC, and libbpf then
-// refuses to open the object ("DATASEC '.maps' not found").
+// injectBTF runs pahole -J on the output object to embed BTF type information unless llc already emitted it.
 func injectBTF(ctx context.Context, cfg Config, tools llvm.Tools) error {
 	if spec, err := loadELFBTFSection(cfg.Output); err == nil && spec != nil {
 		if cfg.Verbose && cfg.Stdout != nil {
@@ -107,11 +103,8 @@ func loadKernelBTFOrSkip(w io.Writer) *btf.Spec {
 
 // buildAugmentedBTF constructs a Builder seeded with all existing program BTF
 // types, then adds an extern FUNC entry for each requested kfunc (skipping any
-// the program already declares). Every kfunc FUNC is also listed in a ".ksyms"
-// DATASEC, as clang emits for __ksym externs: libbpf refuses to open an object
-// whose extern has no DATASEC ("failed to find BTF for extern ... section"),
-// even though cilium/ebpf tolerates it. Returns the builder (nil when the BTF
-// needs no change) and the count of added FUNC entries.
+// the program already declares) and lists each in a .ksyms DATASEC. Returns the
+// builder (nil when the BTF needs no change) and the count of added FUNC entries.
 func buildAugmentedBTF(progSpec, kernelSpec *btf.Spec, kfuncs []string) (*btf.Builder, int, error) {
 	existing, ksyms, err := splitKsyms(progSpec)
 	if err != nil {
@@ -156,6 +149,7 @@ type ksymsSec struct {
 	grew bool
 }
 
+// add lists fn in the DATASEC if it is not already present.
 func (k *ksymsSec) add(fn *btf.Func) {
 	if k.have[fn] {
 		return
@@ -165,8 +159,7 @@ func (k *ksymsSec) add(fn *btf.Func) {
 	k.grew = true
 }
 
-// splitKsyms returns the program's BTF types minus any existing ".ksyms" DATASEC, plus a
-// ksymsSec seeded with that DATASEC's entries so it can be re-emitted with additions.
+// splitKsyms returns the program's BTF types without .ksyms and a ksymsSec seeded with its entries.
 func splitKsyms(progSpec *btf.Spec) ([]btf.Type, *ksymsSec, error) {
 	ksyms := &ksymsSec{sec: &btf.Datasec{Name: ".ksyms"}, have: map[btf.Type]bool{}}
 	var existing []btf.Type

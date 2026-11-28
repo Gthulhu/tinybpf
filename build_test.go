@@ -65,8 +65,7 @@ func TestBuildTinyGoFailureHint(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tinygo := testutil.MakeFakeTool(t, t.TempDir(), "tinygo", "echo '"+tt.stderr+"' >&2\nexit 1\n")
-			// Timeout and Stdout are left unset on purpose: zero values must get defaults
-			// before TinyGo runs, not an instantly expired context or a nil writer.
+			// Timeout and Stdout stay unset to exercise the request defaults.
 			_, err := tinybpf.Build(context.Background(), tinybpf.Request{
 				Package:   "./bpf",
 				Output:    filepath.Join(t.TempDir(), "out.o"),

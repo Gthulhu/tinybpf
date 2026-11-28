@@ -14,8 +14,7 @@ import (
 	"github.com/kyleseneker/tinybpf/internal/llvm"
 )
 
-// minLLVMMajor is the floor used when TinyGo is not installed: the supported TinyGo
-// (0.44.x) emits LLVM 22 IR.
+// minLLVMMajor is the LLVM floor used when the installed TinyGo's LLVM version is unknown.
 const minLLVMMajor = 22
 
 // Config holds settings for the doctor check.
@@ -94,8 +93,7 @@ func reportLLVMTools(ctx context.Context, cfg Config, tools llvm.Tools) int {
 	return llvmMajor
 }
 
-// checkExternalTool reports an external tool's path and version. It returns the version line,
-// or a warning message if the tool is not found.
+// checkExternalTool reports a tool's path and version and returns the version line or a not-found warning.
 func checkExternalTool(ctx context.Context, cfg Config, name, versionFlag, notFoundMsg string) (versionLine, warning string) {
 	label := name + ":"
 	path, _ := exec.LookPath(name)
@@ -143,9 +141,7 @@ func printSummary(w io.Writer, warnings []string) {
 	}
 }
 
-// llvmVersionWarning returns a warning if system LLVM is older than the LLVM that TinyGo
-// bundles (parsed from `tinygo version` output), since older LLVM cannot read newer IR.
-// Without TinyGo output it falls back to minLLVMMajor.
+// llvmVersionWarning returns a warning when system LLVM is older than TinyGo's bundled LLVM or minLLVMMajor.
 func llvmVersionWarning(llvmMajor int, tinygoVersionLine string) string {
 	if llvmMajor <= 0 {
 		return ""

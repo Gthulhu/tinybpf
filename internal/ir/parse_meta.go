@@ -68,8 +68,7 @@ func parseTupleRefs(s string) []string {
 	return refs
 }
 
-// parseDIFields extracts key-value pairs from a DI metadata node's parenthesized body,
-// along with the keys in source order and which values were quoted.
+// parseDIFields extracts a DI node's fields along with their source order and quoting.
 func parseDIFields(s string) (fields map[string]string, order []string, quoted map[string]bool) {
 	parenIdx := strings.IndexByte(s, '(')
 	if parenIdx < 0 {

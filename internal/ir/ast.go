@@ -167,9 +167,6 @@ type AttrGroup struct {
 }
 
 // MetadataNode represents a numbered metadata definition: !N = ...
-//
-// Fields is safe to read directly. Writers should use SetString, SetValue, and
-// DeleteField so that field order and quoting survive re-serialization.
 type MetadataNode struct {
 	ID       int               // numeric ID
 	Kind     string            // "DICompositeType", "DIDerivedType", "DIBasicType", "" (for tuples)
@@ -209,6 +206,7 @@ func (mn *MetadataNode) DeleteField(key string) {
 	mn.Modified = true
 }
 
+// setField sets a field with the given quoting, preserving field order, and marks the node modified.
 func (mn *MetadataNode) setField(key, value string, quoted bool) {
 	if mn.Fields == nil {
 		mn.Fields = make(map[string]string)

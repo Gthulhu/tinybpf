@@ -121,10 +121,7 @@ var (
 	selfFingerprint     string
 )
 
-// SelfFingerprint returns a digest of the running executable, so cached outputs of stages
-// implemented in tinybpf itself (the IR transform) are invalidated whenever tinybpf changes,
-// including dev builds that share a version string. If the executable cannot be read, it
-// returns a unique per-process value, which disables reuse rather than risking stale hits.
+// SelfFingerprint returns a digest of the running executable, or a per-process value if it cannot be read.
 func SelfFingerprint() string {
 	selfFingerprintOnce.Do(func() {
 		if exe, err := os.Executable(); err == nil {

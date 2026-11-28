@@ -7,10 +7,7 @@ import (
 	"strings"
 )
 
-// DefaultPassPipeline is the default profile's pipeline. Combined with optSizeFlag it
-// optimizes for size to stay within BPF verifier limits. LLVM 23 removed default<Os> in
-// favor of default<O2> plus the optsize attribute; on LLVM 21 and 22 that combination produced
-// the same BPF code as default<Os> for every example, so it is used on every LLVM.
+// DefaultPassPipeline is the default profile's pipeline; with optSizeFlag it replaces default<Os>, which LLVM 23 removed.
 const DefaultPassPipeline = "default<O2>"
 
 // optSizeFlag makes opt add the optsize attribute to every function before the pipeline runs.
@@ -95,9 +92,7 @@ func AppendCustomPasses(args []string, passes []string) ([]string, error) {
 	return append([]string{"-passes=" + fragment}, result...), nil
 }
 
-// resolvePassPipeline determines the LLVM pass pipeline string from an explicit
-// pipeline or named profile, and whether to apply optSizeFlag (default profile only;
-// an explicit pipeline is passed through untouched).
+// resolvePassPipeline returns the pipeline for an explicit pipeline or profile and whether it needs optSizeFlag.
 func resolvePassPipeline(passPipeline, profile string) (pipeline string, optSize bool) {
 	if p := strings.TrimSpace(passPipeline); p != "" {
 		return p, false

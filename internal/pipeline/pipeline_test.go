@@ -915,9 +915,6 @@ func TestInjectBTF(t *testing.T) {
 	}
 }
 
-// TestRunCache runs the pipeline repeatedly against a private cache directory: the first run
-// must miss and populate every stage, an identical second run must hit every stage, and a
-// changed input must miss again.
 func TestRunCache(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	env := newPipelineEnv(t)

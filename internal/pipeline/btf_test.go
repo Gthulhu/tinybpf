@@ -16,9 +16,6 @@ import (
 	"github.com/kyleseneker/tinybpf/internal/testutil"
 )
 
-// TestFakeELFsHaveNoExterns guards the test fixtures: an undefined function symbol makes the
-// BTF stage treat it as a kfunc and require kernel BTF, which made pipeline tests pass on macOS
-// and fail on Linux.
 func TestFakeELFsHaveNoExterns(t *testing.T) {
 	dir := t.TempDir()
 	minimal := filepath.Join(dir, "minimal.o")
@@ -110,7 +107,7 @@ func TestBuildAugmentedBTFAddsKsymsDatasec(t *testing.T) {
 		}
 	}
 
-	// Already declared but missing from .ksyms: no new FUNC, but the DATASEC must be added.
+	// Declared but not in .ksyms: no new FUNC, but the DATASEC is added.
 	declared := specFrom(t, &btf.Func{Name: "bpf_task_release", Linkage: btf.ExternFunc, Type: &btf.FuncProto{Return: &btf.Void{}}})
 	b, added, err = buildAugmentedBTF(declared, kernel, []string{"bpf_task_release"})
 	if err != nil {
@@ -189,8 +186,6 @@ func requireKsyms(t *testing.T, obj string, want ...string) {
 var progFunc = &btf.Func{Name: "main_prog", Linkage: btf.GlobalFunc,
 	Type: &btf.FuncProto{Return: &btf.Int{Name: "int", Size: 4, Encoding: btf.Signed}}}
 
-// TestKfuncBTFELFRoundTrip exercises the ELF side of kfunc injection with real llvm-objcopy:
-// read .BTF from an object, augment it, write it back, and read the result.
 func TestKfuncBTFELFRoundTrip(t *testing.T) {
 	objcopy := lookPathOrSkip(t, "llvm-objcopy")
 	obj := filepath.Join(t.TempDir(), "prog.o")
@@ -229,9 +224,6 @@ func TestKfuncBTFELFRoundTrip(t *testing.T) {
 	}
 }
 
-// TestInjectKfuncBTF compiles a program that calls a kfunc with real llc, gives it a .BTF
-// section, and runs injection. With kernel BTF (Linux CI) the result must list the kfunc in
-// .ksyms, which libbpf requires to open the object; without it (macOS) injection is skipped.
 func TestInjectKfuncBTF(t *testing.T) {
 	llc := lookPathOrSkip(t, "llc")
 	objcopy := lookPathOrSkip(t, "llvm-objcopy")
@@ -274,8 +266,6 @@ func TestInjectKfuncBTF(t *testing.T) {
 	requireKsyms(t, obj, kfunc)
 }
 
-// TestInjectBTFKeepsLLCBTF guards against pahole -J replacing llc's .BTF, which drops the
-// .maps DATASEC and makes libbpf refuse the object.
 func TestInjectBTFKeepsLLCBTF(t *testing.T) {
 	objcopy := lookPathOrSkip(t, "llvm-objcopy")
 	dir := t.TempDir()

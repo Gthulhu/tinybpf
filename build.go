@@ -84,8 +84,6 @@ func validateRequest(req *Request) error {
 }
 
 // applyRequestDefaults applies the default values to the request.
-// Timeout and the writers are needed here, not just in the pipeline, because the
-// TinyGo compile runs before the pipeline applies its own defaults.
 func applyRequestDefaults(req *Request) {
 	if req.Output == "" {
 		req.Output = "bpf.o"

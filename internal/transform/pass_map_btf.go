@@ -137,11 +137,7 @@ func applyRenamesToFunction(fn *ir.Function, renames []mapRename) {
 	}
 }
 
-// rewriteMapForBTFModule converts bpfMapDef globals from i32 fields to libbpf-style BTF map
-// definitions. Each map gets its own anonymous struct whose members are pointers to int arrays
-// (the encoding behind libbpf's __uint(name, val)), and the map's DIGlobalVariable is repointed
-// at that struct. TinyGo emits a single bpfMapDef debug type shared by every map, so editing it
-// in place would give every map the parameters of the first one.
+// rewriteMapForBTFModule converts bpfMapDef globals to pointer-based BTF map definitions, one struct per map.
 func rewriteMapForBTFModule(m *ir.Module) error {
 	fieldCount, err := detectMapFieldCount(m)
 	if err != nil {
@@ -181,9 +177,7 @@ func rewriteMapForBTFModule(m *ir.Module) error {
 		"map globals must carry TinyGo debug info (!dbg -> DIGlobalVariableExpression -> DIGlobalVariable)")
 }
 
-// emitMapDefStruct appends debug metadata for an anonymous struct whose members encode values
-// as `int (*name)[value]`, starting at metadata ID next. It returns the struct's ID and the
-// next unused ID.
+// emitMapDefStruct appends a libbpf-style map definition struct and returns its ID and the next free ID.
 func emitMapDefStruct(m *ir.Module, next, intTypeID int, fields []mapFieldInfo, values []int) (structID, nextOut int) {
 	memberRefs := make([]string, len(fields))
 	for fi, f := range fields {
@@ -211,8 +205,7 @@ func emitMapDefStruct(m *ir.Module, next, intTypeID int, fields []mapFieldInfo, 
 	return structID, next
 }
 
-// repointMapVarType follows a map global's !dbg attachment to its DIGlobalVariable and sets that
-// variable's type to structID. Globals without debug info are left alone.
+// repointMapVarType sets the type of a map global's DIGlobalVariable to structID.
 func repointMapVarType(g *ir.Global, metaByID map[int]*ir.MetadataNode, structID int) error {
 	if g == nil {
 		return nil
@@ -337,8 +330,7 @@ func rewriteMapTypeDefInModule(m *ir.Module, ptrFields string, fieldCount int) {
 	}
 }
 
-// sanitizeBTFNamesModule replaces dots with underscores in DI metadata name fields and strips
-// the name field from pointer type nodes.
+// sanitizeBTFNamesModule replaces dots with underscores in DI metadata names and strips pointer names.
 func sanitizeBTFNamesModule(m *ir.Module) {
 	for _, mn := range m.MetadataNodes {
 		switch mn.Kind {

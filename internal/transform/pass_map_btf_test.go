@@ -97,8 +97,6 @@ func TestSanitizeBTFNamesModule(t *testing.T) {
 	}
 }
 
-// TestRewriteMapForBTFModule_PerMapStructs guards against every map sharing TinyGo's single
-// bpfMapDef debug type (which gave all maps the first map's parameters).
 func TestRewriteMapForBTFModule_PerMapStructs(t *testing.T) {
 	src := strings.Join([]string{
 		`%main.bpfMapDef = type { i32, i32, i32, i32, i32 }`,

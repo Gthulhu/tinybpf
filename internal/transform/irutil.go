@@ -19,10 +19,7 @@ func isRuntimeFunc(name string) bool {
 	return false
 }
 
-// isRuntimeFuncInModule reports whether fn belongs to TinyGo's runtime, by its symbol name or,
-// for runtime functions exported under C names, by the Go-qualified name in its DISubprogram.
-// TinyGo 0.44, for example, defines fminimum/fmaximum in every module with debug name
-// "runtime.fminimum"; without this check they were auto-detected as BPF programs.
+// isRuntimeFuncInModule reports whether fn is a TinyGo runtime function by symbol name or DISubprogram name.
 func isRuntimeFuncInModule(fn *ir.Function, metaByID map[int]*ir.MetadataNode) bool {
 	if isRuntimeFunc(fn.Name) {
 		return true

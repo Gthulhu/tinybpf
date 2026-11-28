@@ -299,8 +299,7 @@ func (rc *runContext) finalizeOutput() error {
 			return err
 		}
 	}
-	// kfunc externs must be described in BTF for libbpf or cilium/ebpf to resolve them,
-	// whether or not --btf was requested; this is a no-op for objects without kfuncs.
+	// kfunc BTF is needed with or without --btf; this is a no-op for objects without kfuncs.
 	return rc.injectKfuncBTF()
 }
 
