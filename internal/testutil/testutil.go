@@ -26,7 +26,7 @@ struct.pack_into('<H',h,16,1);struct.pack_into('<H',h,18,247);struct.pack_into('
 struct.pack_into('<H',h,52,64);struct.pack_into('<H',h,58,64)
 c=b'\\x95\\x00\\x00\\x00\\x00\\x00\\x00\\x00'
 st=b'\\x00test\\x00\\x00\\x00\\x00'
-ns=b'\\x00'*24;rs=struct.pack('<IBBHQQ',1,18,0,0,0,0)
+ns=b'\\x00'*24;rs=struct.pack('<IBBHQQ',1,18,0,1,0,len(c))
 ss=b'\\x00.text\\x00.symtab\\x00.strtab\\x00.shstrtab\\x00\\x00\\x00\\x00'
 o=64;d=c;sto=o+len(d);d+=st;syo=o+len(d);d+=ns+rs;sso=o+len(d);d+=ss;so=o+len(d)
 def s(n,t,f,off,sz,l=0,i=0,e=0):
@@ -115,7 +115,9 @@ func MinimalBPFELF() []byte {
 	nullSym := make([]byte, 24)
 	realSym := make([]byte, 24)
 	binary.LittleEndian.PutUint32(realSym[0:4], 1)
-	realSym[4] = 0x12 // STT_FUNC | STB_GLOBAL
+	realSym[4] = 0x12                                                // STT_FUNC | STB_GLOBAL
+	binary.LittleEndian.PutUint16(realSym[6:8], 1)                   // st_shndx = .text (defined, not an extern)
+	binary.LittleEndian.PutUint64(realSym[16:24], uint64(len(code))) // st_size
 
 	off := uint64(64)
 	codeOff := off
