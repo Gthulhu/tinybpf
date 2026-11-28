@@ -1,11 +1,11 @@
 name: Compat Matrix
 
-# Weekly compatibility sweep. Covers every cell of the claimed support matrix
-# (TinyGo 0.40/0.44, Go 1.25-1.27, LLVM 20-23, amd64 + arm64, macOS) plus fuzz and benchmark
-# runs. These used to run on every PR; they were moved here because they
-# almost never catch anything the PR-gating ci.yml lane misses, and they are
-# expensive. Run manually with `gh workflow run compat.yml` if a PR touches
-# something matrix-sensitive.
+# Weekly compatibility sweep. Every toolchain combination the support matrix
+# claims (TinyGo 0.40/0.44, Go 1.25-1.27, LLVM 20-23) runs the test suite and
+# builds every example; on Linux amd64 and arm64 each example is also loaded
+# through the kernel verifier, on macOS it is compile-only. Plus fuzz and benchmark
+# runs. Too slow for every PR; run manually with `gh workflow run compat.yml`
+# when a change touches toolchain-sensitive code.
 
 on:
   workflow_dispatch:
@@ -18,27 +18,30 @@ concurrency:
 
 jobs:
   test:
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       GOWORK: "off"
     strategy:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
-        # Oldest supported TinyGo across every LLVM it can pair with, and the
-        # newest TinyGo across current Go releases and LLVM >= its bundled 22.
+        # Each cell is a toolchain combination docs/support-matrix.md claims.
+        # TinyGo 0.40 pairs with Go 1.25 only; TinyGo 0.44 accepts Go 1.25-1.27
+        # and needs LLVM >= its bundled 22.
         toolchain:
           - { tinygo: "0.40.1", go: "1.25.x", llvm: "20" }
           - { tinygo: "0.40.1", go: "1.25.x", llvm: "21" }
           - { tinygo: "0.40.1", go: "1.25.x", llvm: "22" }
+          - { tinygo: "0.44.0", go: "1.25.x", llvm: "22" }
           - { tinygo: "0.44.0", go: "1.26.x", llvm: "22" }
           - { tinygo: "0.44.0", go: "1.27.x", llvm: "22" }
           - { tinygo: "0.44.0", go: "1.27.x", llvm: "23" }
         include:
+          # macOS is compile-only: Homebrew TinyGo and LLVM, no kernel load.
           - runner: macos-latest
-            toolchain: { go: "1.27.x" }
+            toolchain: { go: "1.27.x", brew: true }
     runs-on: ${{ matrix.runner }}
-    name: test (${{ matrix.runner }}, go${{ matrix.toolchain.go }}${{ matrix.toolchain.tinygo && format(', tinygo{0}, llvm{1}', matrix.toolchain.tinygo, matrix.toolchain.llvm) || '' }})
+    name: test (${{ matrix.runner }}, go${{ matrix.toolchain.go }}${{ matrix.toolchain.tinygo && format(', tinygo{0}, llvm{1}', matrix.toolchain.tinygo, matrix.toolchain.llvm) || ', homebrew tinygo+llvm' }})
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -50,36 +53,42 @@ jobs:
           go-version: ${{ matrix.toolchain.go }}
           tinygo-version: ${{ matrix.toolchain.tinygo }}
           llvm-version: ${{ matrix.toolchain.llvm }}
+          bpftool: "true"
 
       - name: Setup Go (macOS)
-        if: ${{ !matrix.toolchain.tinygo }}
+        if: matrix.toolchain.brew
         uses: actions/setup-go@v6
         with:
           go-version: ${{ matrix.toolchain.go }}
           cache: false
 
+      - name: Install TinyGo and LLVM (macOS)
+        if: matrix.toolchain.brew
+        run: |
+          brew install tinygo llvm
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+
       - name: Generate fresh IR fixture
-        if: matrix.toolchain.tinygo
         run: |
           cd examples/tracepoint-connect
           tinygo build -gc=none -scheduler=none -panic=trap -opt=1 -o ../../internal/ir/testdata/tinygo_probe.ll ./bpf
-
-      - name: Print tool versions
-        run: |
-          go version
-          if command -v llvm-link &>/dev/null; then
-            echo "LLVM:   $(llvm-link --version 2>&1 | head -1)"
-            echo "opt:    $(opt --version 2>&1 | head -1)"
-            echo "llc:    $(llc --version 2>&1 | head -1)"
-          else
-            echo "LLVM:   not installed (unit tests only)"
-          fi
 
       - name: Test
         run: go test -race -timeout 5m ./...
 
       - name: Build
         run: CGO_ENABLED=0 go build -ldflags "-s -w" -trimpath -o tinybpf ./cmd/tinybpf
+
+      - name: Print toolchain
+        run: ./tinybpf doctor
+
+      - name: Build, validate, and verifier-load all examples
+        if: matrix.toolchain.tinygo
+        run: TINYBPF_BIN="$PWD/tinybpf" ./scripts/verify-examples.sh
+
+      - name: Build and validate all examples (macOS, no load)
+        if: matrix.toolchain.brew
+        run: TINYBPF_BIN="$PWD/tinybpf" ./scripts/verify-examples.sh --build-only
 
   fuzz:
     runs-on: ubuntu-24.04

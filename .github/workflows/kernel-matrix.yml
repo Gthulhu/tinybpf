@@ -28,16 +28,14 @@ jobs:
 
       - name: Setup toolchain
         uses: ./.github/actions/setup-toolchain
+        with:
+          bpftool: "true"
 
-      - name: Install virtme-ng, QEMU, and bpftool
+      - name: Install virtme-ng and QEMU
         run: |
           pip3 install --user virtme-ng
-          sudo apt-get install -y -qq qemu-system-x86 qemu-utils libelf-dev
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils
           command -v qemu-system-x86_64
-          git clone --depth=1 --recurse-submodules https://github.com/libbpf/bpftool.git /tmp/bpftool
-          make -j"$(nproc)" -C /tmp/bpftool/src
-          sudo make -C /tmp/bpftool/src install
-          bpftool version
 
       - name: Build tinybpf
         run: go build -o "$PWD/tinybpf" ./cmd/tinybpf

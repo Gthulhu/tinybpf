@@ -28,36 +28,11 @@ jobs:
 
       - name: Setup toolchain
         uses: ./.github/actions/setup-toolchain
-
-      - name: Install bpftool and pahole
-        run: |
-          # Build bpftool from source — the linux-tools-generic apt package
-          # installs a kernel-version-matched wrapper that fails on GH runners
-          # whose installed kernel lacks a matching tools package. pahole
-          # (dwarves) is needed for BTF generation in examples that use kfuncs.
-          set -euo pipefail
-          sudo apt-get install -y -qq libelf-dev dwarves
-          git clone --depth=1 --recurse-submodules https://github.com/libbpf/bpftool.git /tmp/bpftool
-          make -j"$(nproc)" -C /tmp/bpftool/src
-          sudo make -C /tmp/bpftool/src install
-          bpftool version
-          pahole --version
-          uname -r
+        with:
+          bpftool: "true"
 
       - name: Build tinybpf
         run: go build -o "$PWD/tinybpf" ./cmd/tinybpf
-
-      - name: Build all example BPF ELFs
-        env:
-          TINYBPF_BIN: ${{ github.workspace }}/tinybpf
-        run: |
-          set -euo pipefail
-          for dir in examples/*/; do
-            name="$(basename "$dir")"
-            echo "::group::build ${name}"
-            "${dir}scripts/build.sh"
-            echo "::endgroup::"
-          done
 
       - name: Report kernel config (diagnostic)
         run: |
@@ -73,72 +48,5 @@ jobs:
             echo "active LSMs: $(cat /sys/kernel/security/lsm)"
           fi
 
-      - name: Verifier load (bpftool prog load)
-        id: verifier
-        run: |
-          set -uo pipefail
-          passed=0
-          failed=0
-          skipped=0
-          failures=()
-          bpffs=/sys/fs/bpf
-
-          # Ensure bpffs is mounted (usually is on GH hosted runners, but be safe).
-          if ! mountpoint -q "${bpffs}"; then
-            sudo mount -t bpf bpf "${bpffs}"
-          fi
-
-          load_one() {
-            local name="$1" obj="$2"
-            local pin="${bpffs}/tinybpf_${name}"
-            sudo rm -f "${pin}" 2>/dev/null || true
-            echo "::group::load ${name} (${obj})"
-            echo "  pin=${pin}"
-            # bpftool infers program type from the libbpf-style section name
-            # (cgroup/, fentry/, kprobe/, lsm/, tracepoint/, raw_tracepoint/,
-            # classifier/, xdp). No explicit `type` hint is required.
-            local log
-            if ! log=$(sudo bpftool prog load "${obj}" "${pin}" 2>&1); then
-              echo "  FAIL: verifier rejected ${name}"
-              echo "${log}"
-              failures+=("${name}")
-              failed=$((failed + 1))
-            else
-              echo "  PASS: ${name} accepted by verifier"
-              sudo bpftool prog show pinned "${pin}" 2>&1 | sed 's/^/    /' || true
-              passed=$((passed + 1))
-            fi
-            sudo rm -f "${pin}" 2>/dev/null || true
-            echo "::endgroup::"
-          }
-
-          for dir in examples/*/; do
-            name="$(basename "$dir")"
-            # Discover the built ELF from tinybpf.json "build.output".
-            cfg="${dir}tinybpf.json"
-            if [[ ! -f "${cfg}" ]]; then
-              echo "SKIP: ${name} (no tinybpf.json)"
-              skipped=$((skipped + 1))
-              continue
-            fi
-            out_rel=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["build"]["output"])' "${cfg}" 2>/dev/null \
-              || sed -n 's/.*"output"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${cfg}" | head -1)
-            obj="${dir}${out_rel}"
-            if [[ ! -f "${obj}" ]]; then
-              echo "SKIP: ${name} (no ELF at ${obj})"
-              skipped=$((skipped + 1))
-              continue
-            fi
-            load_one "${name}" "${obj}"
-          done
-
-          echo ""
-          echo "============================================="
-          echo " Verifier results: ${passed} passed, ${failed} failed, ${skipped} skipped"
-          echo " Kernel: $(uname -r)"
-          echo "============================================="
-          if (( failed > 0 )); then
-            echo "Failed examples:"
-            for f in "${failures[@]}"; do echo "  - ${f}"; done
-            exit 1
-          fi
+      - name: Build, validate, and verifier-load all examples
+        run: TINYBPF_BIN="$PWD/tinybpf" ./scripts/verify-examples.sh

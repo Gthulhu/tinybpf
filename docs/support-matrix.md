@@ -13,7 +13,7 @@ Tested versions for `tinybpf`. This page is the canonical prerequisites list; ot
 | `llc` | 20, 21, 22, 23 | Yes | BPF code generation |
 | `llvm-ar` | 20, 21, 22, 23 | For `.a` inputs | Expand archive inputs |
 | `llvm-objcopy` | 20, 21, 22, 23 | For `.o` inputs and kfunc BTF augmentation | Extract embedded bitcode; rewrite `.BTF` section |
-| `pahole` | recent | For `--btf` | BTF metadata injection |
+| `pahole` | recent | For `--btf` without debug info | Generate `.BTF` when `llc` did not emit one |
 | `bpftool` | 7.4.0 | Optional | Verifier debugging on Linux; required for the project's e2e and CI workflows, not for end users |
 
 Each TinyGo release accepts a fixed range of Go versions and emits IR for the
@@ -22,10 +22,14 @@ LLVM cannot parse newer IR). The tested combinations are:
 
 | TinyGo | Go | Bundled LLVM | System LLVM |
 |--------|----|--------------|-------------|
-| 0.44.x (recommended) | 1.26, 1.27 | 22 | 22, 23 |
+| 0.44.x (recommended) | 1.25, 1.26, 1.27 | 22 | 22, 23 |
 | 0.40.x | 1.25 | 20 | 20, 21, 22 |
 
-TinyGo 0.41 through 0.43 are untested. TinyGo 0.40.x rejects Go 1.26 and
+"Tested" means the weekly `compat` workflow runs every combination above on
+Linux amd64 and arm64: the full test suite, then every example built with
+`tinybpf`, validated, and loaded through the running kernel's verifier with
+`bpftool`. On macOS it builds and validates every example with Homebrew's
+TinyGo and LLVM, without loading. TinyGo 0.41 through 0.43 are untested. TinyGo 0.40.x rejects Go 1.26 and
 newer, so on a current Go install use TinyGo 0.44. `tinybpf doctor` reads the
 installed TinyGo's bundled LLVM version and warns if system LLVM is older. The
 full allowed-tool basename list lives in `internal/llvm/runner.go`.
@@ -42,8 +46,10 @@ full allowed-tool basename list lives in `internal/llvm/runner.go`.
 
 ## Kernels
 
-CO-RE relocations are exercised weekly via the `kernel-matrix` CI job using
-the `rawtp-sched` example.
+The weekly `kernel-matrix` job boots each kernel below and runs the
+`rawtp-sched` example, which exercises CO-RE relocations. The other examples
+are verifier-loaded only on the GitHub runner's kernel (see Toolchain above),
+so per-kernel coverage beyond `rawtp-sched` is untested.
 
 | Kernel |
 |--------|

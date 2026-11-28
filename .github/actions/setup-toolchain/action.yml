@@ -13,6 +13,9 @@ inputs:
   llvm-version:
     description: LLVM major version to install from apt.llvm.org (empty to skip).
     default: "22"
+  bpftool:
+    description: Build and install bpftool from source ("true" to enable).
+    default: "false"
 
 runs:
   using: composite
@@ -42,8 +45,20 @@ runs:
         sudo apt-get install -y -qq llvm-${v}
         echo "/usr/lib/llvm-${v}/bin" >> "$GITHUB_PATH"
 
+    - name: Install bpftool
+      if: inputs.bpftool == 'true'
+      shell: bash
+      run: |
+        # Built from source: the linux-tools apt packages are matched to a
+        # kernel version that GitHub runners often lack.
+        sudo apt-get install -y -qq libelf-dev
+        git clone --depth=1 --recurse-submodules https://github.com/libbpf/bpftool.git /tmp/bpftool
+        make -j"$(nproc)" -C /tmp/bpftool/src
+        sudo make -C /tmp/bpftool/src install
+
     - name: Print versions
       shell: bash
       run: |
         go version
         tinygo version
+        if command -v bpftool >/dev/null; then bpftool version | head -1; fi
