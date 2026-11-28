@@ -11,11 +11,11 @@ func TestOptProfiles(t *testing.T) {
 		check func(t *testing.T)
 	}{
 		{
-			name: "default pipeline is Os",
+			name: "default pipeline avoids Os, which LLVM 23 removed",
 			check: func(t *testing.T) {
 				t.Helper()
-				if DefaultPassPipeline != "default<Os>" {
-					t.Fatalf("DefaultPassPipeline should be Os for BPF, got %q", DefaultPassPipeline)
+				if DefaultPassPipeline != "default<O2>" {
+					t.Fatalf("DefaultPassPipeline should be O2 (sized by optsize), got %q", DefaultPassPipeline)
 				}
 			},
 		},
@@ -117,15 +117,15 @@ func TestAppendCustomPasses(t *testing.T) {
 	}{
 		{
 			name:    "nil passes is no-op",
-			args:    []string{"-passes=default<Os>", "-S", "in.ll", "-o", "out.ll"},
+			args:    []string{"-passes=default<O2>", "-S", "in.ll", "-o", "out.ll"},
 			passes:  nil,
 			wantLen: 5,
 		},
 		{
 			name:      "appends to existing -passes",
-			args:      []string{"-passes=default<Os>", "-S", "in.ll", "-o", "out.ll"},
+			args:      []string{"-passes=default<O2>", "-S", "in.ll", "-o", "out.ll"},
 			passes:    []string{"-inline", "-instcombine"},
-			wantFirst: "-passes=default<Os>,function(inline,instcombine)",
+			wantFirst: "-passes=default<O2>,function(inline,instcombine)",
 			wantLen:   5,
 		},
 		{
@@ -137,7 +137,7 @@ func TestAppendCustomPasses(t *testing.T) {
 		},
 		{
 			name:    "rejects invalid pass",
-			args:    []string{"-passes=default<Os>"},
+			args:    []string{"-passes=default<O2>"},
 			passes:  []string{"-inline;rm"},
 			wantErr: true,
 		},
@@ -166,26 +166,29 @@ func TestAppendCustomPasses(t *testing.T) {
 
 func TestResolvePassPipeline(t *testing.T) {
 	tests := []struct {
-		name     string
-		pipeline string
-		profile  string
-		want     string
+		name        string
+		pipeline    string
+		profile     string
+		want        string
+		wantOptSize bool
 	}{
-		{"empty defaults to Os", "", "", DefaultPassPipeline},
-		{"explicit pipeline wins", "function(dce)", "aggressive", "function(dce)"},
-		{"conservative profile", "", "conservative", "default<O1>"},
-		{"default profile", "", "default", DefaultPassPipeline},
-		{"aggressive profile", "", "aggressive", "default<O2>"},
-		{"verifier-safe profile", "", "verifier-safe", VerifierSafePipeline},
-		{"unknown profile defaults", "", "nonexistent", DefaultPassPipeline},
-		{"case insensitive profile", "", "AGGRESSIVE", "default<O2>"},
-		{"whitespace trimmed from pipeline", "  function(dce)  ", "", "function(dce)"},
+		{"empty uses default profile", "", "", DefaultPassPipeline, true},
+		{"explicit pipeline wins", "function(dce)", "aggressive", "function(dce)", false},
+		{"explicit default<O2> is not sized", "default<O2>", "", "default<O2>", false},
+		{"conservative profile", "", "conservative", "default<O1>", false},
+		{"default profile", "", "default", DefaultPassPipeline, true},
+		{"aggressive profile is not sized", "", "aggressive", "default<O2>", false},
+		{"verifier-safe profile", "", "verifier-safe", VerifierSafePipeline, false},
+		{"unknown profile defaults", "", "nonexistent", DefaultPassPipeline, true},
+		{"case insensitive profile", "", "AGGRESSIVE", "default<O2>", false},
+		{"whitespace trimmed from pipeline", "  function(dce)  ", "", "function(dce)", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := resolvePassPipeline(tt.pipeline, tt.profile)
-			if got != tt.want {
-				t.Errorf("resolvePassPipeline(%q, %q) = %q, want %q", tt.pipeline, tt.profile, got, tt.want)
+			got, optSize := resolvePassPipeline(tt.pipeline, tt.profile)
+			if got != tt.want || optSize != tt.wantOptSize {
+				t.Errorf("resolvePassPipeline(%q, %q) = %q, %v; want %q, %v",
+					tt.pipeline, tt.profile, got, optSize, tt.want, tt.wantOptSize)
 			}
 		})
 	}
@@ -198,12 +201,14 @@ func TestBuildOptArgs(t *testing.T) {
 		profile   string
 		wantFirst string
 		wantSub   string
+		wantOpt   bool
 		wantLen   int
 	}{
 		{
 			name:      "defaults pipeline",
 			wantFirst: "-passes=" + DefaultPassPipeline,
-			wantLen:   5,
+			wantOpt:   true,
+			wantLen:   6,
 		},
 		{
 			name:    "conservative profile",
@@ -213,12 +218,14 @@ func TestBuildOptArgs(t *testing.T) {
 		{
 			name:    "default profile",
 			profile: "default",
-			wantSub: "default<Os>",
+			wantSub: "default<O2>",
+			wantOpt: true,
 		},
 		{
 			name:    "aggressive profile",
 			profile: "aggressive",
 			wantSub: "default<O2>",
+			wantLen: 5,
 		},
 		{
 			name:    "verifier-safe profile",
@@ -243,6 +250,9 @@ func TestBuildOptArgs(t *testing.T) {
 			}
 			if tt.wantLen > 0 && len(args) != tt.wantLen {
 				t.Fatalf("arg count: got=%d want=%d", len(args), tt.wantLen)
+			}
+			if hasOpt := len(args) > 1 && args[1] == optSizeFlag; hasOpt != tt.wantOpt {
+				t.Fatalf("optsize flag present = %v, want %v (args %v)", hasOpt, tt.wantOpt, args)
 			}
 		})
 	}

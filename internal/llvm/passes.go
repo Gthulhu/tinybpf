@@ -7,8 +7,14 @@ import (
 	"strings"
 )
 
-// DefaultPassPipeline uses Os (optimize for size) to stay within BPF verifier limits.
-const DefaultPassPipeline = "default<Os>"
+// DefaultPassPipeline is the default profile's pipeline. Combined with optSizeFlag it
+// optimizes for size to stay within BPF verifier limits. LLVM 23 removed default<Os> in
+// favor of default<O2> plus the optsize attribute; on LLVM 20-22 that combination produces
+// the same BPF code as default<Os>, so it is used on every supported LLVM.
+const DefaultPassPipeline = "default<O2>"
+
+// optSizeFlag makes opt add the optsize attribute to every function before the pipeline runs.
+const optSizeFlag = "-force-attribute=optsize"
 
 // VerifierSafePipeline includes only passes known to benefit BPF verifier compliance.
 const VerifierSafePipeline = "function(" +
@@ -89,29 +95,26 @@ func AppendCustomPasses(args []string, passes []string) ([]string, error) {
 	return append([]string{"-passes=" + fragment}, result...), nil
 }
 
-// resolvePassPipeline determines the LLVM pass pipeline string from an
-// explicit pipeline or named profile.
-func resolvePassPipeline(passPipeline, profile string) string {
-	pipeline := strings.TrimSpace(passPipeline)
-	if pipeline == "" {
-		if p, ok := profiles[strings.ToLower(strings.TrimSpace(profile))]; ok {
-			pipeline = p
-		}
+// resolvePassPipeline determines the LLVM pass pipeline string from an explicit
+// pipeline or named profile, and whether to apply optSizeFlag (default profile only;
+// an explicit pipeline is passed through untouched).
+func resolvePassPipeline(passPipeline, profile string) (pipeline string, optSize bool) {
+	if p := strings.TrimSpace(passPipeline); p != "" {
+		return p, false
 	}
-	if pipeline == "" {
-		pipeline = DefaultPassPipeline
+	name := strings.ToLower(strings.TrimSpace(profile))
+	if p, ok := profiles[name]; ok && name != "default" {
+		return p, false
 	}
-	return pipeline
+	return DefaultPassPipeline, true
 }
 
 // BuildOptArgs constructs the argument list for the LLVM opt tool.
 func BuildOptArgs(inputPath, outputPath, passPipeline, profile string) []string {
-	pipeline := resolvePassPipeline(passPipeline, profile)
-	return []string{
-		"-passes=" + pipeline,
-		"-S",
-		inputPath,
-		"-o",
-		outputPath,
+	pipeline, optSize := resolvePassPipeline(passPipeline, profile)
+	args := []string{"-passes=" + pipeline}
+	if optSize {
+		args = append(args, optSizeFlag)
 	}
+	return append(args, "-S", inputPath, "-o", outputPath)
 }

@@ -95,7 +95,7 @@ not a config field by design.
 | Profile | LLVM pipeline | Description |
 |---------|--------------|-------------|
 | `conservative` | `default<O1>` | Minimal optimization; preserves IR structure |
-| `default` | `default<Os>` | Size-optimized; fits BPF instruction count budgets |
+| `default` | `default<O2>` with `optsize` on every function | Size-optimized; fits BPF instruction count budgets. Same code as `default<Os>`, which LLVM 23 removed |
 | `aggressive` | `default<O2>` | Maximum optimization |
 | `verifier-safe` | (see below) | Excludes loop unrolling and vectorization |
 
