@@ -796,3 +796,52 @@ entry:
 		t.Errorf("access with a different layout was rewritten:\n%s", out)
 	}
 }
+
+func TestCoreAccessThroughFieldLoad(t *testing.T) {
+	src := `%runtime._defer = type { i64, ptr }
+%"internal/task.Stack" = type { ptr }
+
+define i32 @prog(ptr %ctx) !dbg !10 {
+entry:
+    #dbg_value(ptr %ctx, !11, !DIExpression(), !15)
+  %0 = getelementptr inbounds %runtime._defer, ptr %ctx, i32 0, i32 1, !dbg !15
+  %1 = load ptr, ptr %0, align 8, !dbg !15
+  %2 = getelementptr inbounds %"internal/task.Stack", ptr %1, i32 0, i32 0, !dbg !15
+  %3 = load ptr, ptr %2, align 8, !dbg !15
+  ret i32 0
+}
+
+!10 = distinct !DISubprogram(name: "prog", spFlags: DISPFlagDefinition)
+!11 = !DILocalVariable(name: "args", scope: !10, type: !12)
+!12 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !13, size: 64)
+!13 = !DIDerivedType(tag: DW_TAG_typedef, name: "main.unlinkatArgs", baseType: !14)
+!14 = !DICompositeType(tag: DW_TAG_structure_type, size: 128, elements: !16)
+!15 = !DILocation(line: 1, scope: !10)
+!16 = !{!17, !18}
+!17 = !DIDerivedType(tag: DW_TAG_member, name: "Dfd", baseType: !19, size: 64)
+!18 = !DIDerivedType(tag: DW_TAG_member, name: "Name", baseType: !20, size: 64, offset: 64)
+!19 = !DIBasicType(name: "int64", size: 64, encoding: DW_ATE_signed)
+!20 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !21, size: 64)
+!21 = !DIDerivedType(tag: DW_TAG_typedef, name: "main.bpfCoreFilename", baseType: !22)
+!22 = !DICompositeType(tag: DW_TAG_structure_type, size: 64, elements: !23)
+!23 = !{!24}
+!24 = !DIDerivedType(tag: DW_TAG_member, name: "Name", baseType: !25, size: 64)
+!25 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !26, size: 64)
+!26 = !DIBasicType(name: "uint8", size: 8, encoding: DW_ATE_unsigned)
+`
+	m, err := ir.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rewriteCoreAccessModule(m); err != nil {
+		t.Fatal(err)
+	}
+	out := ir.Serialize(m)
+	want := `%2 = call ptr @llvm.preserve.struct.access.index.p0.p0(ptr elementtype(%"internal/task.Stack") %1, i32 0, i32 0), !dbg !15, !llvm.preserve.access.index !22`
+	if !strings.Contains(out, want) {
+		t.Errorf("access through a pointer loaded from a field not relocated; want\n%s\nin:\n%s", want, out)
+	}
+	if !strings.Contains(out, `%0 = getelementptr inbounds %runtime._defer, ptr %ctx, i32 0, i32 1`) {
+		t.Errorf("access to a non-bpfCore struct was rewritten:\n%s", out)
+	}
+}

@@ -60,7 +60,7 @@ func rewriteCoreAccessModule(m *ir.Module) error {
 			continue
 		}
 		ir.EnsureBlocks(fn)
-		bases := coreBaseTypes(fn, ctx.byID)
+		bases := coreBaseTypes(fn, ctx)
 		for _, block := range fn.Blocks {
 			for _, inst := range block.Instructions {
 				ok, err := rewriteCoreGEPInst(inst, fn, bases, ctx)
@@ -87,9 +87,52 @@ func rewriteCoreAccessModule(m *ir.Module) error {
 	return nil
 }
 
-// coreBaseTypes maps SSA values that debug records describe as pointers to bpfCore structs to that bpfCore type name.
-func coreBaseTypes(fn *ir.Function, byID map[int]*ir.MetadataNode) map[string]string {
+// reLoadPtr matches a load of a pointer: %x = load ptr, ptr %p.
+var reLoadPtr = regexp.MustCompile(`^(%[^\s]+) = load ptr, ptr (%[^,\s]+)`)
+
+// coreBaseTypes maps SSA values that point to bpfCore structs to that bpfCore type name. A pointer's type comes
+// from the debug record of the variable holding it or, for a pointer loaded from a struct field such as args.Name,
+// from the debug type of that field.
+func coreBaseTypes(fn *ir.Function, ctx *coreAccessContext) map[string]string {
+	pointee := debugPointees(fn, ctx.byID)
+	fields := make(map[string]*ir.MetadataNode)
+	for grew := true; grew; {
+		grew = false
+		for _, block := range fn.Blocks {
+			for _, inst := range block.Instructions {
+				if inst.Kind == ir.InstGEP && fields[inst.SSAName] == nil {
+					if f := gepFieldType(inst.GEP, pointee, ctx); f != nil {
+						fields[inst.SSAName] = f
+						grew = true
+					}
+					continue
+				}
+				mat := reLoadPtr.FindStringSubmatch(strings.TrimSpace(inst.Raw))
+				if mat == nil || pointee[mat[1]] != nil {
+					continue
+				}
+				if ptr := resolveTypedefs(fields[mat[2]], ctx.byID); ptr != nil && ptr.Fields["tag"] == "DW_TAG_pointer_type" {
+					if t := ctx.byID[parseMetaID(ptr.Fields["baseType"])]; t != nil {
+						pointee[mat[1]] = t
+						grew = true
+					}
+				}
+			}
+		}
+	}
+
 	bases := make(map[string]string)
+	for v, t := range pointee {
+		if strings.Contains(t.Fields["name"], "bpfCore") {
+			bases[v] = "%" + t.Fields["name"]
+		}
+	}
+	return bases
+}
+
+// debugPointees maps SSA pointers that debug records describe to the debug type they point to.
+func debugPointees(fn *ir.Function, byID map[int]*ir.MetadataNode) map[string]*ir.MetadataNode {
+	pointee := make(map[string]*ir.MetadataNode)
 	for _, block := range fn.Blocks {
 		for _, inst := range block.Instructions {
 			mat := reDbgValuePtr.FindStringSubmatch(strings.TrimSpace(inst.Raw))
@@ -104,13 +147,38 @@ func coreBaseTypes(fn *ir.Function, byID map[int]*ir.MetadataNode) map[string]st
 			if ptr == nil || ptr.Fields["tag"] != "DW_TAG_pointer_type" {
 				continue
 			}
-			if pointee := byID[parseMetaID(ptr.Fields["baseType"])]; pointee != nil &&
-				strings.Contains(pointee.Fields["name"], "bpfCore") {
-				bases[mat[1]] = "%" + pointee.Fields["name"]
+			if t := byID[parseMetaID(ptr.Fields["baseType"])]; t != nil {
+				pointee[mat[1]] = t
 			}
 		}
 	}
-	return bases
+	return pointee
+}
+
+// gepFieldType returns the debug type of the struct field a GEP addresses, when the debug type its base points to
+// is known and has the GEP's IR layout.
+func gepFieldType(gep *ir.GEPInst, pointee map[string]*ir.MetadataNode, ctx *coreAccessContext) *ir.MetadataNode {
+	if len(gep.Indices) != 2 || gep.Indices[0] != "i32 0" || !strings.HasPrefix(gep.Indices[1], "i32 ") {
+		return nil
+	}
+	comp := resolveTypedefs(pointee[gep.Base], ctx.byID)
+	if comp == nil || comp.Kind != "DICompositeType" || !sameCoreLayout(ctx.irFields[gep.BaseType], comp.ID, ctx.byID) {
+		return nil
+	}
+	idx, err := strconv.Atoi(strings.TrimPrefix(gep.Indices[1], "i32 "))
+	members := resolveMetaRefsFromAST(comp.Fields["elements"], ctx.byID)
+	if err != nil || idx < 0 || idx >= len(members) || ctx.byID[members[idx]] == nil {
+		return nil
+	}
+	return ctx.byID[parseMetaID(ctx.byID[members[idx]].Fields["baseType"])]
+}
+
+// resolveTypedefs follows typedefs from n to the type they name.
+func resolveTypedefs(n *ir.MetadataNode, byID map[int]*ir.MetadataNode) *ir.MetadataNode {
+	for n != nil && n.Kind == "DIDerivedType" && n.Fields["tag"] == "DW_TAG_typedef" {
+		n = byID[parseMetaID(n.Fields["baseType"])]
+	}
+	return n
 }
 
 // sameCoreLayout reports whether an IR struct's field sizes match the members of a bpfCore struct's DI node.
