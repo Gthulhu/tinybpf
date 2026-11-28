@@ -63,9 +63,19 @@ func TestSanitizeBTFNamesModule(t *testing.T) {
 			want: `!5 = !DISubprogram(name: "handle")`,
 		},
 		{
-			name: "multiple dots",
+			name: "multiple dots and a slash",
 			in:   `!5 = !DISubprogram(name: "internal/task.start.func1")`,
-			want: `!5 = !DISubprogram(name: "internal/task_start_func1")`,
+			want: `!5 = !DISubprogram(name: "internal_task_start_func1")`,
+		},
+		{
+			name: "method",
+			in:   `!5 = distinct !DISubprogram(name: "(*main.ptRegs).parm2", spFlags: DISPFlagDefinition)`,
+			want: `!5 = distinct !DISubprogram(name: "__main_ptRegs__parm2", spFlags: DISPFlagDefinition)`,
+		},
+		{
+			name: "TinyGo string constant",
+			in:   `!5 = distinct !DIGlobalVariable(name: "main$string.1", isLocal: true, isDefinition: true)`,
+			want: `!5 = distinct !DIGlobalVariable(name: "main_string_1", isLocal: true, isDefinition: true)`,
 		},
 		{
 			name: "pointer type loses name",
@@ -94,6 +104,29 @@ func TestSanitizeBTFNamesModule(t *testing.T) {
 				t.Errorf("got  %s\nwant %s", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestStripStringDebugInfoModule(t *testing.T) {
+	src := strings.Join([]string{
+		`@"main$string" = internal unnamed_addr constant [4 x i8] c"%d\0A\00", align 1, !dbg !1`,
+		`@"main$string.1" = internal unnamed_addr constant [3 x i8] c"x\0A\00", align 1, !dbg !3`,
+		`@main.count = global i64 0, section ".bss", align 8, !dbg !5`,
+	}, "\n") + "\n"
+	m, err := ir.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stripStringDebugInfoModule(m)
+	out := ir.Serialize(m)
+	for _, want := range []string{
+		`@"main$string" = internal unnamed_addr constant [4 x i8] c"%d\0A\00", align 1` + "\n",
+		`@"main$string.1" = internal unnamed_addr constant [3 x i8] c"x\0A\00", align 1` + "\n",
+		`@main.count = global i64 0, section ".bss", align 8, !dbg !5`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
 	}
 }
 

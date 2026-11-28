@@ -62,6 +62,7 @@ func mapBTFPassModule(m *ir.Module) error {
 	if err := rewriteMapForBTFModule(m); err != nil {
 		return err
 	}
+	stripStringDebugInfoModule(m)
 	sanitizeBTFNamesModule(m)
 	return nil
 }
@@ -337,7 +338,24 @@ func rewriteMapTypeDefInModule(m *ir.Module, ptrFields string, fieldCount int) {
 	}
 }
 
-// sanitizeBTFNamesModule replaces dots with underscores in DI metadata names and strips pointer names.
+// reStringConstant matches a TinyGo string constant: @"main$string.1" = internal unnamed_addr constant [N x i8] c"...".
+var reStringConstant = regexp.MustCompile(`^@"[^"]*\$string(\.\d+)?" = .*unnamed_addr constant `)
+
+// reTrailingDbg matches a trailing !dbg attachment.
+var reTrailingDbg = regexp.MustCompile(`, !dbg !\d+$`)
+
+// stripStringDebugInfoModule drops the debug info of TinyGo string constants so they get no BTF variable, as C
+// string literals get none.
+func stripStringDebugInfoModule(m *ir.Module) {
+	for i := range m.Entries {
+		e := &m.Entries[i]
+		if !e.Removed && reStringConstant.MatchString(e.Raw) {
+			e.Raw = reTrailingDbg.ReplaceAllString(e.Raw, "")
+		}
+	}
+}
+
+// sanitizeBTFNamesModule makes DI metadata names valid BTF identifiers and strips pointer names.
 func sanitizeBTFNamesModule(m *ir.Module) {
 	for _, mn := range m.MetadataNodes {
 		switch mn.Kind {
@@ -350,9 +368,22 @@ func sanitizeBTFNamesModule(m *ir.Module) {
 			continue
 		}
 		for _, field := range []string{"name", "linkageName"} {
-			if v, ok := mn.Fields[field]; ok && strings.Contains(v, ".") {
-				mn.SetString(field, strings.ReplaceAll(v, ".", "_"))
+			if v, ok := mn.Fields[field]; ok {
+				if id := btfIdentifier(v); id != v {
+					mn.SetString(field, id)
+				}
 			}
 		}
 	}
+}
+
+// btfIdentifier replaces each character the kernel rejects in a BTF type, function, or variable name with an
+// underscore, such as the dots, slashes, and parentheses in Go names.
+func btfIdentifier(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			return r
+		}
+		return '_'
+	}, name)
 }
