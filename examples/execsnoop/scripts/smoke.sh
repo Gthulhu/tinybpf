@@ -46,5 +46,12 @@ if command -v bpftool >/dev/null; then
   bpftool prog show 2>/dev/null | grep -A2 -E 'execve_(enter|exit)' >&2 || true
   bpftool map show 2>/dev/null | grep -A1 -E 'name (execs|events)' >&2 || true
   bpftool map dump name execs 2>/dev/null | grep -c key >&2 || true
+  bpftool perf list 2>/dev/null | grep -E 'execve' >&2 || true
+  echo "--- after 5s and 5 more execs ---" >&2
+  sleep 5
+  for _ in 1 2 3 4 5; do /bin/true; done
+  sleep 1
+  bpftool prog show 2>/dev/null | grep -A0 -E 'execve_(enter|exit)' >&2 || true
+  sed -n '2,10p' "${LOG_FILE}" >&2
 fi
 exit 1
