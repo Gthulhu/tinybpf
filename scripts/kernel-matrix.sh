@@ -82,7 +82,7 @@ OBJ="${BUILD_DIR}/sched.bpf.o"
 
 (
   cd "${REPO_ROOT}/examples/rawtp-sched" &&
-  tinygo build -gc=none -scheduler=none -panic=trap -opt=1 -o "${IR_FILE}" ./bpf
+  tinygo build -gc=none -scheduler=none -panic=trap -opt=0 -o "${IR_FILE}" ./bpf
 ) 2>&1 | tee "${LOG_DIR}/tinygo.log"
 
 "${BIN}" link \

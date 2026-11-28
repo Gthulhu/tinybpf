@@ -73,10 +73,10 @@ jobs:
           llvm-version: ${{ matrix.toolchain.llvm || steps.latest.outputs.llvm }}
           bpftool: ${{ runner.os == 'Linux' }}
 
-      - name: Generate fresh IR fixture
+      - name: Generate fresh IR fixtures
         run: |
-          cd examples/tracepoint-connect
-          tinygo build -gc=none -scheduler=none -panic=trap -opt=1 -o ../../internal/ir/testdata/tinygo_probe.ll ./bpf
+          (cd examples/tracepoint-connect && tinygo build -gc=none -scheduler=none -panic=trap -opt=0 -o ../../internal/ir/testdata/tinygo_probe.ll ./bpf)
+          (cd examples/rawtp-sched && tinygo build -gc=none -scheduler=none -panic=trap -opt=0 -o ../../internal/ir/testdata/tinygo_core.ll ./bpf)
 
       - name: Test
         run: go test -race -timeout 5m ./...

@@ -4,7 +4,7 @@ The BPF verifier statically analyzes every execution path before load and
 rejects programs that violate memory safety, exceed the 512-byte stack, use
 unbounded loops, or call disallowed helpers. The constraints below reflect
 those rules plus the subset of Go that TinyGo can compile with
-`-gc=none -scheduler=none -panic=trap -opt=1`.
+`-gc=none -scheduler=none -panic=trap -opt=0`.
 
 ## Language constraints
 
@@ -71,7 +71,7 @@ func main() {}
 | Build tag | `//go:build tinygo` -- add a `_stub.go` with `//go:build !tinygo` for IDE compatibility |
 | Entry points | `//export funcname` (not `//go:export`) |
 | Helpers | `//go:extern kernel_helper_name` |
-| Compilation | `tinygo build -gc=none -scheduler=none -panic=trap -opt=1` |
+| Compilation | `tinygo build -gc=none -scheduler=none -panic=trap -opt=0` |
 
 ### TinyGo features used
 
@@ -79,7 +79,7 @@ func main() {}
 |---------|---------|
 | `//export` | Prevents dead code elimination of entry points |
 | `//go:extern` | Creates external declarations rewritten to BPF helper calls |
-| `-gc=none -scheduler=none -panic=trap -opt=1` | Eliminates runtime, replaces panics with trap, and constrains optimizations to the BPF-friendly set |
+| `-gc=none -scheduler=none -panic=trap -opt=0` | Eliminates runtime and replaces panics with trap; `-opt=0` leaves optimization to tinybpf's `opt` stage so `bpfCore` field accesses stay typed for CO-RE |
 
 ## Map types
 
@@ -278,24 +278,34 @@ CO-RE enables BPF programs to work across kernel versions without recompilation.
 
 ### Portable struct access
 
-Declare a Go struct with the `bpfCore` prefix. Field offsets in the compiled ELF are resolved by the BPF loader against the running kernel's BTF:
+Declare a Go struct with the `bpfCore` prefix that lists the kernel fields you read. Only the field names and types matter; the order and the struct's size do not need to match the kernel:
 
 ```go
 type bpfCoreTaskStruct struct {
-    Pid  int32
-    Tgid int32
+    Pid        int32
+    Tgid       int32
+    RealParent *bpfCoreTaskStruct
 }
 ```
 
-Use the struct normally in your program:
+Hold the kernel pointer in a typed variable and read each field by passing its address to `bpf_probe_read_kernel`. Each `&task.Field` is relocated by the BPF loader against the running kernel's BTF:
 
 ```go
-var core bpfCoreTaskStruct
-bpfProbeReadKernel(unsafe.Pointer(&core), uint32(unsafe.Sizeof(core)), task)
-pid := core.Pid
+task := (*bpfCoreTaskStruct)(bpfGetCurrentTask())
+var pid int32
+bpfProbeReadKernel(unsafe.Pointer(&pid), 4, unsafe.Pointer(&task.Pid))
 ```
 
-`tinybpf` automatically detects `bpfCore*` types and emits `llvm.preserve.struct.access.index` intrinsics that the BPF loader uses to resolve field offsets at load time.
+Follow a pointer field the same way (`task->real_parent->tgid` in C):
+
+```go
+var parent *bpfCoreTaskStruct
+bpfProbeReadKernel(unsafe.Pointer(&parent), 8, unsafe.Pointer(&task.RealParent))
+var ppid int32
+bpfProbeReadKernel(unsafe.Pointer(&ppid), 4, unsafe.Pointer(&parent.Tgid))
+```
+
+Do not copy the whole struct with one read (`bpfProbeReadKernel(&local, size, task)`): the stub's layout is not the kernel's, so the copy contains the wrong bytes. `tinybpf` emits `llvm.preserve.struct.access.index` intrinsics for each `bpfCore` field access and fails the build when an access has no type information to relocate against.
 
 ### Field naming convention
 
@@ -324,8 +334,8 @@ func bpfCoreTypeExists(typePtr unsafe.Pointer) int32
 Usage:
 
 ```go
-if bpfCoreFieldExists(unsafe.Pointer(&core.Tgid)) != 0 {
-    ev.Tgid = uint32(core.Tgid)
+if bpfCoreFieldExists(unsafe.Pointer(&task.Tgid)) != 0 {
+    bpfProbeReadKernel(unsafe.Pointer(&ev.Tgid), 4, unsafe.Pointer(&task.Tgid))
 }
 ```
 

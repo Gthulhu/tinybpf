@@ -71,7 +71,7 @@ TinyGo could not compile the Go package.
 **Fix:**
 1. Verify the package compiles directly:
    ```bash
-   tinygo build -gc=none -scheduler=none -panic=trap -opt=1 -o /dev/null ./bpf
+   tinygo build -gc=none -scheduler=none -panic=trap -opt=0 -o /dev/null ./bpf
    ```
 2. If TinyGo is not on PATH, pass its location explicitly:
    ```bash
@@ -126,7 +126,7 @@ The input IR modules could not be linked together.
 The IR rewrite step failed. This is the `tinybpf`-specific transformation that converts TinyGo IR to BPF-compatible IR.
 
 **Common causes:**
-- Input IR was not produced by TinyGo (or was compiled without `-gc=none -scheduler=none -panic=trap -opt=1`)
+- Input IR was not produced by TinyGo (or was compiled without `-gc=none -scheduler=none -panic=trap -opt=0`)
 - Input uses an unrecognized BPF helper name (error includes "did you mean?" suggestions)
 - A `bpfKfunc`-prefixed extern does not match any kernel BTF `FUNC` entry on the build host (see [kfunc not found](#kfunc-not-found-in-kernel-btf))
 - IR structure does not match expected TinyGo output patterns
@@ -134,7 +134,7 @@ The IR rewrite step failed. This is the `tinybpf`-specific transformation that c
 **Fix:**
 1. Ensure your TinyGo compilation uses the correct flags:
    ```bash
-   tinygo build -gc=none -scheduler=none -panic=trap -opt=1 -o program.ll ./bpf
+   tinygo build -gc=none -scheduler=none -panic=trap -opt=0 -o program.ll ./bpf
    ```
 2. Check that BPF helper declarations use recognized names (see [Writing Go for eBPF](writing-go-for-ebpf.md#supported-bpf-helpers)).
 3. If using `bpfKfunc`-prefixed externs, ensure the name matches a kernel BTF `FUNC` entry (`bpfKfuncBpfTaskFromPid` resolves to `bpf_task_from_pid`).

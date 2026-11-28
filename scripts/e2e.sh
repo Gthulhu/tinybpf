@@ -83,7 +83,7 @@ IR_FILE="${BUILD_DIR}/connect.ll"
     -gc=none \
     -scheduler=none \
     -panic=trap \
-    -opt=1 \
+    -opt=0 \
     -o "${IR_FILE}" \
     ./bpf
 ) 2>&1 | tee "${LOG_DIR}/tinygo.log"

@@ -125,15 +125,14 @@ func requestToPipelineConfig(req Request, inputs []string) pipeline.Config {
 	}
 }
 
+// tinygoFlags are the TinyGo build flags; -opt=0 keeps the typed field accesses the CO-RE pass relocates.
+var tinygoFlags = []string{"-gc=none", "-scheduler=none", "-panic=trap", "-opt=0"}
+
 // compileTinyGo compiles the TinyGo package and returns the IR file.
 func compileTinyGo(ctx context.Context, req Request, tinygo, pkg, workDir string) (string, error) {
 	irFile := filepath.Join(workDir, "program.ll")
-	args := []string{
-		"build",
-		"-gc=none", "-scheduler=none", "-panic=trap", "-opt=1",
-		"-o", irFile,
-		pkg,
-	}
+	args := append([]string{"build"}, tinygoFlags...)
+	args = append(args, "-o", irFile, pkg)
 
 	if req.Verbose {
 		fmt.Fprintf(req.Stdout, "[tinygo-compile] %s %s\n", tinygo, strings.Join(args, " "))
@@ -160,7 +159,7 @@ func tinygoCompileHint(stderr, pkg string) string {
 		return "this TinyGo release does not support the Go toolchain on PATH; " +
 			"upgrade TinyGo or put a supported Go first on PATH (see docs/support-matrix.md)"
 	}
-	return "ensure TinyGo is installed and the package compiles with: tinygo build -gc=none -scheduler=none -panic=trap -opt=1 " + pkg
+	return "ensure TinyGo is installed and the package compiles with: tinygo build " + strings.Join(tinygoFlags, " ") + " " + pkg
 }
 
 // resolveTinyGo resolves the TinyGo binary and returns the path.

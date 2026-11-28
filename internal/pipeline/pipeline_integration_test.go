@@ -6,8 +6,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/cilium/ebpf"
+	"github.com/cilium/ebpf/btf"
 
 	"github.com/kyleseneker/tinybpf/diag"
 )
@@ -59,5 +64,56 @@ func TestRunE2E(t *testing.T) {
 				t.Fatal("expected artifacts")
 			}
 		})
+	}
+}
+
+func TestRunCORERelocations(t *testing.T) {
+	for _, tool := range []string{"llvm-link", "opt", "llc"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("missing %s", tool)
+		}
+	}
+	wd, _ := os.Getwd()
+	output := filepath.Join(t.TempDir(), "core.o")
+	_, err := Run(context.Background(), Config{
+		Inputs:   []string{filepath.Join(wd, "..", "ir", "testdata", "tinygo_core.ll")},
+		Output:   output,
+		Sections: map[string]string{"raw_tracepoint_sched_process_exec": "raw_tracepoint/sched_process_exec"},
+		Timeout:  30 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := ebpf.LoadCollectionSpec(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var relocs []string
+	for _, prog := range spec.Programs {
+		for i := range prog.Instructions {
+			if rel := btf.CORERelocationMetadata(&prog.Instructions[i]); rel != nil {
+				relocs = append(relocs, rel.String())
+			}
+		}
+	}
+	for _, want := range []string{
+		`byte_off, Struct:"task_struct"[0:0]`,
+		`field_exists, Struct:"task_struct"[0:1]`,
+		`byte_off, Struct:"task_struct"[0:1]`,
+	} {
+		if !slices.ContainsFunc(relocs, func(r string) bool { return strings.Contains(r, want) }) {
+			t.Errorf("missing CO-RE relocation %s; got %v", want, relocs)
+		}
+	}
+	var task *btf.Struct
+	if err := spec.Types.TypeByName("task_struct", &task); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, m := range task.Members {
+		names = append(names, m.Name)
+	}
+	if strings.Join(names, ",") != "pid,tgid" {
+		t.Errorf("task_struct members = %v, want [pid tgid]", names)
 	}
 }

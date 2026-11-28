@@ -59,7 +59,7 @@ func TestBuildTinyGoFailureHint(t *testing.T) {
 		{
 			name:   "compile error",
 			stderr: "bpf/main.go:3:2: undefined: x",
-			want:   "tinygo build -gc=none -scheduler=none -panic=trap -opt=1 ./bpf",
+			want:   "tinygo build -gc=none -scheduler=none -panic=trap -opt=0 ./bpf",
 		},
 	}
 	for _, tt := range tests {

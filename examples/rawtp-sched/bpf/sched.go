@@ -26,16 +26,11 @@ var events = bpfMapDef{
 	MaxEntries: 128,
 }
 
-// bpfCoreTaskStruct is a CO-RE portable kernel struct stub resolved via BTF at load time.
+// bpfCoreTaskStruct names the task_struct fields this program reads; offsets are relocated via BTF at load time.
 type bpfCoreTaskStruct struct {
 	Pid  int32
 	Tgid int32
 }
-
-// Anchor the struct in IR so the CO-RE transform can discover its layout.
-//
-//go:extern __bpf_core_task_struct
-var _coreTaskStruct bpfCoreTaskStruct
 
 type execEvent struct {
 	Pid  uint32
@@ -62,18 +57,15 @@ func bpfCoreFieldExists(field unsafe.Pointer) int32
 //
 //export raw_tracepoint_sched_process_exec
 func raw_tracepoint_sched_process_exec(ctx unsafe.Pointer) int32 { //nolint:revive
-	task := bpfGetCurrentTask()
+	task := (*bpfCoreTaskStruct)(bpfGetCurrentTask())
 	if task == nil {
 		return 0
 	}
 
-	var core bpfCoreTaskStruct
-	bpfProbeReadKernel(unsafe.Pointer(&core), uint32(unsafe.Sizeof(core)), task)
-
 	var ev execEvent
-	ev.Pid = uint32(core.Pid)
-	if bpfCoreFieldExists(unsafe.Pointer(&core.Tgid)) != 0 {
-		ev.Tgid = uint32(core.Tgid)
+	bpfProbeReadKernel(unsafe.Pointer(&ev.Pid), 4, unsafe.Pointer(&task.Pid))
+	if bpfCoreFieldExists(unsafe.Pointer(&task.Tgid)) != 0 {
+		bpfProbeReadKernel(unsafe.Pointer(&ev.Tgid), 4, unsafe.Pointer(&task.Tgid))
 	}
 	bpfGetCurrentComm(unsafe.Pointer(&ev.Comm), 16)
 
