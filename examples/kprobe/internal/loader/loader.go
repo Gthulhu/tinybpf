@@ -6,8 +6,10 @@ package loader
 //go:generate tinybpf generate --output kprobe_bpf.go --package loader ../../build/kprobe.bpf.o
 
 import (
+	"errors"
 	"fmt"
 
+	"github.com/cilium/ebpf/btf"
 	"github.com/cilium/ebpf/link"
 )
 
@@ -17,26 +19,46 @@ type Loaded struct {
 	Links   []link.Link
 }
 
-// LoadAndAttach loads the collection from objectPath and attaches the kprobe and kretprobe on do_unlinkat.
+// LoadAndAttach loads the collection from objectPath and attaches the kprobe and kretprobe to the kernel's unlink
+// function.
 func LoadAndAttach(objectPath string) (*Loaded, error) {
+	fn, err := unlinkFunc()
+	if err != nil {
+		return nil, err
+	}
 	objs, err := Load(objectPath)
 	if err != nil {
 		return nil, err
 	}
 	l := &Loaded{Objects: objs}
-	entry, err := link.Kprobe("do_unlinkat", objs.DoUnlinkat, nil)
+	entry, err := link.Kprobe(fn, objs.DoUnlinkat, nil)
 	if err != nil {
 		l.Close()
-		return nil, fmt.Errorf("attach kprobe do_unlinkat: %w", err)
+		return nil, fmt.Errorf("attach kprobe %s: %w", fn, err)
 	}
 	l.Links = append(l.Links, entry)
-	exit, err := link.Kretprobe("do_unlinkat", objs.DoUnlinkatExit, nil)
+	exit, err := link.Kretprobe(fn, objs.DoUnlinkatExit, nil)
 	if err != nil {
 		l.Close()
-		return nil, fmt.Errorf("attach kretprobe do_unlinkat: %w", err)
+		return nil, fmt.Errorf("attach kretprobe %s: %w", fn, err)
 	}
 	l.Links = append(l.Links, exit)
 	return l, nil
+}
+
+// unlinkFunc returns the kernel function that unlinks a file: do_unlinkat before Linux 7.0, filename_unlinkat since.
+func unlinkFunc() (string, error) {
+	kernel, err := btf.LoadKernelSpec()
+	if err != nil {
+		return "", fmt.Errorf("load kernel BTF: %w", err)
+	}
+	for _, name := range []string{"filename_unlinkat", "do_unlinkat"} {
+		var fn *btf.Func
+		if kernel.TypeByName(name, &fn) == nil {
+			return name, nil
+		}
+	}
+	return "", errors.New("kernel has neither filename_unlinkat nor do_unlinkat")
 }
 
 // Close detaches the programs and releases all kernel resources.

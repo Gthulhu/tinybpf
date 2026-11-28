@@ -399,7 +399,7 @@ A kprobe's context is the probed function's saved registers, `struct pt_regs`, w
 ```go
 // ptregs_amd64.go
 type ptRegs struct {
-    R15, R14, R13, R12, Bp, Bx, R11, R10, R9, R8 uint64
+    R15, R14, R13, R12, Bp, Bx, R11, R10, R9, R8      uint64
     Ax, Cx, Dx, Si, Di, OrigAx, Ip, Cs, Flags, Sp, Ss uint64
 }
 

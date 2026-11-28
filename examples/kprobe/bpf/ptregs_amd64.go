@@ -6,7 +6,7 @@ package main
 
 // ptRegs is struct pt_regs on x86-64, the context of a kprobe.
 type ptRegs struct {
-	R15, R14, R13, R12, Bp, Bx, R11, R10, R9, R8 uint64
+	R15, R14, R13, R12, Bp, Bx, R11, R10, R9, R8      uint64
 	Ax, Cx, Dx, Si, Di, OrigAx, Ip, Cs, Flags, Sp, Ss uint64
 }
 
