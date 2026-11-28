@@ -305,7 +305,7 @@ func buildCoreExistsCtxFromAST(m *ir.Module) (*coreExistsContext, error) {
 //     reads DW_TAG_member offset attributes from metadata nodes.
 func discoverCorefieldLayouts(m *ir.Module, coreTypes map[string]bool) (map[string]fieldLayout, error) {
 	if len(coreTypes) > 0 {
-		typeMeta := findCoreTypeMetaFromAST(m, coreTypes)
+		typeMeta := findCoreTypeMetaFromAST(m)
 		layouts := make(map[string]fieldLayout, len(coreTypes))
 		for _, td := range m.TypeDefs {
 			if !coreTypes[td.Name] {

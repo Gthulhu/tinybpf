@@ -665,7 +665,7 @@ func TestRewriteCoreGEPInst(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fn := &ir.Function{Name: "f"}
-			ok, err := rewriteCoreGEPInst(tt.inst, fn, tt.coreTypes, nil)
+			ok, err := rewriteCoreGEPInst(tt.inst, fn, nil, &coreAccessContext{coreTypes: tt.coreTypes})
 			if tt.wantErr != "" {
 				if err == nil {
 					t.Fatal("expected error")
@@ -731,7 +731,7 @@ func TestFindCoreTypeMetaFromAST(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	meta := findCoreTypeMetaFromAST(m, map[string]bool{"%main.bpfCoreTaskStruct": true})
+	meta := findCoreTypeMetaFromAST(m)
 	if got := meta["%main.bpfCoreTaskStruct"]; got != 2 {
 		t.Fatalf("struct DI for bpfCoreTaskStruct = !%d, want !2 (the typedef's base)", got)
 	}
@@ -745,12 +745,54 @@ func TestSanitizeCoreFieldNamesModule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	findCoreTypeMetaFromAST(m, map[string]bool{"%main.bpfCoreTaskStruct": true})
+	findCoreTypeMetaFromAST(m)
 	sanitizeCoreFieldNamesModule(m)
 	out := ir.Serialize(m)
 	for _, want := range []string{`name: "task_struct"`, `name: "pid"`, `name: "tgid"`, `name: "real_parent"`, `name: "main.otherStruct"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s in:\n%s", want, out)
 		}
+	}
+}
+
+func TestCoreAccessThroughMergedType(t *testing.T) {
+	src := `%"internal/task.pseudoAtomic[uint32]" = type { i32 }
+%main.other = type { i64 }
+
+define i32 @prog(ptr %ctx, ptr %o) !dbg !10 {
+entry:
+    #dbg_value(ptr %ctx, !11, !DIExpression(), !15)
+    #dbg_value(ptr %o, !16, !DIExpression(), !15)
+  %0 = getelementptr inbounds %"internal/task.pseudoAtomic[uint32]", ptr %ctx, i32 0, i32 0, !dbg !15
+  %1 = load i32, ptr %0, align 4
+  %2 = getelementptr inbounds %main.other, ptr %o, i32 0, i32 0, !dbg !15
+  ret i32 %1
+}
+
+!10 = distinct !DISubprogram(name: "prog", spFlags: DISPFlagDefinition)
+!11 = !DILocalVariable(name: "tp", scope: !10, type: !12)
+!12 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !13, size: 64)
+!13 = !DIDerivedType(tag: DW_TAG_typedef, name: "main.bpfCoreTraceEventRawSchedProcessExec", baseType: !14)
+!14 = !DICompositeType(tag: DW_TAG_structure_type, size: 32, elements: !17)
+!15 = !DILocation(line: 1, scope: !10)
+!16 = !DILocalVariable(name: "o", scope: !10, type: !12)
+!17 = !{!18}
+!18 = !DIDerivedType(tag: DW_TAG_member, name: "__data_loc_filename", baseType: !19, size: 32)
+!19 = !DIBasicType(name: "uint32", size: 32, encoding: DW_ATE_unsigned)
+`
+	m, err := ir.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rewriteCoreAccessModule(m); err != nil {
+		t.Fatal(err)
+	}
+	out := ir.Serialize(m)
+	want := `%0 = call ptr @llvm.preserve.struct.access.index.p0.p0(ptr elementtype(%"internal/task.pseudoAtomic[uint32]") %ctx, i32 0, i32 0), !dbg !15, !llvm.preserve.access.index !14`
+	if !strings.Contains(out, want) {
+		t.Errorf("merged-type access not relocated; want\n%s\nin:\n%s", want, out)
+	}
+	if !strings.Contains(out, `%2 = getelementptr inbounds %main.other, ptr %o, i32 0, i32 0`) {
+		t.Errorf("access with a different layout was rewritten:\n%s", out)
 	}
 }

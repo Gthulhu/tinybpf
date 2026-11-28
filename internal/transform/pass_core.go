@@ -32,13 +32,14 @@ func corePassModule(m *ir.Module) error {
 	return nil
 }
 
-// findCoreTypeMetaFromAST maps bpfCore IR type names to their struct DI nodes, naming anonymous structs from their typedef.
-func findCoreTypeMetaFromAST(m *ir.Module, coreTypes map[string]bool) map[string]int {
+// findCoreTypeMetaFromAST maps bpfCore type names ("%main.bpfCoreX") to their struct DI nodes, naming anonymous
+// structs from their typedef.
+func findCoreTypeMetaFromAST(m *ir.Module) map[string]int {
 	byID := metadataByID(m)
 	meta := make(map[string]int)
 	for _, mn := range m.MetadataNodes {
 		name := mn.Fields["name"]
-		if !strings.Contains(name, "bpfCore") || !coreTypes["%"+name] {
+		if !strings.Contains(name, "bpfCore") {
 			continue
 		}
 		switch {
