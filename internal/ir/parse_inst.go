@@ -107,10 +107,7 @@ func tryParseCall(work string) *CallInst {
 		calleeStart = parenEnd + 1
 	case atIdx >= 0:
 		ci.RetType = strings.TrimSpace(afterCall[:atIdx])
-		nameEnd := atIdx + 1
-		for nameEnd < len(afterCall) && isIdentChar(afterCall[nameEnd]) {
-			nameEnd++
-		}
+		nameEnd := identEnd(afterCall, atIdx+1)
 		ci.Callee = afterCall[atIdx:nameEnd]
 		calleeStart = nameEnd
 	default:

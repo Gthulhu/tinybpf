@@ -333,6 +333,13 @@ func TestTryParseCall(t *testing.T) {
 			wantTail:   "",
 		},
 		{
+			name:       "quoted callee",
+			work:       `call i64 @"github.com/kyleseneker/tinybpf/bpf.GetCurrentPidTgid"(ptr undef)`,
+			wantCallee: `@"github.com/kyleseneker/tinybpf/bpf.GetCurrentPidTgid"`,
+			wantRet:    "i64",
+			wantArgs:   "ptr undef",
+		},
+		{
 			name:       "tail call",
 			work:       "tail call void @llvm.memset.p0.i64(ptr null, i8 0, i64 16, i1 false)",
 			wantCallee: "@llvm.memset.p0.i64",

@@ -399,6 +399,19 @@ func TestSerializeDeclare(t *testing.T) {
 			want: "declare void @nop()",
 		},
 		{
+			name: "modified with a name that must be quoted",
+			entry: TopLevelEntry{
+				Kind: TopDeclare,
+				Declare: &Declare{
+					Name:     "github.com/kyleseneker/tinybpf/bpf.GetCurrentPidTgid",
+					RetType:  "i64",
+					Params:   "ptr",
+					Modified: true,
+				},
+			},
+			want: `declare i64 @"github.com/kyleseneker/tinybpf/bpf.GetCurrentPidTgid"(ptr)`,
+		},
+		{
 			name: "removed declare produces nothing",
 			entry: TopLevelEntry{
 				Kind: TopDeclare,

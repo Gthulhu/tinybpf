@@ -283,11 +283,7 @@ func findTypeEnd(s string) int {
 		return 0
 	}
 	if s[0] == '%' {
-		end := 1
-		for end < len(s) && isIdentChar(s[end]) {
-			end++
-		}
-		return end
+		return identEnd(s, 1)
 	}
 	if s[0] == '[' {
 		brEnd := findMatchingBrace(s, '[', ']')
@@ -334,11 +330,8 @@ func parseDeclare(line, trimmed string) *Declare {
 	}
 	d.RetType = strings.TrimSpace(trimmed[len("declare "):atIdx])
 	nameStart := atIdx + 1
-	nameEnd := nameStart
-	for nameEnd < len(trimmed) && isIdentChar(trimmed[nameEnd]) {
-		nameEnd++
-	}
-	d.Name = trimmed[nameStart:nameEnd]
+	nameEnd := identEnd(trimmed, nameStart)
+	d.Name = unquoteIdent(trimmed[nameStart:nameEnd])
 	if nameEnd < len(trimmed) && trimmed[nameEnd] == '(' {
 		parenEnd := strings.LastIndexByte(trimmed, ')')
 		if parenEnd > nameEnd {
@@ -630,6 +623,42 @@ func isLabel(trimmed string) bool {
 func isIdentChar(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
 		(c >= '0' && c <= '9') || c == '_' || c == '.'
+}
+
+// identEnd returns the end of the identifier at s[start], just after its @ or % sigil. A quoted name, such as
+// @"github.com/kyleseneker/tinybpf/bpf.MapLookupElem", ends after its closing quote. It returns start if there is
+// no identifier.
+func identEnd(s string, start int) int {
+	if start < len(s) && s[start] == '"' {
+		if end := strings.IndexByte(s[start+1:], '"'); end >= 0 {
+			return start + end + 2
+		}
+		return start
+	}
+	end := start
+	for end < len(s) && isIdentChar(s[end]) {
+		end++
+	}
+	return end
+}
+
+// unquoteIdent strips the quotes from a quoted identifier name.
+func unquoteIdent(s string) string {
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		return s[1 : len(s)-1]
+	}
+	return s
+}
+
+// QuoteIdent returns name as it must appear after an @ or % sigil: bare when every character may appear in a bare
+// identifier, and quoted otherwise.
+func QuoteIdent(name string) string {
+	for i := range len(name) {
+		if !isIdentChar(name[i]) {
+			return `"` + name + `"`
+		}
+	}
+	return name
 }
 
 // extractMetadataID returns the numeric ID from "!N = ..." or -1 if the line is not a numbered metadata definition.

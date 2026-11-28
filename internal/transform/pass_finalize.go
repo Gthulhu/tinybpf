@@ -448,6 +448,14 @@ func buildModuleIdentRefs(m *ir.Module) map[string][]int {
 				if line[pos] != '@' {
 					continue
 				}
+				if pos+1 < len(line) && line[pos+1] == '"' {
+					if end := strings.IndexByte(line[pos+2:], '"'); end >= 0 {
+						ident := "@" + line[pos+2:pos+2+end]
+						refs[ident] = append(refs[ident], i)
+						pos += end + 2
+					}
+					continue
+				}
 				j := pos + 1
 				for j < len(line) && isIdentCharByte(line[j]) {
 					j++

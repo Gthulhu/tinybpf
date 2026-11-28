@@ -881,6 +881,7 @@ func TestFindTypeEnd(t *testing.T) {
 		{"empty", "", 0},
 		{"percent type", "%main.foo rest", 9},
 		{"percent type at end", "%abc", 4},
+		{"quoted percent type", `%"github.com/kyleseneker/tinybpf/bpf.MapDef" { i32 1 }`, 44},
 		{"array type", "[4 x i32] rest", 9},
 		{"unmatched bracket", "[4 x i32 rest", 0},
 		{"i8", "i8 val", 2},
@@ -952,6 +953,14 @@ func TestParseDeclare(t *testing.T) {
 			wantName:   "main.bpfCoreFieldExists",
 			wantRet:    "i32",
 			wantParams: "ptr, ptr",
+		},
+		{
+			name:       "quoted name",
+			line:       `declare i64 @"github.com/kyleseneker/tinybpf/bpf.GetCurrentPidTgid"(ptr) #0`,
+			trimmed:    `declare i64 @"github.com/kyleseneker/tinybpf/bpf.GetCurrentPidTgid"(ptr) #0`,
+			wantName:   "github.com/kyleseneker/tinybpf/bpf.GetCurrentPidTgid",
+			wantRet:    "i64",
+			wantParams: "ptr",
 		},
 		{
 			name:    "missing @ sign",

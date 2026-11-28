@@ -153,7 +153,7 @@ func serializeGlobal(b *strings.Builder, g *Global) {
 
 // serializeDeclare writes a modified function declaration.
 func serializeDeclare(b *strings.Builder, d *Declare) {
-	fmt.Fprintf(b, "declare %s @%s(%s)", d.RetType, d.Name, d.Params)
+	fmt.Fprintf(b, "declare %s @%s(%s)", d.RetType, QuoteIdent(d.Name), d.Params)
 }
 
 // serializeFunction writes a function definition, dispatching to the modified path if needed.
