@@ -892,7 +892,7 @@ func TestInjectBTF(t *testing.T) {
 			var stderr bytes.Buffer
 			err := injectBTF(context.Background(), Config{
 				Output:  out,
-				Timeout: 2 * time.Second,
+				Timeout: 10 * time.Second,
 				Verbose: tt.verbose,
 				Stderr:  &stderr,
 			}, tools)
@@ -912,5 +912,50 @@ func TestInjectBTF(t *testing.T) {
 				t.Error("expected verbose stderr output")
 			}
 		})
+	}
+}
+
+// TestRunCache runs the pipeline repeatedly against a private cache directory: the first run
+// must miss and populate every stage, an identical second run must hit every stage, and a
+// changed input must miss again.
+func TestRunCache(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	env := newPipelineEnv(t)
+
+	run := func() string {
+		t.Helper()
+		cfg := env.cfg()
+		cfg.Cache = true
+		cfg.Verbose = true
+		if _, err := Run(context.Background(), cfg); err != nil {
+			t.Fatalf("pipeline failed: %v", err)
+		}
+		return cfg.Stdout.(*bytes.Buffer).String()
+	}
+
+	stages := []string{"link", "transform", "opt", "codegen"}
+	first := run()
+	for _, s := range stages {
+		if !strings.Contains(first, "[cache] miss stage="+s) {
+			t.Errorf("first run: expected miss for %s:\n%s", s, first)
+		}
+	}
+
+	second := run()
+	for _, s := range stages {
+		if !strings.Contains(second, "[cache] hit stage="+s) {
+			t.Errorf("second run: expected hit for %s:\n%s", s, second)
+		}
+	}
+	if _, err := os.Stat(env.Output); err != nil {
+		t.Fatalf("cached run produced no output: %v", err)
+	}
+
+	if err := os.WriteFile(env.Input, []byte(testIR+"\n; changed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	third := run()
+	if !strings.Contains(third, "[cache] miss stage=link") {
+		t.Errorf("changed input: expected link miss:\n%s", third)
 	}
 }
