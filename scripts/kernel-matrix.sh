@@ -116,10 +116,15 @@ else
   echo "  WARNING: bpftool not found on host"
 fi
 
-vng --run "${RESOLVED_KERNEL}" -- \
+# Capture vng's exit code without letting set -e abort before the summary.
+# --verbose keeps the guest console in the log so boot failures are diagnosable.
+set +e
+vng --verbose --run "${RESOLVED_KERNEL}" -- \
   bash "${SCRIPT_DIR}/inner-test.sh" "${OBJ}" "${BPFTOOL}" \
-  2>&1 | tee "${LOG_DIR}/vng.log"
-VNG_RC=${PIPESTATUS[0]}
+  > "${LOG_DIR}/vng.log" 2>&1
+VNG_RC=$?
+set -e
+grep -E '^  guest:|^[0-9]+: |^libbpf:|^\s+(loaded_at|xlated|btf_id)' "${LOG_DIR}/vng.log" || true
 
 # --- 4. Summary -------------------------------------------------------------
 echo ""
@@ -128,7 +133,9 @@ echo "============================================="
 if [[ ${VNG_RC} -eq 0 ]]; then
   echo " PASS: CO-RE validated on kernel ${RESOLVED_KERNEL}"
 else
-  echo " FAIL: CO-RE validation failed on kernel ${RESOLVED_KERNEL}"
+  echo " FAIL: CO-RE validation failed on kernel ${RESOLVED_KERNEL} (vng exit ${VNG_RC})"
+  echo " last 60 lines of ${LOG_DIR}/vng.log:"
+  tail -n 60 "${LOG_DIR}/vng.log" | sed 's/^/   /'
   exit 1
 fi
 echo "============================================="
