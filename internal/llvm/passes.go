@@ -9,8 +9,8 @@ import (
 
 // DefaultPassPipeline is the default profile's pipeline. Combined with optSizeFlag it
 // optimizes for size to stay within BPF verifier limits. LLVM 23 removed default<Os> in
-// favor of default<O2> plus the optsize attribute; on LLVM 20-22 that combination produces
-// the same BPF code as default<Os>, so it is used on every supported LLVM.
+// favor of default<O2> plus the optsize attribute; on LLVM 21 and 22 that combination produced
+// the same BPF code as default<Os> for every example, so it is used on every LLVM.
 const DefaultPassPipeline = "default<O2>"
 
 // optSizeFlag makes opt add the optsize attribute to every function before the pipeline runs.

@@ -27,9 +27,10 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - Documented iterator programs as unsupported; `--program-type iter` and `iter/` sections now produce an explicit error
 - CI shrunk to a single PR-gating lane (Linux amd64, Go 1.25, LLVM 20) plus lint and examples; the full compatibility matrix (Go 1.24/1.25 × LLVM 20/21/22 × amd64/arm64, macOS, fuzz, bench) moved to a new weekly `compat.yml` workflow
 - Bumped `github.com/cilium/ebpf` to v0.22.0 in the root and example modules (fixes GHSA integer overflow in `LoadCollectionSpecFromReader`); minimum Go is now 1.25
-- TinyGo 0.44 supported and recommended (Go 1.26/1.27, bundled LLVM 22); CI defaults to TinyGo 0.44, Go 1.26, and LLVM 22, and the weekly compat sweep covers TinyGo 0.40/0.44 across Go 1.25-1.27 and LLVM 20-23
+- Support policy (docs/support-matrix.md): only the latest TinyGo release is supported, with the Go releases the Go project supports and LLVM from TinyGo's bundled major to the newest stable. Today that is TinyGo 0.44, Go 1.26/1.27, LLVM 22/23; TinyGo 0.40, Go 1.25, and LLVM 20/21 are no longer tested
+- Weekly compat sweep builds every example and loads each through the kernel verifier for every supported Go/LLVM combination on Linux amd64 and arm64 (macOS builds only), plus a canary on the newest TinyGo, Go, and LLVM releases; the kernel matrix follows kernel.org's longterm list
 - kfunc BTF augmentation runs without `--btf` and also writes the `.ksyms` DATASEC libbpf requires; `--btf` now runs `pahole -J` only when `llc` emitted no `.BTF` (pahole replaced llc's BTF and dropped the `.maps` DATASEC, so libbpf refused the object)
-- The `default` optimization profile runs `default<O2>` with `optsize` forced on every function instead of `default<Os>`, which LLVM 23 removed; on LLVM 20-22 the generated BPF code is identical
+- The `default` optimization profile runs `default<O2>` with `optsize` forced on every function instead of `default<Os>`, which LLVM 23 removed; on LLVM 21 and 22 the generated BPF code was identical for every example
 - `tinybpf doctor` compares system LLVM against the LLVM bundled with the installed TinyGo instead of a fixed LLVM 20 floor
 - CI runners pinned to `ubuntu-24.04` (`ubuntu-latest` moved to 26.04, which apt.llvm.org does not serve for LLVM 20)
 

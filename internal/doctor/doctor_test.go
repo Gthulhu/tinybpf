@@ -195,21 +195,21 @@ func TestRun(t *testing.T) {
 			name: "tinygo found",
 			tools: func(t *testing.T) llvm.ToolOverrides {
 				t.Helper()
-				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
+				return fakeToolOverrides(t, "echo 'LLVM version 22.1.4'")
 			},
 			setupPath: func(t *testing.T) {
 				t.Helper()
 				addFakeToolsToPath(t, map[string]string{
-					"tinygo": "echo 'tinygo version 0.40.1'",
+					"tinygo": "echo 'tinygo version 0.44.0'",
 				})
 			},
-			wantStdout: []string{"tinygo:", "[OK]   tinygo:", "0.40.1"},
+			wantStdout: []string{"tinygo:", "[OK]   tinygo:", "0.44.0"},
 		},
 		{
 			name: "tinygo not found",
 			tools: func(t *testing.T) llvm.ToolOverrides {
 				t.Helper()
-				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
+				return fakeToolOverrides(t, "echo 'LLVM version 22.1.4'")
 			},
 			setupPath:  func(t *testing.T) { t.Helper(); t.Setenv("PATH", t.TempDir()) },
 			wantStdout: []string{"tinygo:", "(not found)", "TinyGo is not installed"},
@@ -218,7 +218,7 @@ func TestRun(t *testing.T) {
 			name: "tinygo version check failure",
 			tools: func(t *testing.T) llvm.ToolOverrides {
 				t.Helper()
-				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
+				return fakeToolOverrides(t, "echo 'LLVM version 22.1.4'")
 			},
 			setupPath: func(t *testing.T) {
 				t.Helper()
@@ -230,19 +230,19 @@ func TestRun(t *testing.T) {
 			name: "tinygo version on stderr",
 			tools: func(t *testing.T) llvm.ToolOverrides {
 				t.Helper()
-				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
+				return fakeToolOverrides(t, "echo 'LLVM version 22.1.4'")
 			},
 			setupPath: func(t *testing.T) {
 				t.Helper()
-				addFakeToolsToPath(t, map[string]string{"tinygo": "echo 'tinygo version 0.40.1' >&2"})
+				addFakeToolsToPath(t, map[string]string{"tinygo": "echo 'tinygo version 0.44.0' >&2"})
 			},
-			wantStdout: []string{"0.40.1"},
+			wantStdout: []string{"0.44.0"},
 		},
 		{
 			name: "tinygo no version output",
 			tools: func(t *testing.T) llvm.ToolOverrides {
 				t.Helper()
-				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
+				return fakeToolOverrides(t, "echo 'LLVM version 22.1.4'")
 			},
 			setupPath: func(t *testing.T) {
 				t.Helper()
@@ -254,12 +254,12 @@ func TestRun(t *testing.T) {
 			name: "pahole found",
 			tools: func(t *testing.T) llvm.ToolOverrides {
 				t.Helper()
-				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
+				return fakeToolOverrides(t, "echo 'LLVM version 22.1.4'")
 			},
 			setupPath: func(t *testing.T) {
 				t.Helper()
 				addFakeToolsToPath(t, map[string]string{
-					"tinygo": "echo 'tinygo version 0.40.1'",
+					"tinygo": "echo 'tinygo version 0.44.0'",
 					"pahole": "echo 'v1.27'",
 				})
 			},
@@ -269,12 +269,12 @@ func TestRun(t *testing.T) {
 			name: "pahole not found warns",
 			tools: func(t *testing.T) llvm.ToolOverrides {
 				t.Helper()
-				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
+				return fakeToolOverrides(t, "echo 'LLVM version 22.1.4'")
 			},
 			setupPath: func(t *testing.T) {
 				t.Helper()
 				addFakeToolsToPath(t, map[string]string{
-					"tinygo": "echo 'tinygo version 0.40.1'",
+					"tinygo": "echo 'tinygo version 0.44.0'",
 				})
 			},
 			wantStdout: []string{"pahole:", "(not found)", "dwarves"},
@@ -283,12 +283,12 @@ func TestRun(t *testing.T) {
 			name: "all checks passed",
 			tools: func(t *testing.T) llvm.ToolOverrides {
 				t.Helper()
-				return fakeToolOverrides(t, "echo 'LLVM version 20.1.1'")
+				return fakeToolOverrides(t, "echo 'LLVM version 22.1.4'")
 			},
 			setupPath: func(t *testing.T) {
 				t.Helper()
 				addFakeToolsToPath(t, map[string]string{
-					"tinygo": "echo 'tinygo version 0.40.1'",
+					"tinygo": "echo 'tinygo version 0.44.0'",
 					"pahole": "echo 'v1.27'",
 				})
 			},
@@ -399,16 +399,17 @@ func TestLLVMVersionWarning(t *testing.T) {
 		wantSub   string
 	}{
 		{"zero is no warning", 0, tg44, true, ""},
-		{"no tinygo: floor met", 20, "", true, ""},
+		{"no tinygo: floor met", 22, "", true, ""},
 		{"no tinygo: future version", 25, "", true, ""},
 		{"no tinygo: old version warns", 18, "", false, "LLVM 18"},
-		{"no tinygo: mentions minimum", 19, "", false, "LLVM 20+"},
+		{"no tinygo: mentions minimum", 21, "", false, "LLVM 22+"},
 		{"matches tinygo 0.40", 20, tg40, true, ""},
 		{"newer than tinygo", 22, tg40, true, ""},
 		{"matches tinygo 0.44", 22, tg44, true, ""},
 		{"older than tinygo 0.44 warns", 20, tg44, false, "older than TinyGo's bundled LLVM 22"},
 		{"older than tinygo suggests version", 21, tg44, false, "Install LLVM 22+"},
-		{"unparseable tinygo falls back to floor", 20, "tinygo version weird", true, ""},
+		{"unparseable tinygo falls back to floor", 22, "tinygo version weird", true, ""},
+		{"unparseable tinygo, below floor", 20, "tinygo version weird", false, "LLVM 22+"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -433,7 +434,7 @@ func TestParseLLVMMajor(t *testing.T) {
 		wantMajor int
 		wantOK    bool
 	}{
-		{"Ubuntu prefix", "Ubuntu LLVM version 20.1.1", 20, true},
+		{"Ubuntu prefix", "Ubuntu LLVM version 22.1.4", 22, true},
 		{"plain version", "LLVM version 18.1.8", 18, true},
 		{"future version", "LLVM version 21.0.0", 21, true},
 		{"major only", "LLVM version 20", 20, true},

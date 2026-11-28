@@ -14,9 +14,9 @@ import (
 	"github.com/kyleseneker/tinybpf/internal/llvm"
 )
 
-// minLLVMMajor is the floor used when TinyGo is not installed: the oldest TinyGo tinybpf
-// supports (0.40.x) emits LLVM 20 IR.
-const minLLVMMajor = 20
+// minLLVMMajor is the floor used when TinyGo is not installed: the supported TinyGo
+// (0.44.x) emits LLVM 22 IR.
+const minLLVMMajor = 22
 
 // Config holds settings for the doctor check.
 type Config struct {

@@ -16,7 +16,7 @@
 
 ---
 
-> **Status:** Experimental 0.x project, solo-maintained. Expect breaking changes to the CLI, config schema, public API, and generated code between minor versions. Pin a specific version if you depend on it.
+> **Status:** Experimental 0.x project, solo-maintained. Expect breaking changes to the CLI, config schema, public API, and generated code between minor versions. Pin a specific version if you depend on it. Only the latest TinyGo release is supported; see the [support policy](docs/support-matrix.md#support-policy).
 
 ## Why tinybpf?
 
@@ -98,10 +98,9 @@ snake_case to PascalCase; see `internal/codegen/codegen.go` for the rule.
 
 ### Prerequisites
 
-You need Go 1.25+, TinyGo 0.40+ (0.44 recommended), and an LLVM no older
-than the one TinyGo bundles (22 for TinyGo 0.44): `llvm-link`, `opt`, `llc`,
-plus `llvm-ar` / `llvm-objcopy` for archive and object inputs, and `pahole`
-for `--btf`. The canonical version list lives in
+You need Go 1.26+, the latest TinyGo (0.44), and an LLVM no older than the
+one TinyGo bundles (22): `llvm-link`, `opt`, `llc`, plus `llvm-ar` /
+`llvm-objcopy` for archive and object inputs, and `pahole` for `--btf`. The canonical version list lives in
 [Support Matrix](docs/support-matrix.md).
 
 Or install everything at once:
