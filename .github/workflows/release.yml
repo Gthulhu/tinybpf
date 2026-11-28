@@ -43,7 +43,7 @@ jobs:
       - name: Smoke test release artifacts
         run: |
           set -euo pipefail
-          # Snapshot (dry-run) builds are versioned <next>-SNAPSHOT-<commit>.
+          # Snapshot (dry-run) builds are versioned <last tag>-SNAPSHOT-<commit>.
           if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             tag_version="SNAPSHOT"
           else

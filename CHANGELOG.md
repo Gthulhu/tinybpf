@@ -16,7 +16,6 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - Scaffold generates `gen.go` with `//go:generate` directives
 - Age-based cache eviction (30-day default, automatic on cache open)
 - Auto-detection warning when multiple programs found without `--programs`
-- `lsm-file-open` and `percpu-counter` examples
 - `kfunc-task` example: end-to-end validation of the kfunc path via `bpf_task_from_pid` + `bpf_task_release`
 - kfunc BTF augmentation: each kfunc extern gets an extern `FUNC` entry copied from the build host's kernel BTF, listed in a `.ksyms` DATASEC, so libbpf and cilium/ebpf can resolve it
 - Auto-infer `--program-type` from `--section` values when omitted
