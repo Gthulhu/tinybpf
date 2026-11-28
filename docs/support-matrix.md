@@ -70,6 +70,8 @@ each run (5.10, 5.15, 6.1, 6.6, 6.12, and 6.18 as of November 2026), boots
 each one, and runs the `rawtp-sched` example, which exercises CO-RE
 relocations. The other examples are verifier-loaded only on the GitHub
 runner's kernel, so per-kernel coverage beyond `rawtp-sched` is untested.
+The 5.10 guest currently fails to boot under virtme-ng in that job, so 5.10
+is untested.
 
 CO-RE requires `CONFIG_DEBUG_INFO_BTF=y` (default on most distros since 5.4).
 The same kernel-BTF requirement applies to kfuncs -- see the

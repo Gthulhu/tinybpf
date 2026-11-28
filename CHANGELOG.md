@@ -4,6 +4,13 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-28
+
+**Breaking changes**
+- Only the latest TinyGo release is supported: TinyGo 0.44 with Go 1.26/1.27 and LLVM 22 or newer. See the support policy in `docs/support-matrix.md`. TinyGo 0.40 and LLVM 20/21 are no longer tested.
+- `--btf` runs `pahole -J` only when `llc` emitted no `.BTF` section, and kfunc BTF augmentation no longer requires `--btf`.
+- Iterator programs (`iter/` sections, `--program-type iter`) are rejected with an explicit error.
+
 ### Added
 - `tinybpf generate` with `//go:embed` loader when BPF object is reachable from output directory
 - Scaffold generates `gen.go` with `//go:generate` directives
@@ -11,32 +18,27 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - Auto-detection warning when multiple programs found without `--programs`
 - `lsm-file-open` and `percpu-counter` examples
 - `kfunc-task` example: end-to-end validation of the kfunc path via `bpf_task_from_pid` + `bpf_task_release`
-- kfunc support, stack usage warnings
+- kfunc BTF augmentation: each kfunc extern gets an extern `FUNC` entry copied from the build host's kernel BTF, listed in a `.ksyms` DATASEC, so libbpf and cilium/ebpf can resolve it
 - Auto-infer `--program-type` from `--section` values when omitted
 - Build failures from a TinyGo release that rejects the Go on PATH now get a specific hint instead of the generic one
 - Scheduled `helper-table-update` workflow: monthly refresh of the BPF helper table from the latest stable kernel tag on kernel.org; opens a PR when the upstream table changes
 
 ### Changed
-- Bumped `github.com/cilium/ebpf` from v0.20.0 to v0.21.0 across all example modules
+- Bumped `github.com/cilium/ebpf` to v0.22.0 in the root and example modules (fixes the integer overflow advisory in `LoadCollectionSpecFromReader`); building tinybpf requires Go 1.25 or newer
+- The `default` optimization profile runs `default<O2>` with `optsize` forced on every function instead of `default<Os>`, which LLVM 23 removed; on LLVM 21 and 22 the generated BPF code was identical for every example
+- `tinybpf doctor` compares system LLVM against the LLVM bundled with the installed TinyGo instead of a fixed floor
 - Split monolithic `stages.go` (1813 lines) into 8 per-pass files (`pass_*.go`), merged `core.go` and `btfmap.go` into their respective pass files
 - Transform passes use structured AST instead of regex on raw IR lines
 - Cache keys include tool version fingerprints (in-place LLVM upgrades invalidate cache)
 - `consumeLinkage` refactored to token-based scanner
 - `copyFile` streams with `io.Copy` instead of buffering entire file
 - All examples use `LoadAndAssign` with typed structs; READMEs standardized
-- Documented iterator programs as unsupported; `--program-type iter` and `iter/` sections now produce an explicit error
-- CI shrunk to a single PR-gating lane (Linux amd64, Go 1.25, LLVM 20) plus lint and examples; the full compatibility matrix (Go 1.24/1.25 × LLVM 20/21/22 × amd64/arm64, macOS, fuzz, bench) moved to a new weekly `compat.yml` workflow
-- Bumped `github.com/cilium/ebpf` to v0.22.0 in the root and example modules (fixes GHSA integer overflow in `LoadCollectionSpecFromReader`); minimum Go is now 1.25
-- Support policy (docs/support-matrix.md): only the latest TinyGo release is supported, with the Go releases the Go project supports and LLVM from TinyGo's bundled major to the newest stable. Today that is TinyGo 0.44, Go 1.26/1.27, LLVM 22/23; TinyGo 0.40, Go 1.25, and LLVM 20/21 are no longer tested
-- Weekly compat sweep builds every example and loads each through the kernel verifier for every supported Go/LLVM combination on Linux amd64 and arm64 (macOS builds only), plus a canary on the newest TinyGo, Go, and LLVM releases; the kernel matrix follows kernel.org's longterm list
-- kfunc BTF augmentation runs without `--btf` and also writes the `.ksyms` DATASEC libbpf requires; `--btf` now runs `pahole -J` only when `llc` emitted no `.BTF` (pahole replaced llc's BTF and dropped the `.maps` DATASEC, so libbpf refused the object)
-- The `default` optimization profile runs `default<O2>` with `optsize` forced on every function instead of `default<Os>`, which LLVM 23 removed; on LLVM 21 and 22 the generated BPF code was identical for every example
-- `tinybpf doctor` compares system LLVM against the LLVM bundled with the installed TinyGo instead of a fixed LLVM 20 floor
-- CI runners pinned to `ubuntu-24.04` (`ubuntu-latest` moved to 26.04, which apt.llvm.org does not serve for LLVM 20)
+- CI: the PR lane runs the current TinyGo, Go, and LLVM. The weekly compat sweep runs every supported Go/LLVM combination on Linux amd64 and arm64, building, validating, and verifier-loading every example, plus a macOS build-only lane and a canary on the newest TinyGo, Go, and LLVM releases. The kernel matrix follows kernel.org's longterm list
 
 ### Fixed
 - Programs with more than one map: every map got the first map's type, key/value size, and max entries. TinyGo emits one shared `bpfMapDef` debug type, and the map BTF pass rewrote it in place. Each map now gets its own BTF struct
 - Transform-stage cache entries survived tinybpf upgrades; the key now includes a fingerprint of the tinybpf executable
+- Runtime functions TinyGo 0.44 exports under C names (`fminimum`, `fmaximum`, ...) were auto-detected as BPF programs and broke `llc`; they are now recognized as runtime by their debug names
 - CO-RE field offset computation accounts for struct alignment padding
 - Misc docs and Makefile path fixes
 - Attribute groups emptied by stripping now retain `nounwind` so `opt` accepts them
@@ -44,7 +46,6 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - CO-RE offset discovery skips GEPs with non-integer trailing operands instead of aborting the whole transform
 
 ### Removed
-- `struct_ops` program type (incompatible with Go)
 - `iter/` program type from `knownProgramTypes`; iterator programs are now rejected with an explicit error and documented as unsupported
 - `docs/examples.md` (duplicated README tables and per-example READMEs)
 - Verbose FAQ, "BPF in a nutshell", and "Why TinyGo" intro from `writing-go-for-ebpf.md`
