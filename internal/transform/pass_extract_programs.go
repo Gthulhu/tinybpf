@@ -65,8 +65,9 @@ func buildProgramSet(m *ir.Module, programNames []string) (map[string]bool, erro
 			return nil, fmt.Errorf("requested program(s) not found in IR: %v (available: %v)", missing, available)
 		}
 	} else {
+		metaByID := metadataByID(m)
 		for _, fn := range m.Functions {
-			if !isRuntimeFunc(fn.Name) {
+			if !isRuntimeFuncInModule(fn, metaByID) {
 				programSet[fn.Name] = true
 			}
 		}

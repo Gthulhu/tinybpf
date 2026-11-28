@@ -488,3 +488,29 @@ func TestExtractQuotedName(t *testing.T) {
 		}
 	}
 }
+
+func TestIsRuntimeFuncInModule(t *testing.T) {
+	src := `define double @fminimum(double %x, double %y) local_unnamed_addr #4 !dbg !1 {
+  ret double %x
+}
+define noundef i32 @handle_connect(ptr %ctx) local_unnamed_addr #5 !dbg !2 {
+  ret i32 0
+}
+define i32 @nodebug(ptr %ctx) {
+  ret i32 0
+}
+!1 = distinct !DISubprogram(name: "runtime.fminimum", linkageName: "fminimum", spFlags: DISPFlagDefinition)
+!2 = distinct !DISubprogram(name: "main.handle_connect", linkageName: "handle_connect", spFlags: DISPFlagDefinition)
+`
+	m, err := ir.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metaByID := metadataByID(m)
+	want := map[string]bool{"fminimum": true, "handle_connect": false, "nodebug": false}
+	for _, fn := range m.Functions {
+		if got := isRuntimeFuncInModule(fn, metaByID); got != want[fn.Name] {
+			t.Errorf("isRuntimeFuncInModule(%s) = %v, want %v", fn.Name, got, want[fn.Name])
+		}
+	}
+}
