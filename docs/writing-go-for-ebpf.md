@@ -445,6 +445,34 @@ var shared_state = bpfMapDef{
 `tinybpf` recognizes `Pinning` (and `InnerMapFd`) as optional `bpfMapDef`
 fields when present.
 
+### Variables set by the loader
+
+Package-level variables in package `main` become global variables the loader can set before the program is loaded, the Go equivalent of C's `const volatile` options. `tinybpf` places them in `.data` (or `.bss` when zero), drops the `main.` prefix from their names, and keeps every read a real load, so the value the loader sets is the value the program sees:
+
+```go
+const invalidUID = 0xFFFFFFFF
+
+var targUID uint32 = invalidUID // set by the loader; checked in the kernel
+
+//export execve_enter
+func execve_enter(ctx unsafe.Pointer) int32 {
+    if targUID != invalidUID && targUID != uint32(bpfGetCurrentUidGid()) {
+        return 0
+    }
+    // ...
+}
+```
+
+`tinybpf generate` adds a `VariableSpecs` struct and a `LoadWith` function for objects with variables:
+
+```go
+objs, err := loader.LoadWith(objectPath, func(vars *loader.VariableSpecs) error {
+    return vars.TargUID.Set(uint32(uid))
+})
+```
+
+Without the generated loader, set them through `CollectionSpec.Variables["targUID"]` in `cilium/ebpf`. Variables in other packages are not exported.
+
 ## kfuncs (kernel functions)
 
 Modern kernel extensions beyond the 211-helper set use **kfuncs** -- kernel functions resolved via BTF at load time. tinybpf provides basic kfunc support through a naming convention.

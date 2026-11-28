@@ -1,6 +1,7 @@
 package transform
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kyleseneker/tinybpf/internal/ir"
@@ -152,5 +153,50 @@ func TestClassifyGlobalSectionFromAST(t *testing.T) {
 				t.Errorf("classifyGlobalSectionFromAST() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestExportUserGlobalsModule(t *testing.T) {
+	src := `@main.targUID = internal global i32 -1, align 4, !dbg !0
+@main.count = internal global i64 zeroinitializer, align 8
+@"main$string" = internal unnamed_addr constant [3 x i8] c"hi\00", align 1
+@"other/pkg.var" = internal global i32 0, align 4
+
+define i32 @prog(ptr %ctx) {
+entry:
+  %v = load i32, ptr @main.targUID, align 4
+  %h = call i32 @main.targUIDHelper(ptr undef)
+  ret i32 %v
+}
+
+define internal i32 @main.targUIDHelper(ptr %context) {
+entry:
+  ret i32 0
+}
+
+!0 = !DIGlobalVariableExpression(var: !1, expr: !DIExpression())
+!1 = distinct !DIGlobalVariable(name: "main.targUID", linkageName: "main.targUID", scope: !2, file: !2, isLocal: false, isDefinition: true)
+!2 = !DIFile(filename: "x.go", directory: "/")
+`
+	m, err := ir.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sectionsPassModule(m, nil); err != nil {
+		t.Fatal(err)
+	}
+	out := ir.Serialize(m)
+	for _, want := range []string{
+		`@targUID = global i32 -1, section ".data"`,
+		`@count = global i64 zeroinitializer, section ".bss"`,
+		`load i32, ptr @targUID`,
+		`call i32 @main.targUIDHelper(ptr undef)`,
+		`name: "targUID", linkageName: "targUID"`,
+		`@"main$string" = internal unnamed_addr constant`,
+		`@"other/pkg.var" = internal global`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
 	}
 }

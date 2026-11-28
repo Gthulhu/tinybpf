@@ -205,8 +205,18 @@ func emitMapDefStruct(m *ir.Module, next, intTypeID int, fields []mapFieldInfo, 
 
 // repointMapVarType sets the type of a map global's DIGlobalVariable to structID.
 func repointMapVarType(g *ir.Global, metaByID map[int]*ir.MetadataNode, structID int) error {
+	gv, err := globalVarDI(g, metaByID)
+	if err != nil || gv == nil {
+		return err
+	}
+	gv.SetValue("type", fmt.Sprintf("!%d", structID))
+	return nil
+}
+
+// globalVarDI returns the DIGlobalVariable a global's !dbg attachment describes, or nil without debug info.
+func globalVarDI(g *ir.Global, metaByID map[int]*ir.MetadataNode) (*ir.MetadataNode, error) {
 	if g == nil {
-		return nil
+		return nil, nil
 	}
 	dbg := ""
 	for _, ma := range g.Metadata {
@@ -216,18 +226,17 @@ func repointMapVarType(g *ir.Global, metaByID map[int]*ir.MetadataNode, structID
 		}
 	}
 	if dbg == "" {
-		return nil
+		return nil, nil
 	}
 	gve := metaByID[parseMetaID(dbg)]
 	if gve == nil || gve.Kind != "DIGlobalVariableExpression" {
-		return fmt.Errorf("!dbg %s is not a DIGlobalVariableExpression", dbg)
+		return nil, fmt.Errorf("!dbg %s is not a DIGlobalVariableExpression", dbg)
 	}
 	gv := metaByID[parseMetaID(gve.Fields["var"])]
 	if gv == nil || gv.Kind != "DIGlobalVariable" {
-		return fmt.Errorf("%s var %q is not a DIGlobalVariable", dbg, gve.Fields["var"])
+		return nil, fmt.Errorf("%s var %q is not a DIGlobalVariable", dbg, gve.Fields["var"])
 	}
-	gv.SetValue("type", fmt.Sprintf("!%d", structID))
-	return nil
+	return gv, nil
 }
 
 // metadataByID indexes the module's parsed metadata nodes by numeric ID.
