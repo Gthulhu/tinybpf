@@ -32,7 +32,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - `consumeLinkage` refactored to token-based scanner
 - `copyFile` streams with `io.Copy` instead of buffering entire file
 - All examples use `LoadAndAssign` with typed structs; READMEs standardized
-- CI: the PR lane runs the current TinyGo, Go, and LLVM. The weekly compat sweep runs every supported Go/LLVM combination on Linux amd64 and arm64, building, validating, and verifier-loading every example, plus a macOS build-only lane and a canary on the newest TinyGo, Go, and LLVM releases. The kernel matrix follows kernel.org's longterm list
+- CI: the PR lane runs the current TinyGo, Go, and LLVM. The weekly compat sweep runs every supported Go/LLVM combination on Linux amd64 and arm64, building, validating, and verifier-loading every example, plus a macOS build-only lane and a canary on the newest TinyGo, Go, and LLVM releases. The kernel matrix boots the newest point release of every kernel.org longterm series (it previously booted each series' original .0 release)
 
 ### Fixed
 - Programs with more than one map: every map got the first map's type, key/value size, and max entries. TinyGo emits one shared `bpfMapDef` debug type, and the map BTF pass rewrote it in place. Each map now gets its own BTF struct
