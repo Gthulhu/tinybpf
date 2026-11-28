@@ -316,6 +316,23 @@ func TestParseFunctions(t *testing.T) {
 			},
 		},
 		{
+			name: "quoted method name",
+			input: "define internal void @\"main.(*event).fill\"(ptr %e, ptr %context) {\nentry:\n  ret void\n}\n" +
+				"define i32 @prog(ptr %ctx) {\nentry:\n  call void @\"main.(*event).fill\"(ptr %ctx, ptr undef)\n  ret i32 0\n}\n",
+			check: func(t *testing.T, m *Module) {
+				t.Helper()
+				if len(m.Functions) != 2 {
+					t.Fatalf("Functions = %d, want 2", len(m.Functions))
+				}
+				if m.Functions[0].Name != "main.(*event).fill" {
+					t.Errorf("func[0] = %q, want main.(*event).fill", m.Functions[0].Name)
+				}
+				if m.Functions[0].Params != "ptr %e, ptr %context" {
+					t.Errorf("params = %q", m.Functions[0].Params)
+				}
+			},
+		},
+		{
 			name:  "coreGEPIR",
 			input: coreGEPIR,
 			check: func(t *testing.T, m *Module) {

@@ -361,10 +361,19 @@ func (p *parser) parseFunction() (*Function, error) {
 	fn.RetType = extractDefineRetType(trimmed)
 	nameStart := atIdx + 1
 	nameEnd := nameStart
-	for nameEnd < len(trimmed) && isIdentChar(trimmed[nameEnd]) {
-		nameEnd++
+	if nameStart < len(trimmed) && trimmed[nameStart] == '"' {
+		closeQuote := strings.IndexByte(trimmed[nameStart+1:], '"')
+		if closeQuote < 0 {
+			return nil, fmt.Errorf("line %d: unterminated quoted function name: %s", p.pos, trimmed)
+		}
+		fn.Name = trimmed[nameStart+1 : nameStart+1+closeQuote]
+		nameEnd = nameStart + closeQuote + 2
+	} else {
+		for nameEnd < len(trimmed) && isIdentChar(trimmed[nameEnd]) {
+			nameEnd++
+		}
+		fn.Name = trimmed[nameStart:nameEnd]
 	}
-	fn.Name = trimmed[nameStart:nameEnd]
 
 	if nameEnd < len(trimmed) && trimmed[nameEnd] == '(' {
 		parenEnd := findCloseParen(trimmed, nameEnd)
