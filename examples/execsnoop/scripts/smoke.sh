@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Checks execsnoop's output for a process whose pid, parent pid, and argv are known.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+EXAMPLE_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+BUILD_DIR="${EXAMPLE_DIR}/build"
+LOG_FILE="${BUILD_DIR}/execsnoop.log"
+
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "smoke test needs root privileges" >&2
+  exit 1
+fi
+
+"${SCRIPT_DIR}/build.sh"
+(cd "${EXAMPLE_DIR}" && go build -o "${BUILD_DIR}/execsnoop" ./cmd/execsnoop)
+
+"${BUILD_DIR}/execsnoop" --object "${BUILD_DIR}/execsnoop.bpf.o" >"${LOG_FILE}" 2>&1 &
+TRACER_PID=$!
+trap 'kill "${TRACER_PID}" >/dev/null 2>&1 || true' EXIT
+
+for _ in $(seq 1 100); do
+  grep -q "PCOMM" "${LOG_FILE}" 2>/dev/null && break
+  kill -0 "${TRACER_PID}" 2>/dev/null || break
+  sleep 0.1
+done
+
+# exec keeps the child shell's pid, and its parent is this script.
+PID_FILE="$(mktemp)"
+sh -c 'echo $$ > "$1"; exec /bin/echo tinybpf-smoke one two' sh "${PID_FILE}" >/dev/null
+PID="$(cat "${PID_FILE}")"
+sleep 1
+
+WANT="echo +${PID} +$$ +0 /bin/echo tinybpf-smoke one two$"
+if grep -Eq " ${WANT}" "${LOG_FILE}"; then
+  echo "smoke passed: $(grep -E " ${WANT}" "${LOG_FILE}")"
+  exit 0
+fi
+
+echo "smoke failed: no line matching '${WANT}'" >&2
+echo "--- execsnoop output ---" >&2
+sed -n '1,40p' "${LOG_FILE}" >&2
+exit 1

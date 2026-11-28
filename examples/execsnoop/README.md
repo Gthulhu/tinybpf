@@ -35,6 +35,8 @@ TIME     PCOMM            PID     PPID    RET ARGS
 14:02:11 ls               4242    4100      0 /usr/bin/ls -la /tmp
 ```
 
+`scripts/smoke.sh` (run in CI) execs a command with known arguments and checks that execsnoop reports its pid, parent pid, and argv.
+
 ## How it works
 
 `execve_enter` creates an entry in the `execs` map for the calling pid, then copies the filename and up to 20 `argv` strings into it with `bpf_probe_read_user_str`. The event is about 7.7 KB, so it lives in the map rather than on the 512-byte BPF stack. `execve_exit` looks the entry up, adds the return value and `comm`, sends the used part of the event to userspace, and deletes the entry. The parent pid comes from `task->real_parent->tgid`, read through a `bpfCoreTaskStruct` pointer so the offsets are relocated for the running kernel.
