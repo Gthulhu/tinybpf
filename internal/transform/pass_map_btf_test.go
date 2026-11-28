@@ -2,6 +2,7 @@ package transform
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -43,72 +44,127 @@ func TestParseI32Initializer(t *testing.T) {
 	}
 }
 
-func TestReplaceDotInNameFields(t *testing.T) {
+func TestSanitizeBTFNamesModule(t *testing.T) {
 	tests := []struct {
 		name string
-		line string
+		in   string
 		want string
 	}{
 		{
-			name: "dot in name",
-			line: `!5 = !DISubprogram(name: "main.handle", linkageName: "main.handle")`,
-			want: `!5 = !DISubprogram(name: "main_handle", linkageName: "main_handle")`,
+			name: "dots in name and linkageName; distinct and flags preserved",
+			in: `!5 = distinct !DISubprogram(name: "main.handle", linkageName: "main.handle", ` +
+				`spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)`,
+			want: `!5 = distinct !DISubprogram(name: "main_handle", linkageName: "main_handle", ` +
+				`spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)`,
 		},
 		{
-			name: "no dot",
-			line: `!5 = !DISubprogram(name: "handle")`,
+			name: "no dot left untouched",
+			in:   `!5 = !DISubprogram(name: "handle")`,
 			want: `!5 = !DISubprogram(name: "handle")`,
 		},
 		{
-			name: "no name field",
-			line: `!5 = !DIBasicType(size: 32)`,
-			want: `!5 = !DIBasicType(size: 32)`,
-		},
-		{
 			name: "multiple dots",
-			line: `!5 = !DISubprogram(name: "internal/task.start.func1")`,
+			in:   `!5 = !DISubprogram(name: "internal/task.start.func1")`,
 			want: `!5 = !DISubprogram(name: "internal/task_start_func1")`,
 		},
 		{
-			name: "unclosed quote",
-			line: `name: "broken`,
-			want: `name: "broken`,
+			name: "pointer type loses name",
+			in:   `!5 = !DIDerivedType(tag: DW_TAG_pointer_type, name: "unsafe.Pointer", baseType: !6)`,
+			want: `!5 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !6)`,
+		},
+		{
+			name: "pointer type without name untouched",
+			in:   `!5 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !6)`,
+			want: `!5 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !6)`,
+		},
+		{
+			name: "non-type metadata ignored",
+			in:   `!5 = !DIFile(filename: "a.b.go", directory: "x.y")`,
+			want: `!5 = !DIFile(filename: "a.b.go", directory: "x.y")`,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var buf strings.Builder
-			got := replaceDotInNameFields(tt.line, &buf)
-			if got != tt.want {
-				t.Errorf("got  %q\nwant %q", got, tt.want)
+			m, err := ir.Parse(tt.in + "\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			sanitizeBTFNamesModule(m)
+			if got := strings.TrimSpace(ir.Serialize(m)); got != tt.want {
+				t.Errorf("got  %s\nwant %s", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestStripPointerName(t *testing.T) {
-	tests := []struct {
-		name string
-		line string
-		want string
-	}{
-		{
-			name: "strips name field",
-			line: `!5 = !DIDerivedType(tag: DW_TAG_pointer_type, name: "unsafe.Pointer", baseType: !6)`,
-			want: `!5 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !6)`,
-		},
-		{
-			name: "no name field",
-			line: `!5 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !6)`,
-			want: `!5 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !6)`,
-		},
+// TestRewriteMapForBTFModule_PerMapStructs guards against every map sharing TinyGo's single
+// bpfMapDef debug type (which gave all maps the first map's parameters).
+func TestRewriteMapForBTFModule_PerMapStructs(t *testing.T) {
+	src := strings.Join([]string{
+		`%main.bpfMapDef = type { i32, i32, i32, i32, i32 }`,
+		`@main.counts = global %main.bpfMapDef { i32 1, i32 4, i32 8, i32 1024, i32 0 }, section ".maps", align 4, !dbg !0`,
+		`@main.events = global %main.bpfMapDef { i32 27, i32 0, i32 0, i32 65536, i32 0 }, section ".maps", align 4, !dbg !3`,
+		`!0 = !DIGlobalVariableExpression(var: !1, expr: !DIExpression())`,
+		`!1 = distinct !DIGlobalVariable(name: "main.counts", scope: !9, file: !9, type: !2, isLocal: false, isDefinition: true)`,
+		`!2 = !DIDerivedType(tag: DW_TAG_typedef, name: "main.bpfMapDef", baseType: !5)`,
+		`!3 = !DIGlobalVariableExpression(var: !4, expr: !DIExpression())`,
+		`!4 = distinct !DIGlobalVariable(name: "main.events", scope: !9, file: !9, type: !2, isLocal: false, isDefinition: true)`,
+		`!5 = !DICompositeType(tag: DW_TAG_structure_type, name: "main.bpfMapDef", size: 160, elements: !{})`,
+		`!9 = !DIFile(filename: "x.go", directory: "/")`,
+	}, "\n") + "\n"
+	m, err := ir.Parse(src)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := stripPointerName(tt.line); got != tt.want {
-				t.Errorf("got  %q\nwant %q", got, tt.want)
-			}
-		})
+	if err := rewriteMapForBTFModule(m); err != nil {
+		t.Fatal(err)
+	}
+	out := ir.Serialize(m)
+
+	structType := func(varName string) string {
+		re := regexp.MustCompile(`DIGlobalVariable\(name: "` + varName + `".*?type: (!\d+)`)
+		mat := re.FindStringSubmatch(out)
+		if mat == nil {
+			t.Fatalf("no DIGlobalVariable for %s in:\n%s", varName, out)
+		}
+		return mat[1]
+	}
+	countsT, eventsT := structType("main.counts"), structType("main.events")
+	if countsT == "!2" || eventsT == "!2" {
+		t.Fatalf("map still points at shared typedef: counts=%s events=%s", countsT, eventsT)
+	}
+	if countsT == eventsT {
+		t.Fatalf("maps share struct %s", countsT)
+	}
+	for _, want := range []string{"count: 1024", "count: 65536", "count: 27", "count: 8"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q", want)
+		}
+	}
+	for _, want := range []string{
+		`@main.counts = global { ptr, ptr, ptr, ptr, ptr } zeroinitializer`,
+		`%main.bpfMapDef = type { ptr, ptr, ptr, ptr, ptr }`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestRewriteMapForBTFModule_BrokenDebugChain(t *testing.T) {
+	src := strings.Join([]string{
+		`%main.bpfMapDef = type { i32, i32, i32, i32, i32 }`,
+		`@main.m = global %main.bpfMapDef { i32 1, i32 4, i32 4, i32 1, i32 0 }, section ".maps", align 4, !dbg !0`,
+		`!0 = !DIFile(filename: "x.go", directory: "/")`,
+	}, "\n") + "\n"
+	m, err := ir.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = rewriteMapForBTFModule(m)
+	var de *diag.Errors
+	if !errors.As(err, &de) || !strings.Contains(err.Error(), "DIGlobalVariableExpression") {
+		t.Fatalf("want diag error about DIGlobalVariableExpression, got %v", err)
 	}
 }
 

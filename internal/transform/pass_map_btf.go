@@ -37,12 +37,6 @@ var reMapGlobal = regexp.MustCompile(
 var reMapGlobalZero = regexp.MustCompile(
 	`^@([\w.]+)\s*=\s*(global|internal global)\s+%[\w.]*bpfMapDef\s+zeroinitializer`)
 
-var (
-	reBaseType     = regexp.MustCompile(`baseType:\s*!\d+`)
-	reMemberSize   = regexp.MustCompile(`size:\s*\d+`)
-	reMemberOffset = regexp.MustCompile(`offset:\s*\d+`)
-)
-
 // parseI32Initializer extracts integer values from an LLVM IR struct initializer.
 func parseI32Initializer(s string) []int {
 	parts := strings.Split(s, ",")
@@ -58,71 +52,6 @@ func parseI32Initializer(s string) []int {
 		vals = append(vals, v)
 	}
 	return vals
-}
-
-// nameFieldPrefixes are the LLVM DI metadata name field prefixes we rewrite.
-var nameFieldPrefixes = []string{"linkageName: \"", "linkagename: \"", "name: \"", "Name: \""}
-
-// replaceDotInNameFields replaces dots with underscores inside name: "..." metadata fields.
-func replaceDotInNameFields(line string, buf *strings.Builder) string {
-	pos := 0
-	modified := false
-	for pos < len(line) {
-		matched := false
-		for _, prefix := range nameFieldPrefixes {
-			if !strings.HasPrefix(line[pos:], prefix) {
-				continue
-			}
-			valueStart := pos + len(prefix)
-			quoteEnd := strings.IndexByte(line[valueStart:], '"')
-			if quoteEnd < 0 {
-				break
-			}
-			quoteEnd += valueStart
-			value := line[valueStart:quoteEnd]
-			if !strings.Contains(value, ".") {
-				break
-			}
-			if !modified {
-				buf.Grow(len(line))
-				buf.WriteString(line[:pos])
-				modified = true
-			}
-			buf.WriteString(prefix)
-			buf.WriteString(strings.ReplaceAll(value, ".", "_"))
-			buf.WriteByte('"')
-			pos = quoteEnd + 1
-			matched = true
-			break
-		}
-		if !matched {
-			if modified {
-				buf.WriteByte(line[pos])
-			}
-			pos++
-		}
-	}
-	if !modified {
-		return line
-	}
-	return buf.String()
-}
-
-// stripPointerName removes the name: "..." field from a pointer type metadata line.
-func stripPointerName(line string) string {
-	_, start, end, ok := extractQuotedName(line)
-	if !ok {
-		return line
-	}
-	fieldStart := start - len(`name: "`)
-	fieldEnd := end + 1 // include closing quote
-	for fieldStart > 0 && line[fieldStart-1] == ' ' {
-		fieldStart--
-	}
-	if fieldStart > 0 && line[fieldStart-1] == ',' {
-		fieldStart--
-	}
-	return line[:fieldStart] + line[fieldEnd:]
 }
 
 // --- Map BTF pass ---
@@ -208,7 +137,11 @@ func applyRenamesToFunction(fn *ir.Function, renames []mapRename) {
 	}
 }
 
-// rewriteMapForBTFModule converts bpfMapDef globals from i32 fields to pointer-based BTF map definitions.
+// rewriteMapForBTFModule converts bpfMapDef globals from i32 fields to libbpf-style BTF map
+// definitions. Each map gets its own anonymous struct whose members are pointers to int arrays
+// (the encoding behind libbpf's __uint(name, val)), and the map's DIGlobalVariable is repointed
+// at that struct. TinyGo emits a single bpfMapDef debug type shared by every map, so editing it
+// in place would give every map the parameters of the first one.
 func rewriteMapForBTFModule(m *ir.Module) error {
 	fieldCount, err := detectMapFieldCount(m)
 	if err != nil {
@@ -224,45 +157,95 @@ func rewriteMapForBTFModule(m *ir.Module) error {
 	}
 
 	fields := mapFields[:fieldCount]
-	maxMeta := findMaxMetaIDFromModule(m)
+	ptrFields := strings.TrimSuffix(strings.Repeat("ptr, ", fieldCount), ", ")
+	metaByID := metadataByID(m)
+	nextID := findMaxMetaIDFromModule(m) + 1
 
+	intTypeID := nextID
+	nextID++
+	appendMetaEntryToModule(m,
+		fmt.Sprintf("!%d = !DIBasicType(name: \"int\", size: 32, encoding: DW_ATE_signed)", intTypeID))
+
+	var errs []error
 	for _, md := range maps {
-		nextID := maxMeta + 1
-		intTypeID := nextID
-		nextID++
-
-		appendMetaEntryToModule(m,
-			fmt.Sprintf("!%d = !DIBasicType(name: \"int\", size: 32, encoding: DW_ATE_signed)", intTypeID))
-
-		fieldPtrIDs := make([]int, fieldCount)
-		for fi := range fields {
-			subrangeID := nextID
-			nextID++
-			arrayID := nextID
-			nextID++
-			ptrID := nextID
-			nextID++
-			fieldPtrIDs[fi] = ptrID
-			appendMetaEntryToModule(m,
-				fmt.Sprintf("!%d = !DISubrange(count: %d)", subrangeID, md.values[fi]))
-			appendMetaEntryToModule(m,
-				fmt.Sprintf("!%d = !DICompositeType(tag: DW_TAG_array_type, baseType: !%d, elements: !{!%d})",
-					arrayID, intTypeID, subrangeID))
-			appendMetaEntryToModule(m,
-				fmt.Sprintf("!%d = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !%d, size: 64)",
-					ptrID, arrayID))
+		var structID int
+		structID, nextID = emitMapDefStruct(m, nextID, intTypeID, fields, md.values)
+		if err := repointMapVarType(m.Entries[md.entryIdx].Global, metaByID, structID); err != nil {
+			errs = append(errs, fmt.Errorf("map %q: %w", md.name, err))
 		}
-		maxMeta = nextID - 1
-
-		ptrFields := strings.TrimSuffix(strings.Repeat("ptr, ", fieldCount), ", ")
-
-		rewriteMemberNodesInModule(m, fields, fieldPtrIDs)
-		rewriteStructSizeInModule(m, fieldCount)
 		rewriteMapGlobalInModule(m, md.entryIdx, md.name, ptrFields)
-		rewriteMapTypeDefInModule(m, ptrFields, fieldCount)
 	}
+	rewriteMapTypeDefInModule(m, ptrFields, fieldCount)
 
+	return diag.WrapErrors(diag.StageTransform, "map-btf", errs,
+		"map globals must carry TinyGo debug info (!dbg -> DIGlobalVariableExpression -> DIGlobalVariable)")
+}
+
+// emitMapDefStruct appends debug metadata for an anonymous struct whose members encode values
+// as `int (*name)[value]`, starting at metadata ID next. It returns the struct's ID and the
+// next unused ID.
+func emitMapDefStruct(m *ir.Module, next, intTypeID int, fields []mapFieldInfo, values []int) (structID, nextOut int) {
+	memberRefs := make([]string, len(fields))
+	for fi, f := range fields {
+		subrangeID, arrayID, ptrID, memberID := next, next+1, next+2, next+3
+		next += 4
+		appendMetaEntryToModule(m,
+			fmt.Sprintf("!%d = !DISubrange(count: %d)", subrangeID, values[fi]))
+		appendMetaEntryToModule(m,
+			fmt.Sprintf("!%d = !DICompositeType(tag: DW_TAG_array_type, baseType: !%d, elements: !{!%d})",
+				arrayID, intTypeID, subrangeID))
+		appendMetaEntryToModule(m,
+			fmt.Sprintf("!%d = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !%d, size: 64)",
+				ptrID, arrayID))
+		appendMetaEntryToModule(m,
+			fmt.Sprintf("!%d = !DIDerivedType(tag: DW_TAG_member, name: \"%s\", baseType: !%d, size: 64, offset: %d)",
+				memberID, f.cName, ptrID, fi*64))
+		memberRefs[fi] = fmt.Sprintf("!%d", memberID)
+	}
+	elemsID, structID := next, next+1
+	next += 2
+	appendMetaEntryToModule(m, fmt.Sprintf("!%d = !{%s}", elemsID, strings.Join(memberRefs, ", ")))
+	appendMetaEntryToModule(m,
+		fmt.Sprintf("!%d = !DICompositeType(tag: DW_TAG_structure_type, size: %d, elements: !%d)",
+			structID, len(fields)*64, elemsID))
+	return structID, next
+}
+
+// repointMapVarType follows a map global's !dbg attachment to its DIGlobalVariable and sets that
+// variable's type to structID. Globals without debug info are left alone.
+func repointMapVarType(g *ir.Global, metaByID map[int]*ir.MetadataNode, structID int) error {
+	if g == nil {
+		return nil
+	}
+	dbg := ""
+	for _, ma := range g.Metadata {
+		if ma.Key == "dbg" {
+			dbg = ma.Value
+			break
+		}
+	}
+	if dbg == "" {
+		return nil
+	}
+	gve := metaByID[parseMetaID(dbg)]
+	if gve == nil || gve.Kind != "DIGlobalVariableExpression" {
+		return fmt.Errorf("!dbg %s is not a DIGlobalVariableExpression", dbg)
+	}
+	gv := metaByID[parseMetaID(gve.Fields["var"])]
+	if gv == nil || gv.Kind != "DIGlobalVariable" {
+		return fmt.Errorf("%s var %q is not a DIGlobalVariable", dbg, gve.Fields["var"])
+	}
+	gv.SetValue("type", fmt.Sprintf("!%d", structID))
 	return nil
+}
+
+// metadataByID indexes the module's parsed metadata nodes by numeric ID.
+func metadataByID(m *ir.Module) map[int]*ir.MetadataNode {
+	byID := make(map[int]*ir.MetadataNode, len(m.MetadataNodes))
+	for _, mn := range m.MetadataNodes {
+		byID[mn.ID] = mn
+	}
+	return byID
 }
 
 // detectMapFieldCount returns the field count from a bpfMapDef type, defaulting to 5.
@@ -318,68 +301,6 @@ func collectMapDefs(m *ir.Module, fieldCount int) ([]astMapDef, error) {
 	return maps, nil
 }
 
-// rewriteMemberNodesInModule updates DW_TAG_member metadata to use pointer base types and C field names.
-func rewriteMemberNodesInModule(m *ir.Module, fields []mapFieldInfo, fieldPtrIDs []int) {
-	for i := range m.Entries {
-		e := &m.Entries[i]
-		if e.Removed || e.Kind != ir.TopMetadata {
-			continue
-		}
-		line := e.Raw
-		if !isMemberMeta(line) {
-			continue
-		}
-		for fi, mf := range fields {
-			goKey := fmt.Sprintf(`name: "%s"`, mf.goName)
-			if !strings.Contains(line, goKey) {
-				continue
-			}
-			newLine := strings.Replace(line, goKey, fmt.Sprintf(`name: "%s"`, mf.cName), 1)
-			newLine = reBaseType.ReplaceAllString(newLine,
-				fmt.Sprintf("baseType: !%d", fieldPtrIDs[fi]))
-			newLine = reMemberSize.ReplaceAllString(newLine, "size: 64")
-			newLine = reMemberOffset.ReplaceAllString(newLine,
-				fmt.Sprintf("offset: %d", fi*64))
-			e.Raw = newLine
-			break
-		}
-	}
-}
-
-// rewriteStructSizeInModule updates the DICompositeType size for bpfMapDef from i32-based to ptr-based.
-func rewriteStructSizeInModule(m *ir.Module, fieldCount int) {
-	origStructSize := fmt.Sprintf("%d", fieldCount*32)
-	newStructSize := fmt.Sprintf("%d", fieldCount*64)
-	reOldStructSize := regexp.MustCompile(`size:\s*` + origStructSize)
-
-	typedefTarget := ""
-	for _, e := range m.Entries {
-		if e.Removed || e.Kind != ir.TopMetadata {
-			continue
-		}
-		if strings.Contains(e.Raw, "DW_TAG_typedef") && strings.Contains(e.Raw, "bpfMapDef") {
-			if mat := reBaseType.FindString(e.Raw); mat != "" {
-				typedefTarget = strings.TrimPrefix(mat, "baseType: ")
-				break
-			}
-		}
-	}
-
-	for i := range m.Entries {
-		e := &m.Entries[i]
-		if e.Removed || e.Kind != ir.TopMetadata {
-			continue
-		}
-		trimmed := strings.TrimSpace(e.Raw)
-		isTarget := typedefTarget != "" && strings.HasPrefix(trimmed, typedefTarget+" ")
-		if isTarget || (strings.Contains(e.Raw, "DICompositeType") &&
-			strings.Contains(e.Raw, "DW_TAG_structure_type") &&
-			strings.Contains(e.Raw, "bpfMapDef")) {
-			e.Raw = reOldStructSize.ReplaceAllString(e.Raw, "size: "+newStructSize)
-		}
-	}
-}
-
 // rewriteMapGlobalInModule replaces a bpfMapDef global initializer with a zeroinitializer of pointer fields.
 func rewriteMapGlobalInModule(m *ir.Module, entryIdx int, name, ptrFields string) {
 	e := &m.Entries[entryIdx]
@@ -416,32 +337,23 @@ func rewriteMapTypeDefInModule(m *ir.Module, ptrFields string, fieldCount int) {
 	}
 }
 
-// sanitizeBTFNamesModule replaces dots with underscores in DI metadata names and strips pointer names.
+// sanitizeBTFNamesModule replaces dots with underscores in DI metadata name fields and strips
+// the name field from pointer type nodes.
 func sanitizeBTFNamesModule(m *ir.Module) {
-	var buf strings.Builder
-	for i := range m.Entries {
-		e := &m.Entries[i]
-		if e.Removed || e.Kind != ir.TopMetadata {
+	for _, mn := range m.MetadataNodes {
+		switch mn.Kind {
+		case "DIBasicType", "DIDerivedType", "DICompositeType", "DIGlobalVariable", "DISubprogram":
+		default:
 			continue
 		}
-		line := e.Raw
-		if !strings.Contains(line, "DI") {
+		if mn.Kind == "DIDerivedType" && mn.Fields["tag"] == "DW_TAG_pointer_type" {
+			mn.DeleteField("name")
 			continue
 		}
-		if !strings.Contains(line, "DIBasicType") &&
-			!strings.Contains(line, "DIDerivedType") &&
-			!strings.Contains(line, "DICompositeType") &&
-			!strings.Contains(line, "DIGlobalVariable") &&
-			!strings.Contains(line, "DISubprogram") {
-			continue
-		}
-		if strings.Contains(line, "DW_TAG_pointer_type") {
-			e.Raw = stripPointerName(line)
-			continue
-		}
-		if strings.Contains(line, ".") {
-			buf.Reset()
-			e.Raw = replaceDotInNameFields(line, &buf)
+		for _, field := range []string{"name", "linkageName"} {
+			if v, ok := mn.Fields[field]; ok && strings.Contains(v, ".") {
+				mn.SetString(field, strings.ReplaceAll(v, ".", "_"))
+			}
 		}
 	}
 }
