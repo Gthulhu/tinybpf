@@ -10,6 +10,8 @@ var knownProgramTypes = map[string]string{
 	"socket":                "Socket filter",
 	"kprobe":                "Kprobe",
 	"kretprobe":             "Kretprobe",
+	"uprobe":                "Uprobe",
+	"uretprobe":             "Uretprobe",
 	"tracepoint":            "Tracepoint",
 	"raw_tracepoint":        "Raw tracepoint",
 	"xdp":                   "XDP",

@@ -97,6 +97,8 @@ func TestProgramTypeFromSection(t *testing.T) {
 	}{
 		{"kprobe/do_sys_openat2", "kprobe"},
 		{"kretprobe/do_sys_openat2", "kretprobe"},
+		{"uprobe", "uprobe"},
+		{"uretprobe//proc/self/exe:uprobed_sub", "uretprobe"},
 		{"tracepoint/syscalls/sys_enter_connect", "tracepoint"},
 		{"xdp", "xdp"},
 		{"tc", "tc"},
