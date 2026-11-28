@@ -4,6 +4,17 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 
 ## [Unreleased]
 
+### Fixed
+- CO-RE field reads were never relocated. TinyGo's optimizer (`-opt=1`) folded `bpfCore` field addresses into plain byte offsets, so programs read kernel structs at the Go stub's offsets and got the wrong data on every kernel, and `bpfCoreFieldExists` always returned 0. tinybpf now compiles with `-opt=0`, relocates each field access against the named kernel struct, and fails the build when an access cannot be relocated. Read kernel structs through a typed pointer variable as shown in `docs/writing-go-for-ebpf.md`; copying a whole `bpfCore` struct with one read never worked
+- User functions that TinyGo did not inline were deleted, leaving calls to undefined functions. Functions reachable from programs, and from user globals such as callbacks, are now kept as BPF subprograms in `.text`
+- Program auto-detection treated non-exported Go functions as programs; only exported functions are considered now
+- Quoted function names, such as Go methods (`main.(*T).m`), were parsed as empty names
+
+### Changed
+- TinyGo is invoked with `-opt=0` instead of `-opt=1`; tinybpf's own `opt` stage does the optimization. The generated code for every example is unchanged
+- The `verifier-safe` profile runs `instcombine<no-verify-fixpoint>`, which unoptimized input needs on LLVM 18 and newer
+- The kernel matrix checks that `rawtp-sched` reads the real pid and tgid of a process that calls exec, not just that it loads
+
 ## [0.8.0] - 2026-11-28
 
 **Breaking changes**

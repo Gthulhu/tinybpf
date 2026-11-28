@@ -94,6 +94,10 @@ OBJ="${BUILD_DIR}/sched.bpf.o"
 [[ -f "${OBJ}" ]] || die "pipeline did not produce ${OBJ}"
 echo "  OK: produced ${OBJ}"
 
+TRACER="${BUILD_DIR}/tracer"
+(cd "${REPO_ROOT}/examples/rawtp-sched" && CGO_ENABLED=0 go build -o "${TRACER}" ./cmd/tracer)
+echo "  OK: built tracer ${TRACER}"
+
 # --- 3. Boot kernel and load program ----------------------------------------
 echo ""
 echo "[3/4] Booting kernel ${KERNEL_VERSION} via virtme-ng..."
@@ -121,11 +125,11 @@ fi
 # --verbose keeps the guest console in the log so boot failures are diagnosable.
 set +e
 vng --verbose --run "${RESOLVED_KERNEL}" -- \
-  bash "${SCRIPT_DIR}/inner-test.sh" "${OBJ}" "${BPFTOOL}" \
+  bash "${SCRIPT_DIR}/inner-test.sh" "${OBJ}" "${BPFTOOL}" "${TRACER}" \
   > "${LOG_DIR}/vng.log" 2>&1
 VNG_RC=$?
 set -e
-grep -E '^  guest:|^[0-9]+: |^libbpf:|^\s+(loaded_at|xlated|btf_id)' "${LOG_DIR}/vng.log" || true
+grep -E '^  guest:|^    guest-event:|^[0-9]+: |^libbpf:|^\s+(loaded_at|xlated|btf_id)' "${LOG_DIR}/vng.log" || true
 
 # --- 4. Summary -------------------------------------------------------------
 echo ""
