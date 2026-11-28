@@ -25,14 +25,14 @@ func finalizeModule(m *ir.Module, w io.Writer) {
 	cleanupModule(m)
 }
 
-// stripAbortCallsModule removes `call void @abort()` instructions from function
-// bodies. TinyGo pairs them with an `unreachable` terminator on panic and
+// stripAbortCallsModule removes `call void @abort()` and runtime panic calls from
+// function bodies. TinyGo pairs them with an `unreachable` terminator on panic and
 // bounds-check paths; the terminator alone preserves semantics and is
 // BPF-compatible, but the BPF llc backend rejects `abort`. A diagnostic is
 // emitted when stripping happens so users see their code contains a
 // TinyGo-flagged panic path -- if reachable at runtime the kernel verifier
 // will reject the program with a clearer message. The now-unused
-// `declare void @abort()` is pruned by removeUnreferencedDeclares later.
+// declarations are pruned by removeUnreferencedDeclares later.
 func stripAbortCallsModule(m *ir.Module, w io.Writer) {
 	total := 0
 	for _, fn := range m.Functions {
@@ -43,7 +43,7 @@ func stripAbortCallsModule(m *ir.Module, w io.Writer) {
 	}
 	removeAbortDeclare(m)
 	if total > 0 && w != nil {
-		fmt.Fprintf(w, "[transform] stripped %d abort call(s) from TinyGo panic paths; "+
+		fmt.Fprintf(w, "[transform] stripped %d call(s) from TinyGo panic paths; "+
 			"if reachable at runtime the BPF verifier will reject the program\n", total)
 	}
 }
@@ -172,15 +172,14 @@ func defaultRetForType(retType string) string {
 	}
 }
 
-// stripAbortFromFunction removes @abort calls from fn's blocks (or BodyRaw as
-// a fallback when blocks are unavailable) and returns the number of calls removed.
+// stripAbortFromFunction removes @abort and runtime panic calls from fn and returns the number removed.
 func stripAbortFromFunction(fn *ir.Function) int {
 	ir.EnsureBlocks(fn)
 	count := 0
 	for _, block := range fn.Blocks {
 		kept := block.Instructions[:0]
-		for _, inst := range block.Instructions {
-			if isAbortCall(inst) {
+		for i, inst := range block.Instructions {
+			if isAbortCall(inst) || isRuntimePanicCall(block.Instructions, i) {
 				count++
 				continue
 			}
@@ -218,6 +217,27 @@ func removeAbortDeclare(m *ir.Module) {
 			e.Removed = true
 		}
 	}
+}
+
+// isRuntimePanicCall reports whether insts[i] is a runtime call followed by `unreachable` (a panic path).
+func isRuntimePanicCall(insts []*ir.Instruction, i int) bool {
+	inst := insts[i]
+	if inst.Kind != ir.InstCall || inst.Call == nil {
+		return false
+	}
+	callee := strings.TrimPrefix(inst.Call.Callee, "@")
+	callee = strings.Trim(callee, `"`)
+	if !strings.HasPrefix(callee, "runtime.") {
+		return false
+	}
+	for _, next := range insts[i+1:] {
+		s := strings.TrimSpace(next.Raw)
+		if strings.HasPrefix(s, "#dbg_") || s == "" {
+			continue
+		}
+		return isUnreachable(next)
+	}
+	return false
 }
 
 // isAbortCall reports whether an instruction is `call void @abort()`.

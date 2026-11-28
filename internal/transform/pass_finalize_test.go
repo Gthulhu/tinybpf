@@ -558,8 +558,45 @@ attributes #0 = { noreturn }
 			t.Error("declare @abort should be removed")
 		}
 	}
-	if diag := buf.String(); !strings.Contains(diag, "stripped 1 abort call") {
-		t.Errorf("expected diagnostic mentioning 1 abort call, got %q", diag)
+	if diag := buf.String(); !strings.Contains(diag, "stripped 1 call(s) from TinyGo panic paths") {
+		t.Errorf("expected diagnostic mentioning 1 stripped call, got %q", diag)
+	}
+}
+
+func TestStripRuntimePanicCalls(t *testing.T) {
+	src := `define i32 @prog(ptr %ctx) {
+entry:
+  %p = call align 4 ptr @runtime.alloc(i64 8, ptr null, ptr undef)
+  %isnil = icmp eq ptr %ctx, null
+  br i1 %isnil, label %deref.throw, label %ok
+
+ok:
+  ret i32 0
+
+deref.throw:
+  call void @runtime.nilPanic(ptr undef), !dbg !5
+    #dbg_value(ptr %ctx, !6, !DIExpression(), !5)
+  unreachable
+}
+`
+	m, err := ir.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf strings.Builder
+	stripAbortCallsModule(m, &buf)
+	out := ir.Serialize(m)
+	if strings.Contains(out, "runtime.nilPanic") {
+		t.Errorf("panic call survived:\n%s", out)
+	}
+	if !strings.Contains(out, "@runtime.alloc(") {
+		t.Errorf("runtime call not on a panic path was removed:\n%s", out)
+	}
+	if !strings.Contains(out, "unreachable") {
+		t.Errorf("unreachable terminator was removed:\n%s", out)
+	}
+	if !strings.Contains(buf.String(), "stripped 1 call(s)") {
+		t.Errorf("diagnostic = %q", buf.String())
 	}
 }
 
