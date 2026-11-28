@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/kyleseneker/tinybpf/config"
+	"github.com/kyleseneker/tinybpf/internal/codegen"
 )
 
 // Config holds settings for project scaffolding.
@@ -53,6 +54,7 @@ func buildPlan(dir, bpfDir, program string) []plannedFile {
 		{filepath.Join(bpfDir, program+".go"), programGo(program)},
 		{filepath.Join(bpfDir, program+"_stub.go"), programStubGo()},
 		{filepath.Join(dir, "gen.go"), genGo(program)},
+		{filepath.Join(dir, "main.go"), mainGo(program)},
 		{filepath.Join(dir, "Makefile"), makefile(program)},
 	}
 }
@@ -99,29 +101,22 @@ func programGo(programName string) string {
 
 package main
 
-import "unsafe"
+import (
+	"unsafe"
 
-// bpfMapDef describes a BPF map. tinybpf rewrites this to BTF-compatible encoding.
-// Set Type to the BPF map type constant and fill in the remaining fields for your use case.
-// Common types: 1 (HASH), 2 (ARRAY), 5 (PERCPU_HASH), 27 (RINGBUF).
-type bpfMapDef struct {
-	Type       uint32
-	KeySize    uint32
-	ValueSize  uint32
-	MaxEntries uint32
-	MapFlags   uint32
-}
+	"github.com/kyleseneker/tinybpf/bpf"
+)
 
-// Declare a BPF helper as a function without a body, named bpf plus the helper's name in
-// camel case; tinybpf rewrites calls to it into kernel helper calls. See
-// docs/writing-go-for-ebpf.md for the supported helpers.
-func bpfGetCurrentPidTgid() uint64
+// events is a ring buffer map; tinybpf emits package-level bpf.MapDef variables as maps.
+var events = bpf.MapDef{Type: bpf.MapTypeRingbuf, MaxEntries: 1 << 24}
 
-// ` + programName + ` is the BPF program entry point.
-// Set the ELF section in tinybpf.json under build.programs.
+// ` + programName + ` is the BPF program entry point, attached to the execve tracepoint.
+// Change its ELF section in tinybpf.json under build.programs.
 //
 //export ` + programName + `
 func ` + programName + `(ctx unsafe.Pointer) int32 {
+	pid := uint32(bpf.GetCurrentPidTgid() >> 32)
+	bpf.RingbufOutput(unsafe.Pointer(&events), unsafe.Pointer(&pid), 4, 0)
 	return 0
 }
 
@@ -134,13 +129,92 @@ func programStubGo() string {
 	return `//go:build !tinygo
 
 package main
+
+func main() {}
 `
+}
+
+// mainGo returns the userspace command that loads the program, attaches it to the default section's tracepoint,
+// and prints each pid it reports; it uses the loader that tinybpf generate writes.
+func mainGo(programName string) string {
+	category, event := tracepointOf(defaultSection)
+	return `// Command ` + programName + ` loads the BPF program built from bpf/, attaches it to the ` + event + `
+// tracepoint, and prints the pid of each exec it reports. Run make build and make generate first; the
+// generated loader embeds build/` + programName + `.bpf.o.
+package main
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/cilium/ebpf/link"
+	"github.com/cilium/ebpf/ringbuf"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// run loads and attaches the program, then prints its events until interrupted.
+func run() error {
+	objs, err := Load()
+	if err != nil {
+		return err
+	}
+	defer objs.Close()
+
+	tp, err := link.Tracepoint("` + category + `", "` + event + `", objs.` + codegen.ExportedName(programName) + `, nil)
+	if err != nil {
+		return fmt.Errorf("attach tracepoint: %w", err)
+	}
+	defer func() { _ = tp.Close() }()
+
+	rd, err := ringbuf.NewReader(objs.Events)
+	if err != nil {
+		return fmt.Errorf("open ring buffer: %w", err)
+	}
+	defer func() { _ = rd.Close() }()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-stop
+		_ = rd.Close()
+	}()
+
+	fmt.Println("tracing execs; press Ctrl+C to stop")
+	for {
+		record, err := rd.Read()
+		if errors.Is(err, ringbuf.ErrClosed) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("read ring buffer: %w", err)
+		}
+		fmt.Printf("exec by pid %d\n", binary.NativeEndian.Uint32(record.RawSample))
+	}
+}
+`
+}
+
+// tracepointOf splits a tracepoint section such as "tracepoint/syscalls/sys_enter_execve" into its category and
+// event.
+func tracepointOf(section string) (string, string) {
+	parts := strings.SplitN(section, "/", 3)
+	return parts[1], parts[2]
 }
 
 // genGo returns a gen.go file with go:generate directives for tinybpf build and generate.
 func genGo(programName string) string {
 	return `//go:generate tinybpf build --verbose ./bpf
-//go:generate tinybpf generate build/` + programName + `.bpf.o
+//go:generate tinybpf generate --package main build/` + programName + `.bpf.o
 
 package main
 `
@@ -155,19 +229,22 @@ BPF_OBJ   := $(BUILD_DIR)/` + programName + `.bpf.o
 
 build: $(BPF_OBJ)
 
-$(BPF_OBJ): bpf/` + programName + `.go tinybpf.json | $(BUILD_DIR)
+# The build directory is made in the recipe: as a prerequisite it would be the phony build target.
+$(BPF_OBJ): bpf/` + programName + `.go tinybpf.json
+	mkdir -p $(BUILD_DIR)
 	tinybpf build --verbose ./bpf
 
 generate: $(BPF_OBJ)
-	tinybpf generate $(BPF_OBJ)
-
-$(BUILD_DIR):
-	mkdir -p $(BUILD_DIR)
+	tinybpf generate --package main $(BPF_OBJ)
 
 clean:
 	rm -rf $(BUILD_DIR)
 `
 }
+
+// defaultSection is the section a new project's program is built for: the execve tracepoint, which every kernel
+// has, so the scaffolded program loads and reports each exec's pid without changes.
+const defaultSection = "tracepoint/syscalls/sys_enter_execve"
 
 // projectConfig returns the tinybpf.json template for a new project.
 func projectConfig(programName string) string {
@@ -180,7 +257,7 @@ func projectConfig(programName string) string {
 	}{
 		Build: build{
 			Output:   "build/" + programName + ".bpf.o",
-			Programs: map[string]string{programName: programName},
+			Programs: map[string]string{programName: defaultSection},
 		},
 	}
 	data, _ := json.MarshalIndent(cfg, "", "  ")

@@ -406,6 +406,12 @@ func TestValidateRequiredFields(t *testing.T) {
 			cfg:  Config{Inputs: []string{"in.ll"}, Output: "out.o"},
 		},
 		{
+			name:      "section named after its program",
+			cfg:       Config{Inputs: []string{"in.ll"}, Output: "out.o", Sections: map[string]string{"my_probe": "my_probe"}},
+			wantStage: diag.StageInput,
+			wantErr:   "section of the same name",
+		},
+		{
 			name: "probe pair without program type passes",
 			cfg: Config{Inputs: []string{"in.ll"}, Output: "out.o", Sections: map[string]string{
 				"entry": "kprobe/do_unlinkat",

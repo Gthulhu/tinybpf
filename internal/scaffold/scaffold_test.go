@@ -25,25 +25,31 @@ func TestRun(t *testing.T) {
 			cfg: func(dir string) Config {
 				return Config{Dir: dir, Program: "xdp_filter"}
 			},
-			wantFiles: []string{"tinybpf.json", "bpf/xdp_filter.go", "bpf/xdp_filter_stub.go", "gen.go", "Makefile"},
+			wantFiles: []string{"tinybpf.json", "bpf/xdp_filter.go", "bpf/xdp_filter_stub.go", "gen.go", "main.go", "Makefile"},
 			wantStdout: []string{
 				"create tinybpf.json",
 				"create bpf/xdp_filter.go",
 				"create bpf/xdp_filter_stub.go",
 				"create gen.go",
+				"create main.go",
 				"create Makefile",
 			},
 			wantContain: map[string][]string{
+				"main.go": {
+					"package main",
+					"objs, err := Load()",
+					"objs.XdpFilter",
+				},
 				"tinybpf.json": {
 					`"output"`,
-					`"xdp_filter"`,
+					`"xdp_filter": "tracepoint/syscalls/sys_enter_execve"`,
 					`"programs"`,
 				},
 				"bpf/xdp_filter.go": {
 					"//go:build tinygo",
 					"package main",
-					"import \"unsafe\"",
-					"bpfMapDef",
+					`"github.com/kyleseneker/tinybpf/bpf"`,
+					"bpf.MapDef{",
 					"//export xdp_filter",
 					"func xdp_filter(ctx unsafe.Pointer) int32",
 					"func main() {}",
@@ -175,20 +181,22 @@ func TestBuildPlan(t *testing.T) {
 			dir:       "/proj",
 			bpfDir:    "/proj/bpf",
 			program:   "myprobe",
-			wantCount: 5,
+			wantCount: 6,
 			wantPaths: []string{
 				filepath.Join("/proj", "tinybpf.json"),
 				filepath.Join("/proj/bpf", "myprobe.go"),
 				filepath.Join("/proj/bpf", "myprobe_stub.go"),
 				filepath.Join("/proj", "gen.go"),
+				filepath.Join("/proj", "main.go"),
 				filepath.Join("/proj", "Makefile"),
 			},
 			wantContain: map[int]string{
 				0: `"myprobe"`,
 				1: "//export myprobe",
-				2: "//go:build !tinygo",
-				3: "//go:generate tinybpf build",
-				4: "tinybpf build",
+				2: "func main() {}",
+				3: "//go:generate tinybpf generate --package main",
+				4: `link.Tracepoint("syscalls", "sys_enter_execve", objs.Myprobe, nil)`,
+				5: "tinybpf build",
 			},
 		},
 	}

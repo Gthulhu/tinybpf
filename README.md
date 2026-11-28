@@ -41,6 +41,8 @@ The output is a standard BPF ELF object compatible with [`cilium/ebpf`](https://
 ```bash
 # Scaffold, build, and generate a typed loader
 mkdir my_probe && cd my_probe
+go mod init my_probe
+go get github.com/kyleseneker/tinybpf/bpf
 tinybpf init my_probe
 make build
 make generate
@@ -48,29 +50,27 @@ make generate
 
 `tinybpf init` writes the project skeleton (`tinybpf.json`, `bpf/<name>.go`,
 `bpf/<name>_stub.go`, `gen.go`, `Makefile`) into the current directory. The
-generated `bpf/my_probe.go` looks like this (trimmed):
+generated `bpf/my_probe.go` looks like this (trimmed). The `bpf` package declares the
+kernel's helpers, map definitions, and register layouts, as `bpf_helpers.h` and
+`bpf_tracing.h` do for C:
 
 ```go
 //go:build tinygo
 
 package main
 
-import "unsafe"
+import (
+    "unsafe"
 
-// bpfMapDef describes a BPF map. tinybpf rewrites this to BTF-compatible encoding.
-type bpfMapDef struct {
-    Type       uint32
-    KeySize    uint32
-    ValueSize  uint32
-    MaxEntries uint32
-    MapFlags   uint32
-}
+    "github.com/kyleseneker/tinybpf/bpf"
+)
 
-// bpf_get_current_pid_tgid, declared without a body; tinybpf rewrites calls to the helper.
-func bpfGetCurrentPidTgid() uint64
+var events = bpf.MapDef{Type: bpf.MapTypeRingbuf, MaxEntries: 1 << 24}
 
 //export my_probe
 func my_probe(ctx unsafe.Pointer) int32 {
+    pid := uint32(bpf.GetCurrentPidTgid() >> 32)
+    bpf.RingbufOutput(unsafe.Pointer(&events), unsafe.Pointer(&pid), 4, 0)
     return 0
 }
 

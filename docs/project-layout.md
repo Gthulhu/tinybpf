@@ -142,6 +142,7 @@ scripts/
   inner-test.sh            Guest-side BPF program load test invoked inside a virtme-ng VM (used by kernel-matrix.sh)
   kernel-matrix.sh         CO-RE, kprobe, fentry, and profile validation across kernel versions (used by CI)
   verify-examples.sh       Build, validate, and verifier-load every example (used by compat and verifier CI)
+  scaffold-smoke.sh        Build and run a tinybpf init project; it must report a known exec (used by E2E)
   check-doc-links.sh       Fail on broken relative Markdown links (used by CI)
 ```
 

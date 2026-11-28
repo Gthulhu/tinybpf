@@ -337,6 +337,14 @@ func validateRequiredFields(cfg *Config) error {
 		}
 	}
 
+	for fn, section := range cfg.Sections {
+		if section == fn {
+			return diag.Wrap(diag.StageInput,
+				fmt.Errorf("program %q is placed in a section of the same name, which llc cannot emit", fn),
+				"use the section of the program's BPF type, such as kprobe/<function> or tracepoint/<category>/<event>")
+		}
+	}
+
 	if cfg.ProgramType == "" {
 		cfg.ProgramType = InferProgramType(cfg.Sections)
 	}

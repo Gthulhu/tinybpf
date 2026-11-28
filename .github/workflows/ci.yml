@@ -55,6 +55,7 @@ jobs:
           bash -n scripts/e2e.sh
           bash -n scripts/check-doc-links.sh
           bash -n scripts/verify-examples.sh
+          bash -n scripts/scaffold-smoke.sh
 
       - name: Check documentation links
         run: bash scripts/check-doc-links.sh

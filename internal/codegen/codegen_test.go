@@ -29,9 +29,9 @@ func TestExportedName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
-			got := exportedName(tt.in)
+			got := ExportedName(tt.in)
 			if got != tt.want {
-				t.Errorf("exportedName(%q) = %q, want %q", tt.in, got, tt.want)
+				t.Errorf("ExportedName(%q) = %q, want %q", tt.in, got, tt.want)
 			}
 		})
 	}

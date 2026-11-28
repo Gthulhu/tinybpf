@@ -73,13 +73,13 @@ tinybpf init <name>
 
 Generates (in the current directory):
 
-- `tinybpf.json` -- build config with output path and program-to-section mapping
-- `bpf/<name>.go` -- BPF program with map definition, helper declaration, and exported entry point
+- `tinybpf.json` -- build config with output path and program-to-section mapping; the program is attached to the `tracepoint/syscalls/sys_enter_execve` tracepoint until you change it
+- `bpf/<name>.go` -- BPF program, using the `bpf` package, with a ring buffer map and an exported entry point
 - `bpf/<name>_stub.go` -- `//go:build !tinygo` stub for IDE compatibility
 - `gen.go` -- `go:generate` directives for `tinybpf build` and `tinybpf generate`
 - `Makefile` -- defines `build`, `generate`, and `clean` targets that drive `tinybpf build` and `tinybpf generate`
 
-`init` writes into the current directory and refuses to overwrite an existing file. No additional flags.
+`init` writes into the current directory and refuses to overwrite an existing file. No additional flags. Run it in a Go module that requires `github.com/kyleseneker/tinybpf` (`go mod init`, then `go get github.com/kyleseneker/tinybpf/bpf`).
 
 ---
 

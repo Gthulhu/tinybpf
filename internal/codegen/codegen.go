@@ -115,8 +115,8 @@ func Generate(pkg string, info *ELFInfo, embedPath string) ([]byte, error) {
 	return src, nil
 }
 
-// exportedName converts a snake_case symbol name to PascalCase.
-func exportedName(s string) string {
+// ExportedName converts a snake_case symbol name to the PascalCase field name tinybpf generate gives it.
+func ExportedName(s string) string {
 	var b strings.Builder
 	for _, part := range strings.Split(s, "_") {
 		if part == "" {
@@ -136,7 +136,7 @@ func exportedName(s string) string {
 func checkNameCollisions(info *ELFInfo) error {
 	seen := make(map[string]string)
 	for _, name := range slices.Concat(info.Programs, info.Maps, info.Variables) {
-		exported := exportedName(name)
+		exported := ExportedName(name)
 		if prev, ok := seen[exported]; ok {
 			return fmt.Errorf("name collision: %q and %q both map to %q", prev, name, exported)
 		}
@@ -176,7 +176,7 @@ func writeProgramsStruct(b *strings.Builder, programs []string) {
 	fmt.Fprintf(b, "// Programs contains all BPF programs.\n")
 	fmt.Fprintf(b, "type Programs struct {\n")
 	for _, name := range programs {
-		fmt.Fprintf(b, "\t%s *ebpf.Program `ebpf:\"%s\"`\n", exportedName(name), name)
+		fmt.Fprintf(b, "\t%s *ebpf.Program `ebpf:\"%s\"`\n", ExportedName(name), name)
 	}
 	fmt.Fprintf(b, "}\n\n")
 }
@@ -185,7 +185,7 @@ func writeMapsStruct(b *strings.Builder, maps []string) {
 	fmt.Fprintf(b, "// Maps contains all BPF maps.\n")
 	fmt.Fprintf(b, "type Maps struct {\n")
 	for _, name := range maps {
-		fmt.Fprintf(b, "\t%s *ebpf.Map `ebpf:\"%s\"`\n", exportedName(name), name)
+		fmt.Fprintf(b, "\t%s *ebpf.Map `ebpf:\"%s\"`\n", ExportedName(name), name)
 	}
 	fmt.Fprintf(b, "}\n\n")
 }
@@ -209,7 +209,7 @@ func writeSpecFields(b *strings.Builder, typeName, doc, kind string, names []str
 	fmt.Fprintf(b, "// %s contains %s.\n", typeName, doc)
 	fmt.Fprintf(b, "type %s struct {\n", typeName)
 	for _, name := range names {
-		fmt.Fprintf(b, "\t%s *ebpf.%s `ebpf:\"%s\"`\n", exportedName(name), kind, name)
+		fmt.Fprintf(b, "\t%s *ebpf.%s `ebpf:\"%s\"`\n", ExportedName(name), kind, name)
 	}
 	fmt.Fprintf(b, "}\n\n")
 }
@@ -266,8 +266,8 @@ func writeProgramsClose(b *strings.Builder, programs []string) {
 	fmt.Fprintf(b, "// Close releases all programs.\n")
 	fmt.Fprintf(b, "func (p *Programs) Close() {\n")
 	for _, name := range programs {
-		fmt.Fprintf(b, "\tif p.%s != nil {\n", exportedName(name))
-		fmt.Fprintf(b, "\t\t_ = p.%s.Close()\n", exportedName(name))
+		fmt.Fprintf(b, "\tif p.%s != nil {\n", ExportedName(name))
+		fmt.Fprintf(b, "\t\t_ = p.%s.Close()\n", ExportedName(name))
 		fmt.Fprintf(b, "\t}\n")
 	}
 	fmt.Fprintf(b, "}\n\n")
@@ -277,8 +277,8 @@ func writeMapsClose(b *strings.Builder, maps []string) {
 	fmt.Fprintf(b, "// Close releases all maps.\n")
 	fmt.Fprintf(b, "func (m *Maps) Close() {\n")
 	for _, name := range maps {
-		fmt.Fprintf(b, "\tif m.%s != nil {\n", exportedName(name))
-		fmt.Fprintf(b, "\t\t_ = m.%s.Close()\n", exportedName(name))
+		fmt.Fprintf(b, "\tif m.%s != nil {\n", ExportedName(name))
+		fmt.Fprintf(b, "\t\t_ = m.%s.Close()\n", ExportedName(name))
 		fmt.Fprintf(b, "\t}\n")
 	}
 	fmt.Fprintf(b, "}\n")
