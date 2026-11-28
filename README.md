@@ -176,9 +176,7 @@ See the [`Request`](https://pkg.go.dev/github.com/kyleseneker/tinybpf#Request) d
 | CGo dependency | No | No | No |
 | Type-safe loader codegen | Yes | Yes | Yes |
 | Loader library | cilium/ebpf | cilium/ebpf | aya |
-| Maturity | Experimental 0.x [^1] | Mature | Mature |
-
-[^1]: `tinybpf` is solo-maintained and 0.x; `bpf2go` and `aya` are widely used in production.
+| Maturity | Experimental (0.x, solo-maintained) | Mature, widely used in production | Mature, widely used in production |
 
 `tinybpf` is for teams that want to write eBPF in Go instead of maintaining a C/Go split.
 
