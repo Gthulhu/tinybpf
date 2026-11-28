@@ -82,4 +82,4 @@ See [Troubleshooting](../../docs/troubleshooting.md) for general guidance.
 
 ## Status
 
-tinybpf's kfunc support is limited to extern preservation and prefix stripping (see the transform passes under `internal/transform/`). The compiled ELF relies on the loader's BTF-based kfunc resolution. This example is the first end-to-end validation of that path.
+tinybpf preserves kfunc externs and strips the `bpfKfunc` prefix during the IR transform, then adds an extern `FUNC` entry for each kfunc (copied from the build host's kernel BTF) plus the `.ksyms` `DATASEC` that libbpf requires. Build on the Linux host you load on, or one with a compatible kernel. The CI Verifier workflow loads this example with `bpftool` (libbpf).

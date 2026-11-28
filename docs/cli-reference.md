@@ -196,7 +196,7 @@ accepts `-h` / `--help`.
 | `--cpu` | | `v3` | BPF CPU version for `llc -mcpu` |
 | `--opt-profile` | | `default` | Optimization profile: `conservative`, `default`, `aggressive`, `verifier-safe` |
 | `--pass-pipeline` | | | Explicit `opt` pass pipeline (overrides profile) |
-| `--btf` | | `false` | Inject BTF via `pahole` |
+| `--btf` | | `false` | Generate `.BTF` with `pahole` if `llc` did not emit one (it does whenever the IR has debug info) |
 | `--verbose` | `-v` | `false` | Print each pipeline stage |
 | `--timeout` | | `30s` | Per-stage timeout |
 | `--dump-ir` | | `false` | Write intermediate IR after each transform pass |

@@ -11,10 +11,11 @@ graph TD
     C --> D["IR Transform<br>8-pass AST rewrite"]
     D --> E["opt<br>apply optimization pass pipeline"]
     E --> F["llc -march=bpf<br>BPF code generation"]
-    F --> G{"BTF enabled?"}
+    F --> G{"--btf and no .BTF?"}
     G -- yes --> H["pahole -J<br>BTF injection"]
-    G -- no --> I["ELF validation<br>verify ELF64, EM_BPF, sections, symbols"]
-    H --> I
+    G -- no --> K["kfunc BTF augmentation<br>extern FUNCs + .ksyms"]
+    H --> K
+    K --> I["ELF validation<br>verify ELF64, EM_BPF, sections, symbols"]
     I --> J["bpf.o"]
 ```
 
@@ -30,19 +31,22 @@ graph TD
 | Finalize + BTF | `04-codegen.o` | output ELF (with optional `.BTF` and kfunc augmentation) | No | `finalize` / `btf` |
 | ELF validate | output ELF | *(validation only)* | No | `elf-validate` |
 
-Finalize copies the codegen object to the output path; when `--btf` is set,
-the same step then runs `pahole -J` and the kfunc BTF augmentation in place
-on that output object (`internal/pipeline/pipeline.go`'s `finalizeOutput`).
+Finalize copies the codegen object to the output path, then edits BTF in
+place on that object (`internal/pipeline/pipeline.go`'s `finalizeOutput`).
 There is no separate Finalize stage between codegen and BTF.
 
-When `--btf` is enabled, after `pahole -J` writes the initial `.BTF` section,
-`tinybpf` scans the ELF for undefined `FUNC` symbols (kfunc externs) and adds
-matching `FUNC` entries copied from the kernel's `vmlinux` BTF. pahole derives
-BTF from DWARF, which TinyGo does not emit for extern-only declarations, so
-without this step libbpf cannot resolve the kfunc at load time. The kernel BTF
-is read from `/sys/kernel/btf/vmlinux`; on hosts where it is unavailable
-(e.g. macOS), the augmentation step logs a notice and is skipped. See
-`internal/pipeline/btf.go:88-200` for the implementation.
+`llc` already emits `.BTF` and `.BTF.ext` from the IR's debug info, including
+the `.maps` `DATASEC` that libbpf reads map definitions from. `--btf` runs
+`pahole -J` only when that section is missing, because pahole would replace
+it with DWARF-derived BTF that lacks the `DATASEC`.
+
+kfunc augmentation always runs: `tinybpf` scans the ELF for undefined function
+symbols (kfunc externs), adds an extern `FUNC` for each, copied from the
+kernel's `vmlinux` BTF, and lists them in a `.ksyms` `DATASEC`. TinyGo emits no
+debug info for extern-only declarations, so without this step libbpf and
+cilium/ebpf cannot resolve the kfunc. The kernel BTF is read from
+`/sys/kernel/btf/vmlinux`; on hosts where it is unavailable (e.g. macOS), the
+step logs a notice and is skipped. See `internal/pipeline/btf.go`.
 
 ### Cache keys
 

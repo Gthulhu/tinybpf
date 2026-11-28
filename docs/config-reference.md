@@ -29,7 +29,7 @@ tinybpf build --config path/to/tinybpf.json ./bpf
     "custom_passes": ["inline", "dce"]
   },
   "toolchain": {
-    "llvm_dir": "/usr/lib/llvm-20/bin",
+    "llvm_dir": "/usr/lib/llvm-22/bin",
     "tinygo": "/usr/local/bin/tinygo"
   }
 }
@@ -44,7 +44,7 @@ All fields are optional.
 | Output | `output` | string | `"bpf.o"` | Output ELF path |
 | CPU | `cpu` | string | `"v3"` | BPF CPU version for `llc -mcpu` |
 | Optimization profile | `opt_profile` | string | `"default"` | Named optimization profile |
-| BTF | `btf` | bool (optional) | `false` | Enable BTF injection via `pahole`. Omit to inherit CLI default. |
+| BTF | `btf` | bool (optional) | `false` | Generate `.BTF` with `pahole` when `llc` did not emit one. Omit to inherit CLI default. |
 | Cache | `cache` | bool (optional) | `true` | Enable content-addressed build cache. Omit to inherit CLI default. |
 | Timeout | `timeout` | string | `"30s"` | Per-stage timeout (Go duration format) |
 | Programs | `programs` | map[string]string | | Program function name to ELF section mapping |
@@ -125,7 +125,7 @@ function(sroa, early-cse<memssa>, instcombine,
 For each LLVM tool, the resolution order is:
 
 1. Explicit tool field (e.g. `toolchain.llvm_link`)
-2. `toolchain.llvm_dir` + tool basename (e.g. `/usr/lib/llvm-20/bin/llvm-link`)
+2. `toolchain.llvm_dir` + tool basename (e.g. `/usr/lib/llvm-22/bin/llvm-link`)
 3. `PATH` lookup
 
 TinyGo resolution: `toolchain.tinygo` > `tinygo` on `PATH`.

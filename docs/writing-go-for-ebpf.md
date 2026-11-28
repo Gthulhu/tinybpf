@@ -458,21 +458,21 @@ The transform pipeline preserves kfunc extern declarations (instead of rewriting
 
 ### Build requirements for kfuncs
 
-- **Pass `--btf`.** TinyGo does not emit DWARF for extern-only declarations, so
-  `pahole -J` cannot generate `FUNC` entries for kfuncs. With `--btf`,
-  `tinybpf` augments the `.BTF` section with the missing `FUNC` entries; without
-  `--btf`, the `.BTF` section is absent entirely and libbpf will fail kfunc
-  resolution at load time.
+- **No flag needed.** `llc` emits `.BTF` from TinyGo's debug info, but TinyGo
+  emits no debug info for extern-only declarations, so the kfuncs themselves
+  are missing. `tinybpf` adds an extern `FUNC` entry for each kfunc, copied
+  from the kernel's BTF, and lists them in a `.ksyms` `DATASEC` as clang does.
+  libbpf refuses to open an object without both.
 - **Build on Linux.** Kfunc augmentation reads the kernel's BTF from
-  `/sys/kernel/btf/vmlinux` (`internal/pipeline/btf.go:88-92`). On macOS or
-  any host without that file, augmentation is silently skipped and the
-  resulting object will not load on a Linux target that expects the kfunc.
+  `/sys/kernel/btf/vmlinux`. On macOS or any host without that file,
+  augmentation is skipped (with a notice under `--verbose`) and the resulting
+  object will not load on a Linux target that expects the kfunc.
 
 ## Known limitations
 
 ### Build / host limits
 
-- **LLVM version must be >= TinyGo's bundled LLVM.** TinyGo 0.40.x bundles LLVM 20. See [LLVM version mismatch](troubleshooting.md#llvm-version-mismatch) for distro-specific install notes (e.g. Ubuntu 24.04 ships LLVM 18 by default).
+- **LLVM version must be >= TinyGo's bundled LLVM.** TinyGo 0.44.x bundles LLVM 22 (0.40.x bundles LLVM 20). See [LLVM version mismatch](troubleshooting.md#llvm-version-mismatch) for distro-specific install notes (e.g. Ubuntu 24.04 ships LLVM 18 by default).
 - **macOS: compile only.** The build pipeline works on macOS, but loading programs into the kernel requires Linux.
 
 ### Design limits

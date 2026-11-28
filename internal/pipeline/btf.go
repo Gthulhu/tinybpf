@@ -17,8 +17,18 @@ import (
 	"github.com/kyleseneker/tinybpf/internal/llvm"
 )
 
-// injectBTF runs pahole -J on the output object to embed BTF type information.
+// injectBTF runs pahole -J on the output object to embed BTF type information,
+// unless llc already emitted a .BTF section. llc generates BTF from the IR's debug
+// info, consistent with .BTF.ext and including the .maps DATASEC; pahole -J would
+// replace it with DWARF-derived BTF that lacks that DATASEC, and libbpf then
+// refuses to open the object ("DATASEC '.maps' not found").
 func injectBTF(ctx context.Context, cfg Config, tools llvm.Tools) error {
+	if spec, err := loadELFBTFSection(cfg.Output); err == nil && spec != nil {
+		if cfg.Verbose && cfg.Stdout != nil {
+			fmt.Fprintln(cfg.Stdout, "[btf] .BTF already present (emitted by llc from debug info); skipping pahole -J")
+		}
+		return nil
+	}
 	if tools.Pahole == "" {
 		return diag.Wrap(diag.StageBTF, fmt.Errorf("pahole not found"),
 			"install pahole or pass --pahole when using --btf")
@@ -57,8 +67,8 @@ func (rc *runContext) injectKfuncBTF() error {
 		return diag.Wrap(diag.StageBTF, err, "read .BTF section from ELF")
 	}
 	if progSpec == nil {
-		return diag.Wrap(diag.StageBTF, fmt.Errorf("no .BTF section"),
-			"pass --btf so pahole emits an initial BTF section that kfunc resolution can augment")
+		return diag.Wrap(diag.StageBTF, fmt.Errorf("object calls kfuncs %v but has no .BTF section", kfuncs),
+			"llc emits .BTF from debug info; build without stripping debug info (TinyGo emits it unless -no-debug is set), or pass --btf to generate it with pahole")
 	}
 	builder, added, err := buildAugmentedBTF(progSpec, kernelSpec, kfuncs)
 	if err != nil {

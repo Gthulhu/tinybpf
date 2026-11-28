@@ -298,11 +298,10 @@ func (rc *runContext) finalizeOutput() error {
 		if err := injectBTF(rc.ctx, rc.cfg, rc.tools); err != nil {
 			return err
 		}
-		if err := rc.injectKfuncBTF(); err != nil {
-			return err
-		}
 	}
-	return nil
+	// kfunc externs must be described in BTF for libbpf or cilium/ebpf to resolve them,
+	// whether or not --btf was requested; this is a no-op for objects without kfuncs.
+	return rc.injectKfuncBTF()
 }
 
 // setupDumpIR creates the dump-ir directory when --dump-ir is enabled

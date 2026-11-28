@@ -273,3 +273,36 @@ func TestInjectKfuncBTF(t *testing.T) {
 	}
 	requireKsyms(t, obj, kfunc)
 }
+
+// TestInjectBTFKeepsLLCBTF guards against pahole -J replacing llc's .BTF, which drops the
+// .maps DATASEC and makes libbpf refuse the object.
+func TestInjectBTFKeepsLLCBTF(t *testing.T) {
+	objcopy := lookPathOrSkip(t, "llvm-objcopy")
+	dir := t.TempDir()
+	obj := filepath.Join(dir, "prog.o")
+	if err := os.WriteFile(obj, testutil.MinimalBPFELF(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addBTFSection(t, objcopy, obj, progFunc)
+	before, err := os.ReadFile(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pahole := testutil.MakeFakeTool(t, dir, "pahole", "echo 'pahole must not run' >&2\nexit 1\n")
+	var stdout bytes.Buffer
+	cfg := Config{Output: obj, Timeout: 10 * time.Second, Verbose: true, Stdout: &stdout}
+	if err := injectBTF(context.Background(), cfg, llvm.Tools{Pahole: pahole}); err != nil {
+		t.Fatalf("injectBTF ran pahole on an object that already has .BTF: %v", err)
+	}
+	after, err := os.ReadFile(obj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Error("object changed although .BTF was already present")
+	}
+	if !strings.Contains(stdout.String(), "skipping pahole") {
+		t.Errorf("expected skip notice, got %q", stdout.String())
+	}
+}

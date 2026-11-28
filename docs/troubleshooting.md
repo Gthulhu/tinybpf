@@ -172,15 +172,17 @@ exact path being written.
 failed.
 
 **Common causes:**
-- `pahole` is missing or older than the version that supports `-J`. Run
-  `tinybpf doctor` to confirm.
-- `--btf` was passed but the input IR has no DWARF (TinyGo emits DWARF for
-  user code only; extern-only declarations are augmented separately, see
-  [kfunc not found](#kfunc-not-found-in-kernel-btf)).
+- The program calls kfuncs but the object has no `.BTF` section. `llc` emits
+  it from debug info, so this means debug info was stripped (for example
+  TinyGo's `-no-debug`).
+- `--btf` was passed, the object had no `.BTF`, and `pahole` is missing or
+  older than the version that supports `-J`. Run `tinybpf doctor` to confirm.
+- A kfunc is missing from the kernel's BTF, see
+  [kfunc not found](#kfunc-not-found-in-kernel-btf).
 - Building on a host without `/sys/kernel/btf/vmlinux` (macOS): kfunc
-  augmentation is skipped silently and produces a notice in `--verbose`.
+  augmentation is skipped and produces a notice in `--verbose`.
 
-**Fix:** Install or upgrade `pahole`, or build on a Linux host with
+**Fix:** Keep debug info in the build, or build on a Linux host with
 `CONFIG_DEBUG_INFO_BTF=y` if you need kfunc resolution at load time.
 
 ### Stage `elf-validate` -- ELF_VALIDATION_FAILED
