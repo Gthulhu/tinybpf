@@ -200,19 +200,25 @@ else
   echo "[6/7] Running tracer with tracepoint attach..."
   TRACER_LOG="${LOG_DIR}/tracer.log"
 
-  (
-    cd "${REPO_ROOT}/examples/tracepoint-connect" && \
-    timeout 15 go run ./cmd/tracer --object "${OBJ}"
-  ) > "${TRACER_LOG}" 2>&1 &
+  # Build first and wait for the attach message: `go run` compiles inside the
+  # timeout, and on a cold runner that outlasted a fixed sleep, so the traffic
+  # below was sent before the tracepoint was attached.
+  TRACER_BIN="${BUILD_DIR}/tracer"
+  (cd "${REPO_ROOT}/examples/tracepoint-connect" && go build -o "${TRACER_BIN}" ./cmd/tracer)
+  timeout 30 "${TRACER_BIN}" --object "${OBJ}" > "${TRACER_LOG}" 2>&1 &
   TRACER_PID=$!
 
-  sleep 3
+  for _ in $(seq 1 100); do
+    grep -q "attached" "${TRACER_LOG}" 2>/dev/null && break
+    kill -0 "${TRACER_PID}" 2>/dev/null || break
+    sleep 0.1
+  done
 
   # Generate outbound IPv4 TCP traffic.
   curl -4 -m 5 -sS http://example.com > /dev/null 2>&1 || true
   curl -4 -m 5 -sS http://one.one.one.one > /dev/null 2>&1 || true
 
-  sleep 3
+  sleep 2
   kill "${TRACER_PID}" 2>/dev/null || true
   wait "${TRACER_PID}" 2>/dev/null || true
 
