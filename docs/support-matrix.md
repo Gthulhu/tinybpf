@@ -6,7 +6,7 @@ Tested versions for `tinybpf`. This page is the canonical prerequisites list; ot
 
 | Dependency | Versions | Required | Purpose |
 |------------|----------|----------|---------|
-| Go | 1.24.x, 1.25.x | Yes | Build `tinybpf` and userspace loaders |
+| Go | 1.25.x | Yes | Build `tinybpf` and userspace loaders |
 | TinyGo | 0.40.x [^tinygo-patch] | Yes | Compile Go to LLVM IR (bundles LLVM 20) |
 | `llvm-link` | 20, 21, 22 | Yes | Link IR modules |
 | `opt` | 20, 21, 22 | Yes | Optimization pass pipeline |

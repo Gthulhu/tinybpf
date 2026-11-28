@@ -25,8 +25,12 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - All examples use `LoadAndAssign` with typed structs; READMEs standardized
 - Documented iterator programs as unsupported; `--program-type iter` and `iter/` sections now produce an explicit error
 - CI shrunk to a single PR-gating lane (Linux amd64, Go 1.25, LLVM 20) plus lint and examples; the full compatibility matrix (Go 1.24/1.25 × LLVM 20/21/22 × amd64/arm64, macOS, fuzz, bench) moved to a new weekly `compat.yml` workflow
+- Bumped `github.com/cilium/ebpf` to v0.22.0 in the root module; minimum Go is now 1.25
+- CI runners pinned to `ubuntu-24.04` (`ubuntu-latest` moved to 26.04, which apt.llvm.org does not serve for LLVM 20)
 
 ### Fixed
+- Programs with more than one map: every map got the first map's type, key/value size, and max entries. TinyGo emits one shared `bpfMapDef` debug type, and the map BTF pass rewrote it in place. Each map now gets its own BTF struct
+- Transform-stage cache entries survived tinybpf upgrades; the key now includes a fingerprint of the tinybpf executable
 - CO-RE field offset computation accounts for struct alignment padding
 - Misc docs and Makefile path fixes
 - Attribute groups emptied by stripping now retain `nounwind` so `opt` accepts them

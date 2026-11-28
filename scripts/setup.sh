@@ -89,7 +89,7 @@ setup_linux() {
     *) echo "error: unsupported architecture: $ARCH" >&2; exit 1 ;;
   esac
 
-  GO_VERSION="1.24.5"
+  GO_VERSION="1.25.9"
   TINYGO_VERSION="0.40.1"
   # Must be >= TinyGo's bundled LLVM major version. TinyGo 0.40.x ships LLVM 20.
   LLVM_VERSION="20"

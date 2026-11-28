@@ -69,7 +69,7 @@ jobs:
         # matrix, so this audit stays honest even though PRs only run one cell.
         run: |
           status=0
-          for gv in 1.24 1.25; do
+          for gv in 1.25; do
             if ! grep -q "${gv}" docs/support-matrix.md; then
               echo "::error::Go ${gv}.x tested in CI but not in docs/support-matrix.md"
               status=1
@@ -84,7 +84,7 @@ jobs:
           exit $status
 
   # Single PR-gating test lane: Linux amd64 + Go 1.25 + LLVM 20.
-  # Everything that used to fan out (Go 1.24, LLVM 21/22, arm64, macOS) runs
+  # Everything that used to fan out (LLVM 21/22, arm64, macOS) runs
   # weekly in compat.yml. This catches ~all real breakage with ~1/15 the cost.
   test:
     runs-on: ubuntu-24.04
