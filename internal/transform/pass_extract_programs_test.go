@@ -80,6 +80,118 @@ func TestExtractProgramsModule(t *testing.T) {
 	}
 }
 
+const subprogramIR = `@callback = global ptr @timer_fn
+@main.unusedVar = global ptr @dead_fn
+
+define i32 @entry(ptr %ctx) {
+entry:
+  %v = call i32 @main.worker(ptr undef)
+  call void @"main.(*event).fill"(ptr %ctx, ptr undef)
+  call void @runtime.nilPanic(ptr undef)
+  ret i32 %v
+}
+
+define internal i32 @main.worker(ptr %context) {
+entry:
+  %v = call i32 @main.nested(ptr undef)
+  ret i32 %v
+}
+
+define internal i32 @main.nested(ptr %context) {
+entry:
+  ret i32 1
+}
+
+define internal void @"main.(*event).fill"(ptr %e, ptr %context) {
+entry:
+  ret void
+}
+
+define internal i32 @timer_fn(ptr %context) {
+entry:
+  ret i32 0
+}
+
+define internal i32 @dead_fn(ptr %context) {
+entry:
+  ret i32 0
+}
+
+define internal i32 @main.unused(ptr %context) {
+entry:
+  ret i32 0
+}
+
+define void @runtime.nilPanic(ptr %context) {
+entry:
+  ret void
+}
+
+define i32 @other_prog(ptr %ctx) {
+entry:
+  ret i32 0
+}
+`
+
+func TestExtractProgramsKeepsSubprograms(t *testing.T) {
+	tests := []struct {
+		name         string
+		programs     []string
+		wantPrograms []string
+		wantText     []string
+		wantRemoved  []string
+	}{
+		{
+			name:         "explicit program keeps reachable user functions",
+			programs:     []string{"entry"},
+			wantPrograms: []string{"entry"},
+			wantText:     []string{"main.worker", "main.nested", "main.(*event).fill", "timer_fn", "dead_fn"},
+			wantRemoved:  []string{"main.unused", "runtime.nilPanic", "other_prog"},
+		},
+		{
+			name:         "auto-detect skips internal functions",
+			wantPrograms: []string{"entry", "other_prog"},
+			wantText:     []string{"main.worker", "main.nested", "main.(*event).fill", "timer_fn", "dead_fn"},
+			wantRemoved:  []string{"main.unused", "runtime.nilPanic"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := ir.Parse(subprogramIR)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := extractProgramsModule(m, tt.programs, false, &bytes.Buffer{}); err != nil {
+				t.Fatal(err)
+			}
+			checkSelection(t, m, tt.wantPrograms, tt.wantText, tt.wantRemoved)
+		})
+	}
+}
+
+func checkSelection(t *testing.T, m *ir.Module, programs, text, removed []string) {
+	t.Helper()
+	byName := map[string]*ir.Function{}
+	for _, fn := range m.Functions {
+		byName[fn.Name] = fn
+	}
+	for _, name := range programs {
+		if fn := byName[name]; fn == nil || fn.Removed || fn.Section != "" {
+			t.Errorf("program %s: want kept with no section yet, got %+v", name, fn)
+		}
+	}
+	for _, name := range text {
+		if fn := byName[name]; fn == nil || fn.Removed || fn.Section != ".text" {
+			t.Errorf("subprogram %s: want kept in .text, got %+v", name, fn)
+		}
+	}
+	for _, name := range removed {
+		if fn := byName[name]; fn == nil || !fn.Removed {
+			t.Errorf("%s: want removed", name)
+		}
+	}
+}
+
 func TestBuildProgramSet(t *testing.T) {
 	tests := []struct {
 		name     string

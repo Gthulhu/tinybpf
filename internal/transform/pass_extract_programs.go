@@ -3,20 +3,33 @@ package transform
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/kyleseneker/tinybpf/internal/ir"
 )
 
-// extractProgramsModule keeps only the specified BPF program functions and removes runtime functions.
+// extractProgramsModule keeps the BPF programs and the user functions they reference, and removes the rest.
 func extractProgramsModule(m *ir.Module, programNames []string, verbose bool, w io.Writer) error {
 	programSet, err := buildProgramSet(m, programNames)
 	if err != nil {
 		return err
 	}
+	subprograms := collectSubprograms(m, programSet)
+	logProgramSelection(w, programNames, programSet, subprograms, verbose)
+	applyProgramSelection(m, programSet, subprograms)
+	markRuntimeGlobalsRemoved(m)
+	return nil
+}
+
+// logProgramSelection reports kept programs and subprograms, and warns when several programs were auto-detected.
+func logProgramSelection(w io.Writer, programNames []string, programSet, subprograms map[string]bool, verbose bool) {
 	if verbose {
 		for name := range programSet {
 			fmt.Fprintf(w, "[transform] keeping program: %s\n", name)
+		}
+		for name := range subprograms {
+			fmt.Fprintf(w, "[transform] keeping subprogram: %s\n", name)
 		}
 	}
 	if len(programNames) == 0 && len(programSet) > 1 {
@@ -27,8 +40,19 @@ func extractProgramsModule(m *ir.Module, programNames []string, verbose bool, w 
 		fmt.Fprintf(w, "[transform] auto-detected %d programs: %v (use --programs to select explicitly)\n",
 			len(names), names)
 	}
+}
+
+// applyProgramSelection places subprograms in .text and removes functions that are neither programs nor subprograms.
+func applyProgramSelection(m *ir.Module, programSet, subprograms map[string]bool) {
 	for _, fn := range m.Functions {
-		if !programSet[fn.Name] {
+		switch {
+		case programSet[fn.Name]:
+		case subprograms[fn.Name]:
+			if fn.Section == "" {
+				fn.Section = ".text"
+				fn.Modified = true
+			}
+		default:
 			fn.Removed = true
 		}
 	}
@@ -38,8 +62,6 @@ func extractProgramsModule(m *ir.Module, programNames []string, verbose bool, w 
 			entry.Removed = true
 		}
 	}
-	markRuntimeGlobalsRemoved(m)
-	return nil
 }
 
 // buildProgramSet resolves which functions to keep based on explicit names or auto-detection.
@@ -67,7 +89,7 @@ func buildProgramSet(m *ir.Module, programNames []string) (map[string]bool, erro
 	} else {
 		metaByID := metadataByID(m)
 		for _, fn := range m.Functions {
-			if !isRuntimeFuncInModule(fn, metaByID) {
+			if !isRuntimeFuncInModule(fn, metaByID) && !hasLocalLinkage(fn) {
 				programSet[fn.Name] = true
 			}
 		}
@@ -80,6 +102,59 @@ func buildProgramSet(m *ir.Module, programNames []string) (map[string]bool, erro
 		return nil, fmt.Errorf("no program functions found among: %v", names)
 	}
 	return programSet, nil
+}
+
+// hasLocalLinkage reports whether fn has internal or private linkage, as TinyGo gives non-exported functions.
+func hasLocalLinkage(fn *ir.Function) bool {
+	rest := strings.TrimPrefix(strings.TrimSpace(fn.Raw), "define ")
+	return strings.HasPrefix(rest, "internal ") || strings.HasPrefix(rest, "private ")
+}
+
+// reGlobalRef matches an @-reference to a global symbol, quoted or bare.
+var reGlobalRef = regexp.MustCompile(`@(?:"([^"]+)"|([-a-zA-Z$._][-a-zA-Z$._0-9]*))`)
+
+// collectSubprograms returns the non-runtime functions reachable from programs or user globals.
+func collectSubprograms(m *ir.Module, programs map[string]bool) map[string]bool {
+	metaByID := metadataByID(m)
+	byName := make(map[string]*ir.Function, len(m.Functions))
+	for _, fn := range m.Functions {
+		byName[fn.Name] = fn
+	}
+	subprograms := make(map[string]bool)
+	queue := make([]string, 0, len(programs))
+	for name := range programs {
+		queue = append(queue, name)
+	}
+	visit := func(text string) {
+		for _, mat := range reGlobalRef.FindAllStringSubmatch(text, -1) {
+			ref := mat[1] + mat[2]
+			fn, ok := byName[ref]
+			if !ok || programs[ref] || subprograms[ref] || isRuntimeFuncInModule(fn, metaByID) {
+				continue
+			}
+			subprograms[ref] = true
+			queue = append(queue, ref)
+		}
+	}
+	for _, g := range m.Globals {
+		if !isRuntimeGlobal(g.Name) {
+			visit(g.Initializer)
+		}
+	}
+	for len(queue) > 0 {
+		fn := byName[queue[0]]
+		queue = queue[1:]
+		if fn == nil {
+			continue
+		}
+		ir.EnsureBlocks(fn)
+		for _, block := range fn.Blocks {
+			for _, inst := range block.Instructions {
+				visit(inst.Raw)
+			}
+		}
+	}
+	return subprograms
 }
 
 // markRuntimeGlobalsRemoved flags runtime-internal globals for removal.
