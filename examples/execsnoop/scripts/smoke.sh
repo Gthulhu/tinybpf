@@ -14,6 +14,7 @@ fi
 
 "${SCRIPT_DIR}/build.sh"
 (cd "${EXAMPLE_DIR}" && go build -o "${BUILD_DIR}/execsnoop" ./cmd/execsnoop)
+sysctl -qw kernel.bpf_stats_enabled=1 || true
 
 "${BUILD_DIR}/execsnoop" --object "${BUILD_DIR}/execsnoop.bpf.o" >"${LOG_FILE}" 2>&1 &
 TRACER_PID=$!
@@ -40,4 +41,10 @@ fi
 echo "smoke failed: no line matching '${WANT}'" >&2
 echo "--- execsnoop output ---" >&2
 sed -n '1,40p' "${LOG_FILE}" >&2
+if command -v bpftool >/dev/null; then
+  echo "--- diagnostics (nproc=$(nproc)) ---" >&2
+  bpftool prog show 2>/dev/null | grep -A2 -E 'execve_(enter|exit)' >&2 || true
+  bpftool map show 2>/dev/null | grep -A1 -E 'name (execs|events)' >&2 || true
+  bpftool map dump name execs 2>/dev/null | grep -c key >&2 || true
+fi
 exit 1
