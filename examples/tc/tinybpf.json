@@ -1,0 +1,8 @@
+{
+  "build": {
+    "output": "build/tc.bpf.o",
+    "programs": {
+      "tc_ingress": "tc"
+    }
+  }
+}

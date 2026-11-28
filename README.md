@@ -132,7 +132,7 @@ See [Toolchain Install](docs/getting-started.md) for details.
 |---------|-----------|---------------------|
 | [cgroup-connect](examples/cgroup-connect/) | Cgroup | Hash map policy lookup |
 | [xdp-filter](examples/xdp-filter/) | XDP | Source-IP packet drop |
-| [tc-filter](examples/tc-filter/) | TC classifier | Port-based packet drop |
+| [tc](examples/tc/) | TC | Port of libbpf-bootstrap's tc: clsact qdisc and direct-action filter, direct packet access |
 
 ### Security
 

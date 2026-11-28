@@ -10,7 +10,7 @@ use (
 	./examples/kprobe
 	./examples/lsm-file-open
 	./examples/profile
-	./examples/tc-filter
+	./examples/tc
 	./examples/tracepoint-connect
 	./examples/uprobe
 	./examples/xdp-filter
