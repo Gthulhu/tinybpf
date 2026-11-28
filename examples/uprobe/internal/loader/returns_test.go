@@ -3,7 +3,8 @@ package loader
 import (
 	"debug/elf"
 	"os"
-	"runtime"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -66,22 +67,31 @@ func TestFindReturns(t *testing.T) {
 	}
 }
 
-func TestReturnOffsetsOfTestBinary(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("needs an ELF executable")
-	}
-	exe, err := os.Executable()
+func TestReturnOffsetsOfUprobeCommand(t *testing.T) {
+	goTool, err := exec.LookPath("go")
 	if err != nil {
-		t.Fatal(err)
+		t.Skip("needs the go tool to build the uprobe command")
 	}
-	offsets, err := returnOffsets(exe, "github.com/kyleseneker/tinybpf/examples/uprobe/internal/loader.findReturns")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(offsets) == 0 {
-		t.Fatal("no return instructions found")
-	}
-	if _, err := returnOffsets(exe, "main.noSuchFunction"); err == nil {
-		t.Fatal("expected an error for a missing symbol")
+	for _, arch := range []string{"amd64", "arm64"} {
+		t.Run(arch, func(t *testing.T) {
+			exe := filepath.Join(t.TempDir(), "uprobe")
+			cmd := exec.Command(goTool, "build", "-o", exe, "../../cmd/uprobe")
+			cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+arch, "CGO_ENABLED=0")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("build uprobe command: %v\n%s", err, out)
+			}
+			for _, symbol := range []string{addSymbol, subSymbol} {
+				offsets, err := returnOffsets(exe, symbol)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(offsets) == 0 {
+					t.Fatalf("%s: no return instructions found", symbol)
+				}
+			}
+			if _, err := returnOffsets(exe, "main.noSuchFunction"); err == nil {
+				t.Fatal("expected an error for a missing symbol")
+			}
+		})
 	}
 }
