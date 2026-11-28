@@ -584,6 +584,14 @@ func rewriteFieldExistsInst(
 
 	// Search backward for the GEP instruction that defines the pointer argument
 	gepInst := findSSADefInBlocks(fn.Blocks, ptrArg, blockIdx, instIdx)
+	if gepInst != nil && gepInst.Kind == ir.InstCall && gepInst.Call != nil && gepInst.Call.Callee == coreIntrinsicName {
+		// The core-access pass already made the pointer a relocatable field access.
+		inst.Call.Callee = "@llvm.bpf.preserve.field.info.p0"
+		inst.Call.Args = fmt.Sprintf("ptr %s, i64 %d", ptrArg, bpfFieldExists)
+		inst.Modified = true
+		fn.Modified = true
+		return true, nil
+	}
 	if gepInst != nil && gepInst.Kind == ir.InstGEP && gepInst.GEP != nil &&
 		gepInst.GEP.BaseType == "i8" && len(gepInst.GEP.Indices) > 0 {
 		return rewriteFieldExistsGEPInst(fn, inst, gepInst, ptrArg, args, ctx)

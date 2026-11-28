@@ -63,13 +63,6 @@ func parseMetaID(s string) int {
 	return n
 }
 
-// isBpfCoreStructMeta reports whether a line defines a DICompositeType for a bpfCore struct.
-func isBpfCoreStructMeta(line string) bool {
-	return strings.Contains(line, "DICompositeType") &&
-		strings.Contains(line, "DW_TAG_structure_type") &&
-		strings.Contains(line, "bpfCore")
-}
-
 // isIdentCharByte reports whether c is valid in an LLVM identifier.
 func isIdentCharByte(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
@@ -173,20 +166,4 @@ func entryTextLines(e ir.TopLevelEntry) []string {
 		return lines
 	}
 	return []string{e.Raw}
-}
-
-// extractQuotedName finds `name: "VALUE"` in line and returns VALUE with its byte offsets, or ok=false.
-func extractQuotedName(line string) (name string, start, end int, ok bool) {
-	const prefix = `name: "`
-	idx := strings.Index(line, prefix)
-	if idx < 0 {
-		return "", 0, 0, false
-	}
-	start = idx + len(prefix)
-	quoteEnd := strings.IndexByte(line[start:], '"')
-	if quoteEnd < 0 {
-		return "", 0, 0, false
-	}
-	end = start + quoteEnd
-	return line[start:end], start, end, true
 }

@@ -99,6 +99,12 @@ func rewriteCoreGEPInst(inst *ir.Instruction, fn *ir.Function, coreTypes map[str
 	idxParts := strings.Fields(lastIdx)
 	gepIndex := idxParts[len(idxParts)-1]
 
+	metaID, ok := typeMeta[typeName]
+	if !ok {
+		return false, fmt.Errorf("access to %s has no debug type information; read kernel structs through a "+
+			"typed pointer variable, e.g. t := (*%s)(ptr); bpfProbeReadKernel(unsafe.Pointer(&dst), size, unsafe.Pointer(&t.Field)): %s",
+			strings.TrimPrefix(typeName, "%main."), strings.TrimPrefix(typeName, "%main."), strings.TrimSpace(inst.Raw))
+	}
 	base := inst.GEP.Base
 
 	// Convert GEP to a call instruction
@@ -109,11 +115,9 @@ func rewriteCoreGEPInst(inst *ir.Instruction, fn *ir.Function, coreTypes map[str
 		Args:    formatPreserveAccessIndexArgs(typeName, base, gepIndex, gepIndex),
 	}
 	inst.GEP = nil
-	if metaID, ok := typeMeta[typeName]; ok {
-		inst.Metadata = append(inst.Metadata, ir.MetaAttach{
-			Key: "llvm.preserve.access.index", Value: fmt.Sprintf("!%d", metaID),
-		})
-	}
+	inst.Metadata = append(inst.Metadata, ir.MetaAttach{
+		Key: "llvm.preserve.access.index", Value: fmt.Sprintf("!%d", metaID),
+	})
 	// Preserve existing !dbg metadata
 	inst.Modified = true
 	fn.Modified = true

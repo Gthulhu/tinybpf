@@ -201,42 +201,6 @@ func TestFallbackTotalSize(t *testing.T) {
 	}
 }
 
-func TestParseLeadingInt(t *testing.T) {
-	tests := []struct {
-		in   string
-		want int
-	}{
-		{"42 = ...", 42},
-		{"0 = ...", 0},
-		{"abc", -1},
-		{"", -1},
-		{"123", -1},
-		{"999999999999999999999 = x", -1},
-	}
-	for _, tt := range tests {
-		if got := parseLeadingInt(tt.in); got != tt.want {
-			t.Errorf("parseLeadingInt(%q) = %d, want %d", tt.in, got, tt.want)
-		}
-	}
-}
-
-func TestIsMemberMeta(t *testing.T) {
-	tests := []struct {
-		line string
-		want bool
-	}{
-		{`!5 = !DIDerivedType(tag: DW_TAG_member, name: "Pid", size: 32)`, true},
-		{`!5 = !DICompositeType(tag: DW_TAG_structure_type)`, false},
-		{`!5 = !DIDerivedType(tag: DW_TAG_pointer_type)`, false},
-		{"", false},
-	}
-	for _, tt := range tests {
-		if got := isMemberMeta(tt.line); got != tt.want {
-			t.Errorf("isMemberMeta(%q) = %v, want %v", tt.line, got, tt.want)
-		}
-	}
-}
-
 func TestIRTypeSize(t *testing.T) {
 	tests := []struct {
 		in      string
@@ -392,68 +356,6 @@ func TestCamelToSnake(t *testing.T) {
 		if got := camelToSnake(tt.in); got != tt.want {
 			t.Errorf("camelToSnake(%q) = %q, want %q", tt.in, got, tt.want)
 		}
-	}
-}
-
-func TestRenameCoreType(t *testing.T) {
-	tests := []struct {
-		name string
-		line string
-		want string
-	}{
-		{
-			name: "bpfCore prefix",
-			line: `!5 = !DICompositeType(tag: DW_TAG_structure_type, name: "main.bpfCoreTaskStruct", size: 64)`,
-			want: `!5 = !DICompositeType(tag: DW_TAG_structure_type, name: "task_struct", size: 64)`,
-		},
-		{
-			name: "no name field",
-			line: `!5 = !DICompositeType(tag: DW_TAG_structure_type)`,
-			want: `!5 = !DICompositeType(tag: DW_TAG_structure_type)`,
-		},
-		{
-			name: "name is just bpfCore",
-			line: `name: "bpfCore"`,
-			want: `name: "bpfCore"`,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := renameCoreType(tt.line); got != tt.want {
-				t.Errorf("got  %q\nwant %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestRenameCoreField(t *testing.T) {
-	tests := []struct {
-		name string
-		line string
-		want string
-	}{
-		{
-			name: "camel to snake",
-			line: `!10 = !DIDerivedType(tag: DW_TAG_member, name: "LoginUid", size: 32)`,
-			want: `!10 = !DIDerivedType(tag: DW_TAG_member, name: "login_uid", size: 32)`,
-		},
-		{
-			name: "single word",
-			line: `!10 = !DIDerivedType(tag: DW_TAG_member, name: "Pid", size: 32)`,
-			want: `!10 = !DIDerivedType(tag: DW_TAG_member, name: "pid", size: 32)`,
-		},
-		{
-			name: "no name field",
-			line: `!10 = !DIDerivedType(tag: DW_TAG_member)`,
-			want: `!10 = !DIDerivedType(tag: DW_TAG_member)`,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := renameCoreField(tt.line); got != tt.want {
-				t.Errorf("got  %q\nwant %q", got, tt.want)
-			}
-		})
 	}
 }
 
@@ -719,70 +621,6 @@ func TestAddIntrinsicDeclToModule(t *testing.T) {
 	})
 }
 
-func TestCollectCoreStructMetaIDs(t *testing.T) {
-	tests := []struct {
-		name      string
-		entries   []ir.TopLevelEntry
-		wantIn    []int
-		wantNotIn []int
-	}{
-		{
-			name: "collects core struct IDs only",
-			entries: []ir.TopLevelEntry{
-				{Kind: ir.TopMetadata, Raw: `!5 = !DICompositeType(tag: DW_TAG_structure_type, name: "main.bpfCoreTaskStruct", elements: !6)`},
-				{Kind: ir.TopMetadata, Raw: `!6 = !{!7}`},
-				{Kind: ir.TopMetadata, Raw: `!7 = !DIDerivedType(tag: DW_TAG_member, name: "Pid")`},
-			},
-			wantIn:    []int{5},
-			wantNotIn: []int{6, 7},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := &ir.Module{Entries: tt.entries}
-			ids := collectCoreStructMetaIDs(m)
-			for _, id := range tt.wantIn {
-				if !ids[id] {
-					t.Errorf("expected ID %d in core struct meta IDs", id)
-				}
-			}
-			for _, id := range tt.wantNotIn {
-				if ids[id] {
-					t.Errorf("ID %d should not be in core struct meta IDs", id)
-				}
-			}
-		})
-	}
-}
-
-func TestCollectCoreMemberIDs(t *testing.T) {
-	tests := []struct {
-		name    string
-		entries []ir.TopLevelEntry
-		wantIn  []int
-	}{
-		{
-			name: "collects elements ref ID",
-			entries: []ir.TopLevelEntry{
-				{Kind: ir.TopMetadata, Raw: `!5 = !DICompositeType(tag: DW_TAG_structure_type, name: "main.bpfCoreTaskStruct", elements: !6)`},
-				{Kind: ir.TopMetadata, Raw: `!6 = !{!7, !8}`},
-			},
-			wantIn: []int{6},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := &ir.Module{Entries: tt.entries}
-			ids := collectCoreMemberIDs(m)
-			for _, id := range tt.wantIn {
-				if !ids[id] {
-					t.Errorf("expected ID %d in core member IDs", id)
-				}
-			}
-		})
-	}
-}
-
 func TestRewriteCoreGEPInst(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -847,51 +685,6 @@ func TestRewriteCoreGEPInst(t *testing.T) {
 	}
 }
 
-func TestSanitizeCoreFieldNamesModule(t *testing.T) {
-	tests := []struct {
-		name        string
-		entries     []ir.TopLevelEntry
-		wantContain []string
-		wantAbsent  []string
-	}{
-		{
-			name: "renames core type and member metadata",
-			entries: []ir.TopLevelEntry{
-				{Kind: ir.TopMetadata, Raw: `!5 = !DICompositeType(tag: DW_TAG_structure_type, name: "main.bpfCoreTaskStruct", elements: !{!7})`},
-				{Kind: ir.TopMetadata, Raw: `!7 = !DIDerivedType(tag: DW_TAG_member, name: "LoginUid", size: 32)`},
-			},
-			wantContain: []string{"task_struct", "login_uid"},
-		},
-		{
-			name: "no core types is no-op",
-			entries: []ir.TopLevelEntry{
-				{Kind: ir.TopMetadata, Raw: `!5 = !DICompositeType(tag: DW_TAG_structure_type, name: "main.otherStruct")`},
-			},
-			wantAbsent: []string{"other_struct"},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := &ir.Module{Entries: tt.entries}
-			sanitizeCoreFieldNamesModule(m)
-			combined := ""
-			for _, e := range m.Entries {
-				combined += e.Raw + "\n"
-			}
-			for _, want := range tt.wantContain {
-				if !strings.Contains(combined, want) {
-					t.Errorf("expected %q in output, got:\n%s", want, combined)
-				}
-			}
-			for _, absent := range tt.wantAbsent {
-				if strings.Contains(combined, absent) {
-					t.Errorf("unexpected %q in output, got:\n%s", absent, combined)
-				}
-			}
-		})
-	}
-}
-
 func TestRewriteCoreExistsInFunc(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -918,5 +711,46 @@ func TestRewriteCoreExistsInFunc(t *testing.T) {
 				t.Errorf("got %d errors, want %d", len(errs), tt.wantErrs)
 			}
 		})
+	}
+}
+
+const coreTypedefIR = `%main.bpfCoreTaskStruct = type { i32, i32, ptr }
+!1 = !DIDerivedType(tag: DW_TAG_typedef, name: "main.bpfCoreTaskStruct", baseType: !2)
+!2 = !DICompositeType(tag: DW_TAG_structure_type, size: 128, align: 64, elements: !3)
+!3 = !{!4, !5, !6}
+!4 = !DIDerivedType(tag: DW_TAG_member, name: "Pid", baseType: !9, size: 32, align: 32)
+!5 = !DIDerivedType(tag: DW_TAG_member, name: "Tgid", baseType: !9, size: 32, align: 32, offset: 32)
+!6 = !DIDerivedType(tag: DW_TAG_member, name: "RealParent", baseType: !9, size: 64, align: 64, offset: 64)
+!7 = !DICompositeType(tag: DW_TAG_structure_type, name: "main.otherStruct", elements: !8)
+!8 = !{}
+!9 = !DIBasicType(name: "int32", size: 32, encoding: DW_ATE_signed)
+`
+
+func TestFindCoreTypeMetaFromAST(t *testing.T) {
+	m, err := ir.Parse(coreTypedefIR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := findCoreTypeMetaFromAST(m, map[string]bool{"%main.bpfCoreTaskStruct": true})
+	if got := meta["%main.bpfCoreTaskStruct"]; got != 2 {
+		t.Fatalf("struct DI for bpfCoreTaskStruct = !%d, want !2 (the typedef's base)", got)
+	}
+	if !strings.Contains(ir.Serialize(m), `!2 = !DICompositeType(tag: DW_TAG_structure_type, size: 128, align: 64, elements: !3, name: "main.bpfCoreTaskStruct")`) {
+		t.Errorf("anonymous struct not named from its typedef:\n%s", ir.Serialize(m))
+	}
+}
+
+func TestSanitizeCoreFieldNamesModule(t *testing.T) {
+	m, err := ir.Parse(coreTypedefIR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	findCoreTypeMetaFromAST(m, map[string]bool{"%main.bpfCoreTaskStruct": true})
+	sanitizeCoreFieldNamesModule(m)
+	out := ir.Serialize(m)
+	for _, want := range []string{`name: "task_struct"`, `name: "pid"`, `name: "tgid"`, `name: "real_parent"`, `name: "main.otherStruct"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in:\n%s", want, out)
+		}
 	}
 }

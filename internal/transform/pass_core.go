@@ -32,25 +32,28 @@ func corePassModule(m *ir.Module) error {
 	return nil
 }
 
-// findCoreTypeMetaFromAST maps bpfCore type names to their DICompositeType metadata IDs.
+// findCoreTypeMetaFromAST maps bpfCore IR type names to their struct DI nodes, naming anonymous structs from their typedef.
 func findCoreTypeMetaFromAST(m *ir.Module, coreTypes map[string]bool) map[string]int {
+	byID := metadataByID(m)
 	meta := make(map[string]int)
 	for _, mn := range m.MetadataNodes {
-		if mn.Kind != "DICompositeType" {
-			continue
-		}
-		tag := mn.Fields["tag"]
-		if tag != "DW_TAG_structure_type" {
-			continue
-		}
 		name := mn.Fields["name"]
-		if !strings.Contains(name, "bpfCore") {
+		if !strings.Contains(name, "bpfCore") || !coreTypes["%"+name] {
 			continue
 		}
-		for typeName := range coreTypes {
-			if name == strings.TrimPrefix(typeName, "%") {
-				meta[typeName] = mn.ID
-				break
+		switch {
+		case mn.Kind == "DICompositeType" && mn.Fields["tag"] == "DW_TAG_structure_type":
+			meta["%"+name] = mn.ID
+		case mn.Kind == "DIDerivedType" && mn.Fields["tag"] == "DW_TAG_typedef":
+			comp := byID[parseMetaID(mn.Fields["baseType"])]
+			if comp == nil || comp.Kind != "DICompositeType" {
+				continue
+			}
+			if comp.Fields["name"] == "" {
+				comp.SetString("name", name)
+			}
+			if _, ok := meta["%"+name]; !ok {
+				meta["%"+name] = comp.ID
 			}
 		}
 	}

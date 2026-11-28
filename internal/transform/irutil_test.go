@@ -68,23 +68,6 @@ func TestParseMetaID(t *testing.T) {
 	}
 }
 
-func TestIsBpfCoreStructMeta(t *testing.T) {
-	tests := []struct {
-		line string
-		want bool
-	}{
-		{"!5 = !DICompositeType(tag: DW_TAG_structure_type, name: \"main.bpfCoreTaskStruct\")", true},
-		{"!5 = !DIDerivedType(tag: DW_TAG_member, name: \"Pid\")", false},
-		{"!5 = !DICompositeType(tag: DW_TAG_structure_type, name: \"main.bpfMapDef\")", false},
-		{"", false},
-	}
-	for _, tt := range tests {
-		if got := isBpfCoreStructMeta(tt.line); got != tt.want {
-			t.Errorf("isBpfCoreStructMeta(%q) = %v, want %v", tt.line, got, tt.want)
-		}
-	}
-}
-
 func TestIsIdentCharByte(t *testing.T) {
 	tests := []struct {
 		c    byte
@@ -466,26 +449,6 @@ func TestRenameInInstruction(t *testing.T) {
 				tt.checkAST(t, tt.inst)
 			}
 		})
-	}
-}
-
-func TestExtractQuotedName(t *testing.T) {
-	tests := []struct {
-		input    string
-		wantName string
-		wantOK   bool
-	}{
-		{`name: "task_struct"`, "task_struct", true},
-		{`!5 = !DIDerivedType(tag: DW_TAG_member, name: "Pid", size: 32)`, "Pid", true},
-		{`no name field here`, "", false},
-		{`name: "`, "", false},
-	}
-	for _, tt := range tests {
-		name, _, _, ok := extractQuotedName(tt.input)
-		if ok != tt.wantOK || name != tt.wantName {
-			t.Errorf("extractQuotedName(%q) = (%q, ok=%v), want (%q, ok=%v)",
-				tt.input, name, ok, tt.wantName, tt.wantOK)
-		}
 	}
 }
 
