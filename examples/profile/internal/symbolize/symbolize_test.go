@@ -26,42 +26,58 @@ func TestLookup(t *testing.T) {
 	}
 }
 
-func TestSymbolizeGoBinary(t *testing.T) {
-	exe := buildBurn(t)
-	start := symbolValue(t, exe, "main.burnCPU")
-	ef, err := openELF(exe)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, ok := ef.symbolize(fileOffset(t, ef, start+8))
-	if !ok || s.Name != "main.burnCPU" || s.Offset != 8 {
-		t.Fatalf("symbolize = %+v, %v; want main.burnCPU+0x8", s, ok)
-	}
-	if !strings.HasSuffix(s.File, "cmd/burn/main.go") || s.Line == 0 {
-		t.Errorf("source line = %s:%d, want cmd/burn/main.go", s.File, s.Line)
-	}
-}
-
-func TestSymbolizeInlinedFunctions(t *testing.T) {
+func TestSymbolize(t *testing.T) {
 	exe := buildBurn(t)
 	ef, err := openELF(exe)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pc, name := firstInlinedCall(t, ef)
-	s, ok := ef.symbolize(fileOffset(t, ef, pc))
-	if !ok {
-		t.Fatalf("no symbol at %#x", pc)
+	burnCPU := symbolValue(t, exe, "main.burnCPU")
+	inlinedPC, inlinedName := firstInlinedCall(t, ef)
+	tests := []struct {
+		name  string
+		vaddr uint64
+		check func(t *testing.T, s Symbol)
+	}{
+		{
+			name:  "function, offset, and source line",
+			vaddr: burnCPU + 8,
+			check: func(t *testing.T, s Symbol) {
+				t.Helper()
+				if s.Name != "main.burnCPU" || s.Offset != 8 {
+					t.Errorf("got %s+%#x, want main.burnCPU+0x8", s.Name, s.Offset)
+				}
+				if !strings.HasSuffix(s.File, "cmd/burn/main.go") || s.Line == 0 {
+					t.Errorf("source line = %s:%d, want cmd/burn/main.go", s.File, s.Line)
+				}
+			},
+		},
+		{
+			name:  "inlined call",
+			vaddr: inlinedPC,
+			check: func(t *testing.T, s Symbol) {
+				t.Helper()
+				for _, in := range s.Inlined {
+					if in.Name == inlinedName {
+						if s.File == "" || s.Line == 0 || in.File == "" || in.Line == 0 {
+							t.Errorf("missing source lines: %+v", s)
+						}
+						return
+					}
+				}
+				t.Errorf("got %+v; want %s among the inlined functions", s, inlinedName)
+			},
+		},
 	}
-	for _, in := range s.Inlined {
-		if in.Name == name {
-			if s.File == "" || s.Line == 0 || in.File == "" || in.Line == 0 {
-				t.Errorf("missing source lines: %+v", s)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, ok := ef.symbolize(fileOffset(t, ef, tt.vaddr))
+			if !ok {
+				t.Fatalf("no symbol at %#x", tt.vaddr)
 			}
-			return
-		}
+			tt.check(t, s)
+		})
 	}
-	t.Fatalf("symbolize(%#x) = %+v; want %s among the inlined functions", pc, s, name)
 }
 
 // firstInlinedCall returns the start address and function name of the first inlined call in the file's DWARF.

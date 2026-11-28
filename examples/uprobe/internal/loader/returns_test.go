@@ -72,11 +72,17 @@ func TestReturnOffsetsOfUprobeCommand(t *testing.T) {
 	if err != nil {
 		t.Skip("needs the go tool to build the uprobe command")
 	}
-	for _, arch := range []string{"amd64", "arm64"} {
-		t.Run(arch, func(t *testing.T) {
+	tests := []struct {
+		arch string
+	}{
+		{"amd64"},
+		{"arm64"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.arch, func(t *testing.T) {
 			exe := filepath.Join(t.TempDir(), "uprobe")
 			cmd := exec.Command(goTool, "build", "-o", exe, "../../cmd/uprobe")
-			cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+arch, "CGO_ENABLED=0")
+			cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+tt.arch, "CGO_ENABLED=0")
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("build uprobe command: %v\n%s", err, out)
 			}
