@@ -30,11 +30,21 @@ sudo ./scripts/run.sh -f 99 --sw-event   # 99 per second, from the cpu-clock sof
 ```
 
 ```
-COMM: burn (pid=6788) @ CPU 1
+COMM: burn (pid=7504) @ CPU 3
 No Kernel Stack
 Userspace:
-00000000004aa31c: main.burnCPU @ 0x4aa2c0+0x5c .../examples/profile/cmd/burn/main.go:23
+00000000004aa319: main.burnCPU @ 0x4aa2c0+0x59 .../examples/profile/cmd/burn/main.go:23
 00000000004aa265: main.main @ 0x4aa1c0+0xa5 .../examples/profile/cmd/burn/main.go:13
+0000000000449fb5: runtime.main @ 0x449ce0+0x2d5 .../src/runtime/proc.go:290
+0000000000480c21: runtime.goexit.abi0 @ 0x480c20+0x1 .../src/runtime/asm_amd64.s:1771
+
+COMM: swapper/0 (pid=0) @ CPU 0
+Kernel:
+ffffffff892cfb1b: pv_native_safe_halt @ 0xffffffff892cfb10+0xb
+ffffffff892d2129: arch_cpu_idle @ 0xffffffff892d2120+0x9
+ffffffff892d23d3: default_idle_call @ 0xffffffff892d23a0+0x33
+ffffffff880210f7: cpuidle_idle_call @ 0xffffffff88020fe0+0x117
+ffffffff88021280: do_idle @ 0xffffffff880211f0+0x90
 ...
 ```
 
