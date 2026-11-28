@@ -4,21 +4,15 @@
 
 package main
 
-import "unsafe"
+import (
+	"unsafe"
 
-const bpfMapTypeRingbuf = 27
-
-type bpfMapDef struct {
-	Type       uint32
-	KeySize    uint32
-	ValueSize  uint32
-	MaxEntries uint32
-	MapFlags   uint32
-}
+	"github.com/kyleseneker/tinybpf/bpf"
+)
 
 // events is a ring buffer for sending file-open audit events to userspace.
-var events = bpfMapDef{
-	Type:       bpfMapTypeRingbuf,
+var events = bpf.MapDef{
+	Type:       bpf.MapTypeRingbuf,
 	MaxEntries: 1 << 24,
 }
 
@@ -28,23 +22,16 @@ type fileOpenEvent struct {
 	Comm [16]byte
 }
 
-// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
-// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
-func bpfGetCurrentPidTgid() uint64
-func bpfGetCurrentUidGid() uint64
-func bpfGetCurrentComm(buf unsafe.Pointer, size uint32) int32
-func bpfRingbufOutput(ringbuf unsafe.Pointer, data unsafe.Pointer, size uint64, flags uint64) int64
-
 // lsm_file_open is an LSM hook that audits every file open.
 //
 //export lsm_file_open
 func lsm_file_open(ctx unsafe.Pointer) int32 { //nolint:revive
 	var ev fileOpenEvent
-	ev.Pid = uint32(bpfGetCurrentPidTgid() >> 32)
-	ev.Uid = uint32(bpfGetCurrentUidGid())
-	bpfGetCurrentComm(unsafe.Pointer(&ev.Comm), 16)
+	ev.Pid = uint32(bpf.GetCurrentPidTgid() >> 32)
+	ev.Uid = uint32(bpf.GetCurrentUIDGID())
+	bpf.GetCurrentComm(unsafe.Pointer(&ev.Comm), 16)
 
-	bpfRingbufOutput(unsafe.Pointer(&events), unsafe.Pointer(&ev), uint64(unsafe.Sizeof(ev)), 0)
+	bpf.RingbufOutput(unsafe.Pointer(&events), unsafe.Pointer(&ev), uint64(unsafe.Sizeof(ev)), 0)
 
 	return 0 // allow the operation
 }

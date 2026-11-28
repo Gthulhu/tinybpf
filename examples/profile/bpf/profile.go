@@ -11,23 +11,16 @@
 
 package main
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/kyleseneker/tinybpf/bpf"
+)
 
 const (
-	bpfMapTypeRingbuf = 27
-	bpfFUserStack     = 1 << 8
-
 	taskCommLen   = 16
 	maxStackDepth = 128
 )
-
-type bpfMapDef struct {
-	Type       uint32
-	KeySize    uint32
-	ValueSize  uint32
-	MaxEntries uint32
-	MapFlags   uint32
-}
 
 // stacktraceEvent matches struct stacktrace_event in libbpf-bootstrap's profile.h.
 type stacktraceEvent struct {
@@ -41,41 +34,32 @@ type stacktraceEvent struct {
 }
 
 // events is the ring buffer for stack samples sent to userspace.
-var events = bpfMapDef{
-	Type:       bpfMapTypeRingbuf,
+var events = bpf.MapDef{
+	Type:       bpf.MapTypeRingbuf,
 	MaxEntries: 256 * 1024,
 }
-
-// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
-// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
-func bpfGetCurrentPidTgid() uint64
-func bpfGetSmpProcessorID() uint32
-func bpfRingbufReserve(ringbuf unsafe.Pointer, size uint64, flags uint64) unsafe.Pointer
-func bpfRingbufSubmit(data unsafe.Pointer, flags uint64)
-func bpfGetCurrentComm(buf unsafe.Pointer, size uint32) int64
-func bpfGetStack(ctx unsafe.Pointer, buf unsafe.Pointer, size uint32, flags uint64) int64
 
 // profile records the kernel and user stacks of the task running when the perf event fires.
 //
 //export profile
 func profile(ctx unsafe.Pointer) int32 {
-	pid := uint32(bpfGetCurrentPidTgid() >> 32)
-	cpu := bpfGetSmpProcessorID()
+	pid := uint32(bpf.GetCurrentPidTgid() >> 32)
+	cpu := bpf.GetSmpProcessorID()
 
-	p := bpfRingbufReserve(unsafe.Pointer(&events), uint64(unsafe.Sizeof(stacktraceEvent{})), 0)
+	p := bpf.RingbufReserve(unsafe.Pointer(&events), uint64(unsafe.Sizeof(stacktraceEvent{})), 0)
 	if p == nil {
 		return 1
 	}
 	e := (*stacktraceEvent)(p)
 	e.Pid = pid
 	e.CPUID = cpu
-	if bpfGetCurrentComm(unsafe.Pointer(&e.Comm), taskCommLen) != 0 {
+	if bpf.GetCurrentComm(unsafe.Pointer(&e.Comm), taskCommLen) != 0 {
 		e.Comm[0] = 0
 	}
-	e.KstackSz = int32(bpfGetStack(ctx, unsafe.Pointer(&e.Kstack), uint32(unsafe.Sizeof(e.Kstack)), 0))
-	e.UstackSz = int32(bpfGetStack(ctx, unsafe.Pointer(&e.Ustack), uint32(unsafe.Sizeof(e.Ustack)), bpfFUserStack))
+	e.KstackSz = int32(bpf.GetStack(ctx, unsafe.Pointer(&e.Kstack), uint32(unsafe.Sizeof(e.Kstack)), 0))
+	e.UstackSz = int32(bpf.GetStack(ctx, unsafe.Pointer(&e.Ustack), uint32(unsafe.Sizeof(e.Ustack)), bpf.FUserStack))
 
-	bpfRingbufSubmit(p, 0)
+	bpf.RingbufSubmit(p, 0)
 	return 0
 }
 

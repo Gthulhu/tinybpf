@@ -4,21 +4,15 @@
 
 package main
 
-import "unsafe"
+import (
+	"unsafe"
 
-const bpfMapTypeRingbuf = 27
-
-type bpfMapDef struct {
-	Type       uint32
-	KeySize    uint32
-	ValueSize  uint32
-	MaxEntries uint32
-	MapFlags   uint32
-}
+	"github.com/kyleseneker/tinybpf/bpf"
+)
 
 // events is a ring buffer for sending task-lookup results to userspace.
-var events = bpfMapDef{
-	Type:       bpfMapTypeRingbuf,
+var events = bpf.MapDef{
+	Type:       bpf.MapTypeRingbuf,
 	MaxEntries: 1 << 24,
 }
 
@@ -26,11 +20,6 @@ type taskEvent struct {
 	Pid   uint32
 	Found uint32
 }
-
-// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
-// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
-func bpfGetCurrentPidTgid() uint64
-func bpfRingbufOutput(ringbuf unsafe.Pointer, data unsafe.Pointer, size uint64, flags uint64) int64
 
 // Kfuncs, declared without a body: bpfKfunc plus the kfunc name in camel case, such as
 // bpfKfuncBpfTaskFromPid for bpf_task_from_pid, which the loader resolves against kernel BTF.
@@ -47,7 +36,7 @@ func bpfKfuncBpfTaskRelease(task unsafe.Pointer)
 //
 //export trace_openat2
 func trace_openat2(ctx unsafe.Pointer) int32 { //nolint:revive
-	pid := int32(bpfGetCurrentPidTgid() >> 32)
+	pid := int32(bpf.GetCurrentPidTgid() >> 32)
 
 	var ev taskEvent
 	ev.Pid = uint32(pid)
@@ -58,7 +47,7 @@ func trace_openat2(ctx unsafe.Pointer) int32 { //nolint:revive
 		bpfKfuncBpfTaskRelease(task)
 	}
 
-	_ = bpfRingbufOutput(unsafe.Pointer(&events), unsafe.Pointer(&ev), uint64(unsafe.Sizeof(ev)), 0)
+	_ = bpf.RingbufOutput(unsafe.Pointer(&events), unsafe.Pointer(&ev), uint64(unsafe.Sizeof(ev)), 0)
 	return 0
 }
 

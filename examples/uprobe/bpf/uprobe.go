@@ -12,9 +12,13 @@
 
 package main
 
-import "unsafe"
+import (
+	"unsafe"
 
-// Format strings for bpf_trace_printk must end in a NUL byte.
+	"github.com/kyleseneker/tinybpf/bpf"
+)
+
+// Format strings for bpf.Printk must end in a NUL byte.
 const (
 	addEntryFormat = "uprobed_add ENTRY: a = %d, b = %d\x00"
 	addExitFormat  = "uprobed_add EXIT: return = %d\x00"
@@ -22,21 +26,12 @@ const (
 	subExitFormat  = "uprobed_sub EXIT: return = %d\x00"
 )
 
-// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
-// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
-func bpfTracePrintk(format unsafe.Pointer, formatSize uint32, arg1, arg2, arg3 uint64) int64
-
-// printk writes to the kernel trace pipe, like bpf_printk with up to three arguments.
-func printk(format string, arg1, arg2, arg3 uint64) {
-	bpfTracePrintk(unsafe.Pointer(unsafe.StringData(format)), uint32(len(format)), arg1, arg2, arg3)
-}
-
 // uprobe_add prints the arguments of each uprobedAdd call.
 //
 //export uprobe_add
 func uprobe_add(ctx unsafe.Pointer) int32 { //nolint:revive
-	regs := (*ptRegs)(ctx)
-	printk(addEntryFormat, regs.goArg1(), regs.goArg2(), 0)
+	regs := (*bpf.PtRegs)(ctx)
+	bpf.Printk(addEntryFormat, regs.GoArg1(), regs.GoArg2(), 0)
 	return 0
 }
 
@@ -44,8 +39,8 @@ func uprobe_add(ctx unsafe.Pointer) int32 { //nolint:revive
 //
 //export uretprobe_add
 func uretprobe_add(ctx unsafe.Pointer) int32 { //nolint:revive
-	regs := (*ptRegs)(ctx)
-	printk(addExitFormat, regs.goResult(), 0, 0)
+	regs := (*bpf.PtRegs)(ctx)
+	bpf.Printk(addExitFormat, regs.GoResult(), 0, 0)
 	return 0
 }
 
@@ -53,8 +48,8 @@ func uretprobe_add(ctx unsafe.Pointer) int32 { //nolint:revive
 //
 //export uprobe_sub
 func uprobe_sub(ctx unsafe.Pointer) int32 { //nolint:revive
-	regs := (*ptRegs)(ctx)
-	printk(subEntryFormat, regs.goArg1(), regs.goArg2(), 0)
+	regs := (*bpf.PtRegs)(ctx)
+	bpf.Printk(subEntryFormat, regs.GoArg1(), regs.GoArg2(), 0)
 	return 0
 }
 
@@ -62,8 +57,8 @@ func uprobe_sub(ctx unsafe.Pointer) int32 { //nolint:revive
 //
 //export uretprobe_sub
 func uretprobe_sub(ctx unsafe.Pointer) int32 { //nolint:revive
-	regs := (*ptRegs)(ctx)
-	printk(subExitFormat, regs.goResult(), 0, 0)
+	regs := (*bpf.PtRegs)(ctx)
+	bpf.Printk(subExitFormat, regs.GoResult(), 0, 0)
 	return 0
 }
 

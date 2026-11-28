@@ -4,42 +4,28 @@
 
 package main
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/kyleseneker/tinybpf/bpf"
+)
 
 const (
 	ethPIPv4 = 0x0800
-
-	xdpPass = 2
-	xdpDrop = 1
-
-	bpfMapTypeHash = 1
 
 	ethHLen      = 14 // sizeof(ethhdr)
 	ethProtoOff  = 12 // offset of h_proto within ethhdr
 	ipSrcAddrOff = 12 // offset of src_addr within iphdr
 )
 
-type bpfMapDef struct {
-	Type       uint32
-	KeySize    uint32
-	ValueSize  uint32
-	MaxEntries uint32
-	MapFlags   uint32
-}
-
 // blocklist is a hash map keyed by IPv4 source address (4 bytes).
 // Userspace inserts addresses to block; the XDP program drops matching packets.
-var blocklist = bpfMapDef{
-	Type:       bpfMapTypeHash,
+var blocklist = bpf.MapDef{
+	Type:       bpf.MapTypeHash,
 	KeySize:    4,
 	ValueSize:  4,
 	MaxEntries: 1024,
 }
-
-// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
-// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
-func bpfMapLookupElem(mapPtr unsafe.Pointer, key unsafe.Pointer) unsafe.Pointer
-func bpfXdpLoadBytes(xdpMD unsafe.Pointer, offset uint32, buf unsafe.Pointer, size uint32) int64
 
 // xdp_filter drops packets whose IPv4 source address is in the blocklist map.
 //
@@ -49,22 +35,22 @@ func bpfXdpLoadBytes(xdpMD unsafe.Pointer, offset uint32, buf unsafe.Pointer, si
 //export xdp_filter
 func xdp_filter(ctx unsafe.Pointer) int32 {
 	var proto uint16
-	if bpfXdpLoadBytes(ctx, ethProtoOff, unsafe.Pointer(&proto), 2) != 0 {
-		return xdpPass
+	if bpf.XDPLoadBytes(ctx, ethProtoOff, unsafe.Pointer(&proto), 2) != 0 {
+		return bpf.XDPPass
 	}
 	if ntohs(proto) != ethPIPv4 {
-		return xdpPass
+		return bpf.XDPPass
 	}
 
 	var srcAddr uint32
-	if bpfXdpLoadBytes(ctx, ethHLen+ipSrcAddrOff, unsafe.Pointer(&srcAddr), 4) != 0 {
-		return xdpPass
+	if bpf.XDPLoadBytes(ctx, ethHLen+ipSrcAddrOff, unsafe.Pointer(&srcAddr), 4) != 0 {
+		return bpf.XDPPass
 	}
 
-	if bpfMapLookupElem(unsafe.Pointer(&blocklist), unsafe.Pointer(&srcAddr)) != nil {
-		return xdpDrop
+	if bpf.MapLookupElem(unsafe.Pointer(&blocklist), unsafe.Pointer(&srcAddr)) != nil {
+		return bpf.XDPDrop
 	}
-	return xdpPass
+	return bpf.XDPPass
 }
 
 func ntohs(v uint16) uint16 {

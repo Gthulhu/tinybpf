@@ -11,24 +11,16 @@
 
 package main
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/kyleseneker/tinybpf/bpf"
+)
 
 const (
-	bpfMapTypeHash    = 1
-	bpfMapTypeRingbuf = 27
-	bpfAny            = 0
-
 	taskCommLen    = 16
 	maxFilenameLen = 127
 )
-
-type bpfMapDef struct {
-	Type       uint32
-	KeySize    uint32
-	ValueSize  uint32
-	MaxEntries uint32
-	MapFlags   uint32
-}
 
 // event matches struct event in libbpf-bootstrap's bootstrap.h.
 type event struct {
@@ -42,16 +34,16 @@ type event struct {
 }
 
 // execStart maps a pid to the time it called exec.
-var execStart = bpfMapDef{
-	Type:       bpfMapTypeHash,
+var execStart = bpf.MapDef{
+	Type:       bpf.MapTypeHash,
 	KeySize:    4,
 	ValueSize:  8,
 	MaxEntries: 8192,
 }
 
 // rb is the ring buffer for events sent to userspace.
-var rb = bpfMapDef{
-	Type:       bpfMapTypeRingbuf,
+var rb = bpf.MapDef{
+	Type:       bpf.MapTypeRingbuf,
 	MaxEntries: 256 * 1024,
 }
 
@@ -70,26 +62,12 @@ type bpfCoreTraceEventRawSchedProcessExec struct {
 	__data_loc_filename uint32 //nolint:revive // kernel field name
 }
 
-// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
-// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
-func bpfGetCurrentPidTgid() uint64
-func bpfKtimeGetNs() uint64
-func bpfMapUpdateElem(mapPtr, key, value unsafe.Pointer, flags uint64) int64
-func bpfMapLookupElem(mapPtr, key unsafe.Pointer) unsafe.Pointer
-func bpfMapDeleteElem(mapPtr, key unsafe.Pointer) int64
-func bpfRingbufReserve(ringbuf unsafe.Pointer, size uint64, flags uint64) unsafe.Pointer
-func bpfRingbufSubmit(data unsafe.Pointer, flags uint64)
-func bpfGetCurrentTask() unsafe.Pointer
-func bpfProbeReadKernel(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-func bpfProbeReadKernelStr(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-func bpfGetCurrentComm(buf unsafe.Pointer, size uint32) int64
-
 // parentTgid reads task->real_parent->tgid.
 func parentTgid(task *bpfCoreTaskStruct) int32 {
 	var parent *bpfCoreTaskStruct
 	var tgid int32
-	bpfProbeReadKernel(unsafe.Pointer(&parent), 8, unsafe.Pointer(&task.RealParent))
-	bpfProbeReadKernel(unsafe.Pointer(&tgid), 4, unsafe.Pointer(&parent.Tgid))
+	bpf.ProbeReadKernel(unsafe.Pointer(&parent), 8, unsafe.Pointer(&task.RealParent))
+	bpf.ProbeReadKernel(unsafe.Pointer(&tgid), 4, unsafe.Pointer(&parent.Tgid))
 	return tgid
 }
 
@@ -97,31 +75,31 @@ func parentTgid(task *bpfCoreTaskStruct) int32 {
 //
 //export handle_exec
 func handle_exec(ctx unsafe.Pointer) int32 { //nolint:revive
-	pid := uint32(bpfGetCurrentPidTgid() >> 32)
-	ts := bpfKtimeGetNs()
-	bpfMapUpdateElem(unsafe.Pointer(&execStart), unsafe.Pointer(&pid), unsafe.Pointer(&ts), bpfAny)
+	pid := uint32(bpf.GetCurrentPidTgid() >> 32)
+	ts := bpf.KtimeGetNs()
+	bpf.MapUpdateElem(unsafe.Pointer(&execStart), unsafe.Pointer(&pid), unsafe.Pointer(&ts), bpf.Any)
 
 	if minDurationNs != 0 {
 		return 0
 	}
 
-	p := bpfRingbufReserve(unsafe.Pointer(&rb), uint64(unsafe.Sizeof(event{})), 0)
+	p := bpf.RingbufReserve(unsafe.Pointer(&rb), uint64(unsafe.Sizeof(event{})), 0)
 	if p == nil {
 		return 0
 	}
 	e := (*event)(p)
-	task := (*bpfCoreTaskStruct)(bpfGetCurrentTask())
+	task := (*bpfCoreTaskStruct)(unsafe.Pointer(uintptr(bpf.GetCurrentTask())))
 
 	e.ExitEvent = false
 	e.Pid = int32(pid)
 	e.Ppid = parentTgid(task)
-	bpfGetCurrentComm(unsafe.Pointer(&e.Comm), taskCommLen)
+	bpf.GetCurrentComm(unsafe.Pointer(&e.Comm), taskCommLen)
 
 	tp := (*bpfCoreTraceEventRawSchedProcessExec)(ctx)
 	fnameOff := uintptr(tp.__data_loc_filename & 0xFFFF)
-	bpfProbeReadKernelStr(unsafe.Pointer(&e.Filename), maxFilenameLen, unsafe.Pointer(uintptr(ctx)+fnameOff))
+	bpf.ProbeReadKernelStr(unsafe.Pointer(&e.Filename), maxFilenameLen, unsafe.Pointer(uintptr(ctx)+fnameOff))
 
-	bpfRingbufSubmit(p, 0)
+	bpf.RingbufSubmit(p, 0)
 	return 0
 }
 
@@ -129,7 +107,7 @@ func handle_exec(ctx unsafe.Pointer) int32 { //nolint:revive
 //
 //export handle_exit
 func handle_exit(ctx unsafe.Pointer) int32 { //nolint:revive
-	id := bpfGetCurrentPidTgid()
+	id := bpf.GetCurrentPidTgid()
 	pid := uint32(id >> 32)
 	tid := uint32(id)
 	if pid != tid {
@@ -137,34 +115,34 @@ func handle_exit(ctx unsafe.Pointer) int32 { //nolint:revive
 	}
 
 	var durationNs uint64
-	if start := bpfMapLookupElem(unsafe.Pointer(&execStart), unsafe.Pointer(&pid)); start != nil {
-		durationNs = bpfKtimeGetNs() - *(*uint64)(start)
+	if start := bpf.MapLookupElem(unsafe.Pointer(&execStart), unsafe.Pointer(&pid)); start != nil {
+		durationNs = bpf.KtimeGetNs() - *(*uint64)(start)
 	} else if minDurationNs != 0 {
 		return 0
 	}
-	bpfMapDeleteElem(unsafe.Pointer(&execStart), unsafe.Pointer(&pid))
+	bpf.MapDeleteElem(unsafe.Pointer(&execStart), unsafe.Pointer(&pid))
 
 	if minDurationNs != 0 && durationNs < minDurationNs {
 		return 0
 	}
 
-	p := bpfRingbufReserve(unsafe.Pointer(&rb), uint64(unsafe.Sizeof(event{})), 0)
+	p := bpf.RingbufReserve(unsafe.Pointer(&rb), uint64(unsafe.Sizeof(event{})), 0)
 	if p == nil {
 		return 0
 	}
 	e := (*event)(p)
-	task := (*bpfCoreTaskStruct)(bpfGetCurrentTask())
+	task := (*bpfCoreTaskStruct)(unsafe.Pointer(uintptr(bpf.GetCurrentTask())))
 
 	e.ExitEvent = true
 	e.DurationNs = durationNs
 	e.Pid = int32(pid)
 	e.Ppid = parentTgid(task)
 	var exitCode int32
-	bpfProbeReadKernel(unsafe.Pointer(&exitCode), 4, unsafe.Pointer(&task.ExitCode))
+	bpf.ProbeReadKernel(unsafe.Pointer(&exitCode), 4, unsafe.Pointer(&task.ExitCode))
 	e.ExitCode = uint32(exitCode>>8) & 0xff
-	bpfGetCurrentComm(unsafe.Pointer(&e.Comm), taskCommLen)
+	bpf.GetCurrentComm(unsafe.Pointer(&e.Comm), taskCommLen)
 
-	bpfRingbufSubmit(p, 0)
+	bpf.RingbufSubmit(p, 0)
 	return 0
 }
 

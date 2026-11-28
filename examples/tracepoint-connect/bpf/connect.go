@@ -4,24 +4,19 @@
 
 package main
 
-import "unsafe"
+import (
+	"unsafe"
 
-const (
-	afINET            = 2
-	ipProtoTCP        = 6
-	bpfMapTypeRingbuf = 27
+	"github.com/kyleseneker/tinybpf/bpf"
 )
 
-type bpfMapDef struct {
-	Type       uint32
-	KeySize    uint32
-	ValueSize  uint32
-	MaxEntries uint32
-	MapFlags   uint32
-}
+const (
+	afINET     = 2
+	ipProtoTCP = 6
+)
 
-var events = bpfMapDef{
-	Type:       bpfMapTypeRingbuf,
+var events = bpf.MapDef{
+	Type:       bpf.MapTypeRingbuf,
 	MaxEntries: 1 << 24,
 }
 
@@ -46,12 +41,6 @@ type sockaddrIn struct {
 	_      [8]byte
 }
 
-// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
-// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
-func bpfGetCurrentPidTgid() uint64
-func bpfProbeReadUser(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-func bpfRingbufOutput(mapPtr unsafe.Pointer, data unsafe.Pointer, size uint64, flags uint64) int64
-
 // handle_connect is the tracepoint entry point. //export keeps TinyGo from
 // eliminating it; tinybpf assigns the tracepoint ELF section.
 //
@@ -63,14 +52,14 @@ func handle_connect(ctx unsafe.Pointer) int32 {
 	}
 
 	var sa sockaddrIn
-	if bpfProbeReadUser(unsafe.Pointer(&sa), uint32(unsafe.Sizeof(sa)), unsafe.Pointer(uintptr(args.Uservaddr))) != 0 {
+	if bpf.ProbeReadUser(unsafe.Pointer(&sa), uint32(unsafe.Sizeof(sa)), unsafe.Pointer(uintptr(args.Uservaddr))) != 0 {
 		return 0
 	}
 	if sa.Family != afINET {
 		return 0
 	}
 
-	pid := uint32(bpfGetCurrentPidTgid() >> 32)
+	pid := uint32(bpf.GetCurrentPidTgid() >> 32)
 	ev := connectEvent{
 		PID:       pid,
 		DstAddrBE: sa.AddrBE,
@@ -79,7 +68,7 @@ func handle_connect(ctx unsafe.Pointer) int32 {
 		Comm:      [4]byte{'t', 'c', 'p', '4'},
 	}
 
-	_ = bpfRingbufOutput(unsafe.Pointer(&events), unsafe.Pointer(&ev), uint64(unsafe.Sizeof(ev)), 0)
+	_ = bpf.RingbufOutput(unsafe.Pointer(&events), unsafe.Pointer(&ev), uint64(unsafe.Sizeof(ev)), 0)
 	return 0
 }
 

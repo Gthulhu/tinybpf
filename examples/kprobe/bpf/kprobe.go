@@ -11,9 +11,13 @@
 
 package main
 
-import "unsafe"
+import (
+	"unsafe"
 
-// Format strings for bpf_trace_printk must end in a NUL byte.
+	"github.com/kyleseneker/tinybpf/bpf"
+)
+
+// Format strings for bpf.Printk must end in a NUL byte.
 const (
 	entryFormat = "KPROBE ENTRY pid = %d, filename = %s\n\x00"
 	exitFormat  = "KPROBE EXIT: pid = %d, ret = %ld\n\x00"
@@ -24,28 +28,17 @@ type bpfCoreFilename struct {
 	Name *byte
 }
 
-// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
-// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
-func bpfGetCurrentPidTgid() uint64
-func bpfProbeReadKernel(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-func bpfTracePrintk(format unsafe.Pointer, formatSize uint32, arg1, arg2, arg3 uint64) int64
-
-// printk writes to the kernel trace pipe, like bpf_printk with up to three arguments.
-func printk(format string, arg1, arg2, arg3 uint64) {
-	bpfTracePrintk(unsafe.Pointer(unsafe.StringData(format)), uint32(len(format)), arg1, arg2, arg3)
-}
-
 // do_unlinkat prints the pid and filename of each unlink.
 //
 //export do_unlinkat
 func do_unlinkat(ctx unsafe.Pointer) int32 { //nolint:revive
-	regs := (*ptRegs)(ctx)
-	name := (*bpfCoreFilename)(unsafe.Pointer(uintptr(regs.parm2())))
-	pid := bpfGetCurrentPidTgid() >> 32
+	regs := (*bpf.PtRegs)(ctx)
+	name := (*bpfCoreFilename)(unsafe.Pointer(uintptr(regs.Parm2())))
+	pid := bpf.GetCurrentPidTgid() >> 32
 
 	var filename *byte
-	bpfProbeReadKernel(unsafe.Pointer(&filename), 8, unsafe.Pointer(&name.Name))
-	printk(entryFormat, pid, uint64(uintptr(unsafe.Pointer(filename))), 0)
+	bpf.ProbeReadKernel(unsafe.Pointer(&filename), 8, unsafe.Pointer(&name.Name))
+	bpf.Printk(entryFormat, pid, uint64(uintptr(unsafe.Pointer(filename))), 0)
 	return 0
 }
 
@@ -53,11 +46,11 @@ func do_unlinkat(ctx unsafe.Pointer) int32 { //nolint:revive
 //
 //export do_unlinkat_exit
 func do_unlinkat_exit(ctx unsafe.Pointer) int32 { //nolint:revive
-	regs := (*ptRegs)(ctx)
-	pid := bpfGetCurrentPidTgid() >> 32
+	regs := (*bpf.PtRegs)(ctx)
+	pid := bpf.GetCurrentPidTgid() >> 32
 	// The unlink function returns an int; the upper half of the register is not part of it.
-	ret := int64(int32(regs.rc()))
-	printk(exitFormat, pid, uint64(ret), 0)
+	ret := int64(int32(regs.Ret()))
+	bpf.Printk(exitFormat, pid, uint64(ret), 0)
 	return 0
 }
 

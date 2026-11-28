@@ -11,15 +11,13 @@
 
 package main
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/kyleseneker/tinybpf/bpf"
+)
 
 const (
-	bpfMapTypeHash           = 1
-	bpfMapTypePerfEventArray = 4
-
-	bpfNoExist     = 1
-	bpfFCurrentCPU = 0xFFFFFFFF
-
 	taskCommLen    = 16
 	argSize        = 128
 	totalMaxArgs   = 60
@@ -29,14 +27,6 @@ const (
 
 	invalidUID = 0xFFFFFFFF
 )
-
-type bpfMapDef struct {
-	Type       uint32
-	KeySize    uint32
-	ValueSize  uint32
-	MaxEntries uint32
-	MapFlags   uint32
-}
 
 // event matches struct event in libbpf-tools' execsnoop.h.
 type event struct {
@@ -51,16 +41,16 @@ type event struct {
 }
 
 // execs holds the in-progress event for each pid between execve entry and exit.
-var execs = bpfMapDef{
-	Type:       bpfMapTypeHash,
+var execs = bpf.MapDef{
+	Type:       bpf.MapTypeHash,
 	KeySize:    4,
 	ValueSize:  uint32(unsafe.Sizeof(event{})),
 	MaxEntries: 10240,
 }
 
 // events is a perf event array for sending completed events to userspace.
-var events = bpfMapDef{
-	Type:      bpfMapTypePerfEventArray,
+var events = bpf.MapDef{
+	Type:      bpf.MapTypePerfEventArray,
 	KeySize:   4,
 	ValueSize: 4,
 }
@@ -94,35 +84,21 @@ type sysExitExecve struct {
 	Ret int64
 }
 
-// BPF helpers, declared without a body: tinybpf rewrites each call to the kernel helper
-// named in snake case, such as bpfGetCurrentPidTgid to bpf_get_current_pid_tgid.
-func bpfGetCurrentUidGid() uint64
-func bpfGetCurrentPidTgid() uint64
-func bpfMapUpdateElem(mapPtr, key, value unsafe.Pointer, flags uint64) int64
-func bpfMapLookupElem(mapPtr, key unsafe.Pointer) unsafe.Pointer
-func bpfMapDeleteElem(mapPtr, key unsafe.Pointer) int64
-func bpfGetCurrentTask() unsafe.Pointer
-func bpfProbeReadKernel(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-func bpfProbeReadUser(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-func bpfProbeReadUserStr(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-func bpfGetCurrentComm(buf unsafe.Pointer, size uint32) int64
-func bpfPerfEventOutput(ctx, mapPtr unsafe.Pointer, flags uint64, data unsafe.Pointer, size uint64) int64
-
 // execve_enter records the filename and argv of a starting execve.
 //
 //export execve_enter
 func execve_enter(ctx unsafe.Pointer) int32 { //nolint:revive
 	args := (*sysEnterExecve)(ctx)
-	uid := uint32(bpfGetCurrentUidGid())
+	uid := uint32(bpf.GetCurrentUIDGID())
 	if targUID != invalidUID && targUID != uid {
 		return 0
 	}
-	id := bpfGetCurrentPidTgid()
+	id := bpf.GetCurrentPidTgid()
 	pid := uint32(id)
-	if bpfMapUpdateElem(unsafe.Pointer(&execs), unsafe.Pointer(&pid), unsafe.Pointer(&emptyEvent), bpfNoExist) != 0 {
+	if bpf.MapUpdateElem(unsafe.Pointer(&execs), unsafe.Pointer(&pid), unsafe.Pointer(&emptyEvent), bpf.NoExist) != 0 {
 		return 0
 	}
-	p := bpfMapLookupElem(unsafe.Pointer(&execs), unsafe.Pointer(&pid))
+	p := bpf.MapLookupElem(unsafe.Pointer(&execs), unsafe.Pointer(&pid))
 	if p == nil {
 		return 0
 	}
@@ -130,12 +106,12 @@ func execve_enter(ctx unsafe.Pointer) int32 { //nolint:revive
 	e.Pid = int32(id >> 32)
 	e.UID = uid
 
-	task := (*bpfCoreTaskStruct)(bpfGetCurrentTask())
+	task := (*bpfCoreTaskStruct)(unsafe.Pointer(uintptr(bpf.GetCurrentTask())))
 	var parent *bpfCoreTaskStruct
-	bpfProbeReadKernel(unsafe.Pointer(&parent), 8, unsafe.Pointer(&task.RealParent))
-	bpfProbeReadKernel(unsafe.Pointer(&e.Ppid), 4, unsafe.Pointer(&parent.Tgid))
+	bpf.ProbeReadKernel(unsafe.Pointer(&parent), 8, unsafe.Pointer(&task.RealParent))
+	bpf.ProbeReadKernel(unsafe.Pointer(&e.Ppid), 4, unsafe.Pointer(&parent.Tgid))
 
-	ret := bpfProbeReadUserStr(unsafe.Pointer(&e.Args[0]), argSize, unsafe.Pointer(uintptr(args.Filename)))
+	ret := bpf.ProbeReadUserStr(unsafe.Pointer(&e.Args[0]), argSize, unsafe.Pointer(uintptr(args.Filename)))
 	if ret < 0 {
 		return 0
 	}
@@ -150,14 +126,14 @@ func execve_enter(ctx unsafe.Pointer) int32 { //nolint:revive
 	argv := uintptr(args.Argv)
 	var argp uintptr
 	for i := uintptr(1); i < totalMaxArgs && i < uintptr(maxArgs); i++ {
-		bpfProbeReadUser(unsafe.Pointer(&argp), 8, unsafe.Pointer(argv+i*8))
+		bpf.ProbeReadUser(unsafe.Pointer(&argp), 8, unsafe.Pointer(argv+i*8))
 		if argp == 0 {
 			return 0
 		}
 		if e.ArgsSize > lastArg {
 			return 0
 		}
-		ret = bpfProbeReadUserStr(unsafe.Pointer(&e.Args[e.ArgsSize]), argSize, unsafe.Pointer(argp))
+		ret = bpf.ProbeReadUserStr(unsafe.Pointer(&e.Args[e.ArgsSize]), argSize, unsafe.Pointer(argp))
 		if ret < 0 {
 			return 0
 		}
@@ -165,7 +141,7 @@ func execve_enter(ctx unsafe.Pointer) int32 { //nolint:revive
 		e.ArgsSize += uint32(ret)
 	}
 	// One more read tells userspace whether argv was truncated.
-	bpfProbeReadUser(unsafe.Pointer(&argp), 8, unsafe.Pointer(argv+uintptr(maxArgs)*8))
+	bpf.ProbeReadUser(unsafe.Pointer(&argp), 8, unsafe.Pointer(argv+uintptr(maxArgs)*8))
 	if argp == 0 {
 		return 0
 	}
@@ -178,12 +154,12 @@ func execve_enter(ctx unsafe.Pointer) int32 { //nolint:revive
 //export execve_exit
 func execve_exit(ctx unsafe.Pointer) int32 { //nolint:revive
 	args := (*sysExitExecve)(ctx)
-	uid := uint32(bpfGetCurrentUidGid())
+	uid := uint32(bpf.GetCurrentUIDGID())
 	if targUID != invalidUID && targUID != uid {
 		return 0
 	}
-	pid := uint32(bpfGetCurrentPidTgid())
-	p := bpfMapLookupElem(unsafe.Pointer(&execs), unsafe.Pointer(&pid))
+	pid := uint32(bpf.GetCurrentPidTgid())
+	p := bpf.MapLookupElem(unsafe.Pointer(&execs), unsafe.Pointer(&pid))
 	if p == nil {
 		return 0
 	}
@@ -191,13 +167,13 @@ func execve_exit(ctx unsafe.Pointer) int32 { //nolint:revive
 	ret := int32(args.Ret)
 	if ignoreFailed == 0 || ret >= 0 {
 		e.Retval = ret
-		bpfGetCurrentComm(unsafe.Pointer(&e.Comm), taskCommLen)
+		bpf.GetCurrentComm(unsafe.Pointer(&e.Comm), taskCommLen)
 		size := uint64(unsafe.Offsetof(e.Args)) + uint64(e.ArgsSize)
 		if size <= uint64(unsafe.Sizeof(*e)) {
-			bpfPerfEventOutput(ctx, unsafe.Pointer(&events), bpfFCurrentCPU, p, size)
+			bpf.PerfEventOutput(ctx, unsafe.Pointer(&events), bpf.FCurrentCPU, p, size)
 		}
 	}
-	bpfMapDeleteElem(unsafe.Pointer(&execs), unsafe.Pointer(&pid))
+	bpf.MapDeleteElem(unsafe.Pointer(&execs), unsafe.Pointer(&pid))
 	return 0
 }
 

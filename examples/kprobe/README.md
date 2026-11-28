@@ -41,13 +41,13 @@ sudo cat /sys/kernel/tracing/trace_pipe
 
 ## How it works
 
-The kprobe context is the probed function's saved registers, `struct pt_regs`, whose layout differs per architecture. `bpf/ptregs_amd64.go` and `bpf/ptregs_arm64.go` define it for each, with `parm2` and `rc` accessors in place of libbpf's `PT_REGS_PARM2` and `PT_REGS_RC`. Go selects the file for `GOARCH`, which is the host architecture unless set, as libbpf-bootstrap selects registers with `__TARGET_ARCH_$(ARCH)`. Build with `GOARCH=arm64` (or `amd64`) to target another architecture.
+The kprobe context is the probed function's saved registers, `struct pt_regs`, whose layout differs per architecture. `bpf.PtRegs` from tinybpf's `bpf` package has the layout for the architecture being built for, with `Parm2` and `Ret` in place of libbpf's `PT_REGS_PARM2` and `PT_REGS_RC`. That is the host architecture unless `GOARCH` is set, as libbpf-bootstrap selects registers with `__TARGET_ARCH_$(ARCH)`; build with `GOARCH=arm64` (or `amd64`) to target another architecture.
 
-The loader finds the unlink function in the kernel's BTF and attaches both probes to it. `do_unlinkat` (the program) reads the function's second argument, a `struct filename *`, and reads its `name` field through a `bpfCoreFilename` pointer, so the offset is relocated for the running kernel. `printk` passes a NUL-terminated Go string constant to `bpf_trace_printk`, as C's `bpf_printk` passes a `static const char[]`. TinyGo places the string in `.rodata.str1.1`, which libbpf and cilium/ebpf load as a read-only map.
+The loader finds the unlink function in the kernel's BTF and attaches both probes to it. `do_unlinkat` (the program) reads the function's second argument, a `struct filename *`, and reads its `name` field through a `bpfCoreFilename` pointer, so the offset is relocated for the running kernel. `bpf.Printk` passes a NUL-terminated Go string constant to `bpf_trace_printk`, as C's `bpf_printk` passes a `static const char[]`. TinyGo places the string in `.rodata.str1.1`, which libbpf and cilium/ebpf load as a read-only map.
 
 ## Differences from the C version
 
-- `bpf_printk` is a small Go function over `bpf_trace_printk`, limited to three arguments, and its format strings end in `\x00`.
+- `bpf.Printk` takes up to three arguments, and its format strings end in `\x00`.
 - Linux 7.0 renamed `do_unlinkat` to `filename_unlinkat`. The loader attaches to whichever the kernel has; the C version only probes `do_unlinkat`.
 - The kretprobe reads the return value as the `int` the function returns; the C version reads the whole register as a `long`, so it prints errors such as -ENOENT as 4294967294.
 - The command prints the tracefs path `/sys/kernel/tracing/trace_pipe` rather than the debugfs path, which needs debugfs mounted.

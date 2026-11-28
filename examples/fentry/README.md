@@ -50,7 +50,7 @@ The sections name `filename_unlinkat`, so the object as built loads on current k
 
 ## Differences from the C version
 
-- `bpf_printk` is a small Go function over `bpf_trace_printk`, limited to three arguments, and its format strings end in `\x00`.
+- `bpf.Printk` takes up to three arguments, and its format strings end in `\x00`.
 - Linux 7.0 renamed `do_unlinkat` to `filename_unlinkat`. The sections name `filename_unlinkat` and the loader attaches to whichever the kernel has; the C version only traces `do_unlinkat`.
 - fexit prints the filename saved at entry; the C version reads `name->name` at exit, after kernels before 7.0 have released it.
 - The return value is read as the `int` the function returns; the C version reads the whole slot as a `long`, so it prints errors such as -ENOENT as 4294967294.
