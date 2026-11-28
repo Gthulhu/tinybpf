@@ -5,7 +5,8 @@
 # checks that the verifier accepts it and that its CO-RE reads return the
 # real pid, parent pid, filename, and exit code of known processes. Also runs
 # the kprobe and fentry examples, which must report a known unlink, and the
-# profile example, which must sample and symbolize a busy Go function.
+# profile example, which must sample and symbolize a busy Go function, and the
+# tc example, which must report a loopback ping.
 #
 # Usage: sudo ./scripts/kernel-matrix.sh <kernel-version>
 #
@@ -78,7 +79,7 @@ fi
 
 # --- 2. Build CO-RE example -------------------------------------------------
 echo ""
-echo "[2/4] Building the bootstrap, kprobe, fentry, and profile examples..."
+echo "[2/4] Building the bootstrap, kprobe, fentry, profile, and tc examples..."
 EXAMPLE_DIR="${REPO_ROOT}/examples/bootstrap"
 OBJ="${BUILD_DIR}/bootstrap.bpf.o"
 
@@ -105,6 +106,13 @@ cp "${PROFILE_DIR}/build/profile.bpf.o" "${BUILD_DIR}/profile.bpf.o"
 (cd "${PROFILE_DIR}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/profile" ./cmd/profile && CGO_ENABLED=0 go build -o "${BUILD_DIR}/burn" ./cmd/burn)
 CHECKS+=("profile:${BUILD_DIR}/profile:${BUILD_DIR}/profile.bpf.o:${BUILD_DIR}/burn")
 echo "  OK: built profile example"
+
+TC_DIR="${REPO_ROOT}/examples/tc"
+(cd "${TC_DIR}" && "${BIN}" build ./bpf) >> "${LOG_DIR}/pipeline.log" 2>&1
+cp "${TC_DIR}/build/tc.bpf.o" "${BUILD_DIR}/tc.bpf.o"
+(cd "${TC_DIR}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/tc" ./cmd/tc)
+CHECKS+=("tc:${BUILD_DIR}/tc:${BUILD_DIR}/tc.bpf.o")
+echo "  OK: built tc example"
 
 # --- 3. Boot kernel and load program ----------------------------------------
 echo ""

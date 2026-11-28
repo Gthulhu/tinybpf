@@ -12,6 +12,8 @@
 #                                     unlink in the trace pipe
 #   profile:<binary>:<object>:<burn>  the profile example must sample the burn
 #                                     command and symbolize its busy function
+#   tc:<binary>:<object>              the tc example must report the total
+#                                     length and TTL of a loopback ping
 set -euo pipefail
 
 OBJ="${1:?Usage: $0 <bpf-object> [bpftool-path] [tracer-path] [check ...]}"
@@ -118,6 +120,30 @@ check_profile() {
   check "${log}" " main\\.burnCPU @ 0x" "profile: symbolized main.burnCPU in a user stack"
 }
 
+# check_tc runs the tc example (binary:object) and checks the trace pipe for a loopback ping's total length and TTL.
+check_tc() {
+  local bin="${1%%:*}" obj="${1#*:}" log trace
+  log="$(mktemp)"
+  trace="$(mktemp)"
+  ip link set dev lo up 2>/dev/null || true
+  cat "${TRACE_PIPE}" > "${trace}" &
+  local cat_pid=$!
+  "${bin}" --object "${obj}" > "${log}" 2>&1 &
+  local bin_pid=$!
+  for _ in $(seq 1 100); do
+    grep -q "Successfully started" "${log}" && break
+    kill -0 "${bin_pid}" 2>/dev/null || break
+    sleep 0.1
+  done
+  ping -c 3 -i 0.2 -W 1 127.0.0.1 > /dev/null || true
+  sleep 1
+  kill "${bin_pid}" "${cat_pid}" 2>/dev/null || true
+  wait "${bin_pid}" "${cat_pid}" 2>/dev/null || true
+  cat "${log}" >> "${trace}"
+
+  check "${trace}" "Got IP packet: tot_len: 84, ttl: 64$" "tc: total length and TTL of a loopback ping"
+}
+
 # check fails the test unless the file matches the pattern.
 check() {
   if grep -Eq "$2" "$1"; then
@@ -142,6 +168,7 @@ for spec in "${CHECKS[@]}"; do
   case "${spec%%:*}" in
     unlink) check_unlink_tracer "${spec#*:}" ;;
     profile) check_profile "${spec#*:}" ;;
+    tc) check_tc "${spec#*:}" ;;
     *) echo "  guest: FAIL — unknown check ${spec}"; exit 1 ;;
   esac
 done
