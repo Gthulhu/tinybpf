@@ -182,7 +182,7 @@ func (rc *runContext) runTransformStage() error {
 	if rc.store != nil {
 		inputHash, hashErr := cache.HashFile(rc.artifacts.LinkedBC)
 		if hashErr == nil {
-			key := cache.Key("transform", inputHash,
+			key := cache.Key("transform", inputHash, cache.SelfFingerprint(),
 				strings.Join(rc.cfg.Programs, ","),
 				cache.SortedSections(rc.cfg.Sections))
 			if cached, hit := rc.store.Lookup(key); hit {

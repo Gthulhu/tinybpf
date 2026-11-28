@@ -564,3 +564,10 @@ func TestSortedSections(t *testing.T) {
 		})
 	}
 }
+
+func TestSelfFingerprintStable(t *testing.T) {
+	a, b := SelfFingerprint(), SelfFingerprint()
+	if a == "" || a != b {
+		t.Fatalf("fingerprint should be non-empty and stable, got %q then %q", a, b)
+	}
+}

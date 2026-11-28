@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -113,6 +114,28 @@ func Key(parts ...string) string {
 		h.Write([]byte{0})
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+var (
+	selfFingerprintOnce sync.Once
+	selfFingerprint     string
+)
+
+// SelfFingerprint returns a digest of the running executable, so cached outputs of stages
+// implemented in tinybpf itself (the IR transform) are invalidated whenever tinybpf changes,
+// including dev builds that share a version string. If the executable cannot be read, it
+// returns a unique per-process value, which disables reuse rather than risking stale hits.
+func SelfFingerprint() string {
+	selfFingerprintOnce.Do(func() {
+		if exe, err := os.Executable(); err == nil {
+			if h, err := HashFile(exe); err == nil {
+				selfFingerprint = h
+				return
+			}
+		}
+		selfFingerprint = fmt.Sprintf("unhashable-%d-%d", os.Getpid(), time.Now().UnixNano())
+	})
+	return selfFingerprint
 }
 
 // HashFile returns the hex-encoded SHA-256 digest of a file's contents.
