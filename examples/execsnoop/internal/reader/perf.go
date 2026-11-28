@@ -14,8 +14,8 @@ import (
 	"github.com/kyleseneker/tinybpf/examples/execsnoop/internal/event"
 )
 
-// Run prints exec events until the context is cancelled, keeping only uid when uid >= 0.
-func Run(ctx context.Context, eventsMap *ebpf.Map, out io.Writer, uid int64) error {
+// Run prints exec events until the context is cancelled; maxArgs is the limit the BPF program was loaded with.
+func Run(ctx context.Context, eventsMap *ebpf.Map, out io.Writer, maxArgs int32) error {
 	rd, err := perf.NewReader(eventsMap, 64*1024)
 	if err != nil {
 		return fmt.Errorf("create perf reader: %w", err)
@@ -45,10 +45,7 @@ func Run(ctx context.Context, eventsMap *ebpf.Map, out io.Writer, uid int64) err
 			fmt.Fprintf(out, "decode error: %v\n", err)
 			continue
 		}
-		if uid >= 0 && int64(ev.UID) != uid {
-			continue
-		}
 		fmt.Fprintf(out, "%-8s %-16s %-7d %-7d %3d %s\n",
-			time.Now().Format("15:04:05"), ev.Comm, ev.Pid, ev.Ppid, ev.Retval, ev.ArgsString())
+			time.Now().Format("15:04:05"), ev.Comm, ev.Pid, ev.Ppid, ev.Retval, ev.ArgsString(maxArgs))
 	}
 }

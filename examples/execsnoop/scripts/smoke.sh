@@ -16,15 +16,21 @@ fi
 (cd "${EXAMPLE_DIR}" && go build -o "${BUILD_DIR}/execsnoop" ./cmd/execsnoop)
 sysctl -qw kernel.bpf_stats_enabled=1 || true
 
-"${BUILD_DIR}/execsnoop" --object "${BUILD_DIR}/execsnoop.bpf.o" >"${LOG_FILE}" 2>&1 &
-TRACER_PID=$!
+TRACER_PID=""
 trap 'kill "${TRACER_PID}" >/dev/null 2>&1 || true' EXIT
 
-for _ in $(seq 1 100); do
-  grep -q "PCOMM" "${LOG_FILE}" 2>/dev/null && break
-  kill -0 "${TRACER_PID}" 2>/dev/null || break
-  sleep 0.1
-done
+# start_execsnoop runs execsnoop with the given flags and waits until it has attached.
+start_execsnoop() {
+  "${BUILD_DIR}/execsnoop" --object "${BUILD_DIR}/execsnoop.bpf.o" "$@" >"${LOG_FILE}" 2>&1 &
+  TRACER_PID=$!
+  for _ in $(seq 1 100); do
+    grep -q "PCOMM" "${LOG_FILE}" 2>/dev/null && break
+    kill -0 "${TRACER_PID}" 2>/dev/null || break
+    sleep 0.1
+  done
+}
+
+start_execsnoop
 
 # exec keeps the child shell's pid, and its parent is this script. Pinned to CPU 0
 # because some stable 7.0 kernels (including GitHub's runners) only run syscall
@@ -37,7 +43,20 @@ sleep 1
 WANT="echo +${PID} +$$ +0 /bin/echo tinybpf-smoke one two$"
 if grep -Eq " ${WANT}" "${LOG_FILE}"; then
   echo "smoke passed: $(grep -E " ${WANT}" "${LOG_FILE}")"
-  exit 0
+  kill "${TRACER_PID}" && wait "${TRACER_PID}" 2>/dev/null || true
+
+  # The uid filter is a global variable set before load and checked in the kernel.
+  start_execsnoop --uid 65534
+  taskset -c 0 /bin/echo tinybpf-uid-root >/dev/null
+  taskset -c 0 setpriv --reuid=65534 --regid=65534 --clear-groups /bin/echo tinybpf-uid-nobody >/dev/null
+  sleep 1
+  if grep -q "tinybpf-uid-nobody" "${LOG_FILE}" && ! grep -q "tinybpf-uid-root" "${LOG_FILE}"; then
+    echo "uid filter passed: $(grep "tinybpf-uid-nobody" "${LOG_FILE}")"
+    exit 0
+  fi
+  echo "uid filter failed: want the uid 65534 exec and not the root exec" >&2
+  sed -n '1,40p' "${LOG_FILE}" >&2
+  exit 1
 fi
 
 echo "smoke failed: no line matching '${WANT}'" >&2

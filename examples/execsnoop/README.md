@@ -26,8 +26,10 @@ graph LR
 
 ```bash
 ./scripts/build.sh
-sudo ./scripts/run.sh            # all processes
-sudo ./scripts/run.sh --uid 1000 # only processes run by uid 1000
+sudo ./scripts/run.sh                # all processes
+sudo ./scripts/run.sh --uid 1000     # only processes run by uid 1000
+sudo ./scripts/run.sh --failed       # also show failed execs
+sudo ./scripts/run.sh --max-args 40  # capture up to 40 arguments
 ```
 
 ```
@@ -35,18 +37,18 @@ TIME     PCOMM            PID     PPID    RET ARGS
 14:02:11 ls               4242    4100      0 /usr/bin/ls -la /tmp
 ```
 
-`scripts/smoke.sh` (run in CI) execs a command with known arguments and checks that execsnoop reports its pid, parent pid, and argv.
+`scripts/smoke.sh` (run in CI) execs a command with known arguments and checks that execsnoop reports its pid, parent pid, and argv, then checks that `--uid` filters in the kernel.
 
 ## How it works
 
-`execve_enter` creates an entry in the `execs` map for the calling pid, then copies the filename and up to 20 `argv` strings into it with `bpf_probe_read_user_str`. The event is about 7.7 KB, so it lives in the map rather than on the 512-byte BPF stack. `execve_exit` looks the entry up, adds the return value and `comm`, sends the used part of the event to userspace, and deletes the entry. The parent pid comes from `task->real_parent->tgid`, read through a `bpfCoreTaskStruct` pointer so the offsets are relocated for the running kernel.
+`execve_enter` creates an entry in the `execs` map for the calling pid, then copies the filename and up to `--max-args` `argv` strings into it with `bpf_probe_read_user_str`. The event is about 7.7 KB, so it lives in the map rather than on the 512-byte BPF stack. `execve_exit` looks the entry up, adds the return value and `comm`, sends the used part of the event to userspace, and deletes the entry. The parent pid comes from `task->real_parent->tgid`, read through a `bpfCoreTaskStruct` pointer so the offsets are relocated for the running kernel.
+
+The filters (`targUID`, `ignoreFailed`, `maxArgs`) are global variables in the BPF program. The loader sets them before load with the generated `LoadWith`, as the C version does with `const volatile` globals, so filtering happens in the kernel.
 
 ## Differences from the C version
 
-- Failed `execve` calls are not reported, and there is no `-x` flag to include them.
-- The uid filter runs in userspace. The C version filters in the kernel with a `const volatile` global set by the loader; tinybpf does not support loader-configurable globals yet.
-- The argument limit is fixed at 20; there is no `--max-args` flag, for the same reason.
-- No cgroup, time, or name filters.
+- No cgroup, time, name, or quote filters.
+- The filters are writable `.data` globals rather than read-only `.rodata`, so the verifier does not prune the branches for unused filters.
 
 ## Known issue
 

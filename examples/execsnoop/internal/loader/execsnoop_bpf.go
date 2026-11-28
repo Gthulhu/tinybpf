@@ -26,11 +26,33 @@ type Maps struct {
 	Execs  *ebpf.Map `ebpf:"execs"`
 }
 
+// VariableSpecs contains the global variables that can be set before loading.
+type VariableSpecs struct {
+	EmptyEvent   *ebpf.VariableSpec `ebpf:"emptyEvent"`
+	IgnoreFailed *ebpf.VariableSpec `ebpf:"ignoreFailed"`
+	MaxArgs      *ebpf.VariableSpec `ebpf:"maxArgs"`
+	TargUID      *ebpf.VariableSpec `ebpf:"targUID"`
+}
+
 // Load loads the BPF object from objectPath and returns populated Objects.
 func Load(objectPath string) (*Objects, error) {
+	return LoadWith(objectPath, nil)
+}
+
+// LoadWith loads the BPF object from objectPath, calling configure (if non-nil) to set variables first.
+func LoadWith(objectPath string, configure func(*VariableSpecs) error) (*Objects, error) {
 	spec, err := ebpf.LoadCollectionSpec(objectPath)
 	if err != nil {
 		return nil, fmt.Errorf("load BPF spec: %w", err)
+	}
+	if configure != nil {
+		var vars VariableSpecs
+		if err := spec.Assign(&vars); err != nil {
+			return nil, fmt.Errorf("assign variables: %w", err)
+		}
+		if err := configure(&vars); err != nil {
+			return nil, fmt.Errorf("configure variables: %w", err)
+		}
 	}
 	var objs Objects
 	if err := spec.LoadAndAssign(&objs, nil); err != nil {

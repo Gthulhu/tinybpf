@@ -23,7 +23,8 @@ const (
 	defaultMaxArgs = 20
 	fullMaxArgsArr = totalMaxArgs * argSize
 	lastArg        = fullMaxArgsArr - argSize
-	maxArgs        = defaultMaxArgs
+
+	invalidUID = 0xFFFFFFFF
 )
 
 type bpfMapDef struct {
@@ -60,6 +61,13 @@ var events = bpfMapDef{
 	KeySize:   4,
 	ValueSize: 4,
 }
+
+// Filters the loader can set before load.
+var (
+	targUID      uint32 = invalidUID
+	ignoreFailed uint32 = 1
+	maxArgs      uint32 = defaultMaxArgs
+)
 
 // emptyEvent is the zero value used to create each map entry.
 var emptyEvent event
@@ -122,6 +130,9 @@ func bpfPerfEventOutput(ctx, mapPtr unsafe.Pointer, flags uint64, data unsafe.Po
 func execve_enter(ctx unsafe.Pointer) int32 { //nolint:revive
 	args := (*sysEnterExecve)(ctx)
 	uid := uint32(bpfGetCurrentUidGid())
+	if targUID != invalidUID && targUID != uid {
+		return 0
+	}
 	id := bpfGetCurrentPidTgid()
 	pid := uint32(id)
 	if bpfMapUpdateElem(unsafe.Pointer(&execs), unsafe.Pointer(&pid), unsafe.Pointer(&emptyEvent), bpfNoExist) != 0 {
@@ -154,7 +165,7 @@ func execve_enter(ctx unsafe.Pointer) int32 { //nolint:revive
 
 	argv := uintptr(args.Argv)
 	var argp uintptr
-	for i := uintptr(1); i < maxArgs; i++ {
+	for i := uintptr(1); i < totalMaxArgs && i < uintptr(maxArgs); i++ {
 		bpfProbeReadUser(unsafe.Pointer(&argp), 8, unsafe.Pointer(argv+i*8))
 		if argp == 0 {
 			return 0
@@ -170,7 +181,7 @@ func execve_enter(ctx unsafe.Pointer) int32 { //nolint:revive
 		e.ArgsSize += uint32(ret)
 	}
 	// One more read tells userspace whether argv was truncated.
-	bpfProbeReadUser(unsafe.Pointer(&argp), 8, unsafe.Pointer(argv+maxArgs*8))
+	bpfProbeReadUser(unsafe.Pointer(&argp), 8, unsafe.Pointer(argv+uintptr(maxArgs)*8))
 	if argp == 0 {
 		return 0
 	}
@@ -183,6 +194,10 @@ func execve_enter(ctx unsafe.Pointer) int32 { //nolint:revive
 //export execve_exit
 func execve_exit(ctx unsafe.Pointer) int32 { //nolint:revive
 	args := (*sysExitExecve)(ctx)
+	uid := uint32(bpfGetCurrentUidGid())
+	if targUID != invalidUID && targUID != uid {
+		return 0
+	}
 	pid := uint32(bpfGetCurrentPidTgid())
 	p := bpfMapLookupElem(unsafe.Pointer(&execs), unsafe.Pointer(&pid))
 	if p == nil {
@@ -190,7 +205,7 @@ func execve_exit(ctx unsafe.Pointer) int32 { //nolint:revive
 	}
 	e := (*event)(p)
 	ret := int32(args.Ret)
-	if ret >= 0 {
+	if ignoreFailed == 0 || ret >= 0 {
 		e.Retval = ret
 		bpfGetCurrentComm(unsafe.Pointer(&e.Comm), taskCommLen)
 		size := uint64(unsafe.Offsetof(e.Args)) + uint64(e.ArgsSize)

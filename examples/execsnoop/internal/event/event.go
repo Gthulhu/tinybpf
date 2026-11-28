@@ -8,12 +8,8 @@ import (
 	"strings"
 )
 
-const (
-	// HeaderSize is the byte length of the fixed fields before the args buffer.
-	HeaderSize = 40
-	// MaxArgs is the number of argv entries the BPF program copies.
-	MaxArgs = 20
-)
+// HeaderSize is the byte length of the fixed fields before the args buffer.
+const HeaderSize = 40
 
 // Exec mirrors the event struct in the BPF program, with args decoded.
 type Exec struct {
@@ -51,10 +47,10 @@ func Decode(raw []byte) (Exec, error) {
 	return ev, nil
 }
 
-// ArgsString joins argv with spaces, marking truncation the way execsnoop does.
-func (e Exec) ArgsString() string {
+// ArgsString joins argv with spaces, marking truncation past maxArgs the way execsnoop does.
+func (e Exec) ArgsString(maxArgs int32) string {
 	s := strings.Join(e.Args, " ")
-	if e.ArgsCount > MaxArgs {
+	if e.ArgsCount > maxArgs {
 		s += " ..."
 	}
 	return s

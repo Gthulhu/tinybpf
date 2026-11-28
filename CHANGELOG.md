@@ -4,6 +4,13 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- Variables set by the loader: package-level variables in package `main` are exported as global variables without the `main.` prefix and are no longer folded into constants, so a loader can set them before load (the Go equivalent of C's `const volatile` options). `tinybpf generate` emits a `VariableSpecs` struct and `LoadWith` for objects with variables
+- `execsnoop` example, a port of libbpf-tools execsnoop: paired execve tracepoints, per-pid state in a hash map, argv capture, a CO-RE parent pid read, and in-kernel filters set by the loader. A CI smoke test checks the reported pid, parent pid, and argv, and the in-kernel uid filter
+
+### Fixed
+- Renaming a map global (`@main.events` to `@events`) also rewrote longer symbols that start with the same name, such as a function `main.eventsHandler`, leaving a call to an undefined symbol; renames now match whole symbols only
+
 ## [0.8.1] - 2026-11-28
 
 ### Fixed

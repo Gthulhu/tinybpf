@@ -25,17 +25,17 @@ func TestDecode(t *testing.T) {
 	if ev.Pid != 4242 || ev.Ppid != 1 || ev.UID != 1000 || ev.Comm != "ls" {
 		t.Fatalf("header = %+v", ev)
 	}
-	if got := ev.ArgsString(); got != "/bin/ls -la /tmp" {
+	if got := ev.ArgsString(20); got != "/bin/ls -la /tmp" {
 		t.Fatalf("args = %q", got)
 	}
 }
 
 func TestDecodeTruncated(t *testing.T) {
-	ev, err := Decode(record("/bin/true\x00", MaxArgs+1))
+	ev, err := Decode(record("/bin/true\x00", 21))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := ev.ArgsString(); got != "/bin/true ..." {
+	if got := ev.ArgsString(20); got != "/bin/true ..." {
 		t.Fatalf("args = %q", got)
 	}
 }

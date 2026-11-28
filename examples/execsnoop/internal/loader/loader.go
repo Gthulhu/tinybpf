@@ -12,6 +12,13 @@ import (
 	"github.com/cilium/ebpf/link"
 )
 
+// Config holds the filters applied in the kernel.
+type Config struct {
+	UID           int64 // only report this uid; -1 for all
+	IncludeFailed bool  // also report failed execve calls
+	MaxArgs       uint32
+}
+
 // Loaded holds the resources obtained after a successful load and attach.
 type Loaded struct {
 	Objects   *Objects
@@ -19,9 +26,21 @@ type Loaded struct {
 	EventsMap *ebpf.Map
 }
 
-// LoadAndAttach loads the collection from objectPath and attaches the execve entry and exit tracepoints.
-func LoadAndAttach(objectPath string) (*Loaded, error) {
-	objs, err := Load(objectPath)
+// LoadAndAttach loads the collection from objectPath with cfg's filters and attaches the execve tracepoints.
+func LoadAndAttach(objectPath string, cfg Config) (*Loaded, error) {
+	objs, err := LoadWith(objectPath, func(vars *VariableSpecs) error {
+		if cfg.UID >= 0 {
+			if err := vars.TargUID.Set(uint32(cfg.UID)); err != nil {
+				return err
+			}
+		}
+		if cfg.IncludeFailed {
+			if err := vars.IgnoreFailed.Set(uint32(0)); err != nil {
+				return err
+			}
+		}
+		return vars.MaxArgs.Set(cfg.MaxArgs)
+	})
 	if err != nil {
 		return nil, err
 	}
