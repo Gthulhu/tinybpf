@@ -13,7 +13,7 @@ graph LR
     end
 ```
 
-**Concepts:** a `perf_event` program attached to a sampling perf event on each CPU, kernel and user stacks with `bpf_get_stack` written straight into a ring buffer record too large for the BPF stack, symbolization from `/proc/kallsyms` and ELF symbol and DWARF line tables
+**Concepts:** a `perf_event` program attached to a sampling perf event on each CPU, kernel and user stacks with `bpf_get_stack` written straight into a ring buffer record too large for the BPF stack, symbolization from `/proc/kallsyms` and ELF symbol tables and DWARF data, with inlined functions
 
 ## Prerequisites
 
@@ -46,11 +46,11 @@ The command opens a perf event on every online CPU that fires `-f` times a secon
 
 On each sample, `profile` reserves a ring buffer record for the pid, CPU, `comm`, and the two stacks, 2 KB in all, far over the 512-byte BPF stack, and has `bpf_get_stack` write the kernel stack and then, with `BPF_F_USER_STACK`, the user stack directly into it. A sample that interrupts user code has no kernel stack.
 
-The command resolves kernel addresses against `/proc/kallsyms`, and user addresses by finding the file mapped at each address in `/proc/<pid>/maps`, translating the address to that ELF file's virtual address, and looking it up in the file's symbol tables, with the source line from its DWARF line table when it has one. Every frame after the first is a return address, just past its call, so it is looked up at the address minus one to name the line of the call.
+The command resolves kernel addresses against `/proc/kallsyms`, and user addresses by finding the file mapped at each address in `/proc/<pid>/maps`, translating the address to that ELF file's virtual address, and looking it up in the file's symbol tables, with the source line and any inlined functions from its DWARF data when it has some: the line table gives the innermost line, and each inlined subroutine entry the line its caller called it from. Every frame after the first is a return address, just past its call, so it is looked up at the address minus one to name the line of the call.
 
 ## Differences from the C version
 
-- Symbolization is written in Go rather than done with blazesym, a Rust library a Go program cannot link without cgo. It resolves function names and source lines but does not list inlined functions.
+- Symbolization is written in Go rather than done with blazesym, a Rust library a Go program cannot link without cgo. It reports the same function names, source lines, and inlined functions.
 
 See [Troubleshooting](../../docs/troubleshooting.md) for general guidance.
 

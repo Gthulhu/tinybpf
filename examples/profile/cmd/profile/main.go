@@ -118,5 +118,8 @@ func printStack(w io.Writer, stack []uint64, resolve func(uint64) (symbolize.Sym
 			fmt.Fprintf(w, " %s:%d", s.File, s.Line)
 		}
 		fmt.Fprintln(w)
+		for _, in := range s.Inlined {
+			fmt.Fprintf(w, "%16s  %s @ %s:%d [inlined]\n", "", in.Name, in.File, in.Line)
+		}
 	}
 }

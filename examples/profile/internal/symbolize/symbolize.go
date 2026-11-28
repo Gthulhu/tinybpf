@@ -16,11 +16,20 @@ import (
 
 // Symbol is the function containing an address.
 type Symbol struct {
-	Name   string
-	Addr   uint64 // start of the function
-	Offset uint64 // address minus Addr
-	File   string // source file, when DWARF line info is present
-	Line   int
+	Name    string
+	Addr    uint64 // start of the function
+	Offset  uint64 // address minus Addr
+	File    string // source file reached in the function, when DWARF line info is present
+	Line    int
+	Inlined []Inlined // functions inlined at the address, outermost first
+}
+
+// Inlined is a function inlined at an address, with the source line reached in it: the call of the next inlined
+// function, or the address's own line for the innermost.
+type Inlined struct {
+	Name string
+	File string
+	Line int
 }
 
 // symbol is a function start address and name.
@@ -193,31 +202,126 @@ func (f *elfFile) symbolize(off uint64) (Symbol, bool) {
 			return Symbol{}, false
 		}
 		sym := Symbol{Name: s.name, Addr: s.addr, Offset: vaddr - s.addr}
-		sym.File, sym.Line = f.line(vaddr)
+		f.source(vaddr, &sym)
 		return sym, true
 	}
 	return Symbol{}, false
 }
 
-// line returns the source file and line of vaddr from the DWARF line table, or "" and 0.
-func (f *elfFile) line(vaddr uint64) (string, int) {
+// source fills in sym's source line and inlined functions from the DWARF data, when the file has it. The line
+// table gives the innermost line; each inlined subroutine entry gives the call site in the function around it.
+func (f *elfFile) source(vaddr uint64, sym *Symbol) {
 	if f.dwarf == nil {
-		return "", 0
+		return
 	}
 	r := f.dwarf.Reader()
 	cu, err := r.SeekPC(vaddr)
 	if err != nil {
-		return "", 0
+		return
 	}
-	lr, err := f.dwarf.LineReader(cu)
-	if err != nil || lr == nil {
-		return "", 0
+	var files []*dwarf.LineFile
+	if lr, err := f.dwarf.LineReader(cu); err == nil && lr != nil {
+		files = lr.Files()
+		var entry dwarf.LineEntry
+		if lr.SeekPC(vaddr, &entry) == nil && entry.File != nil {
+			sym.File, sym.Line = entry.File.Name, entry.Line
+		}
 	}
-	var entry dwarf.LineEntry
-	if err := lr.SeekPC(vaddr, &entry); err != nil || entry.File == nil {
-		return "", 0
+	calls := f.inlinedCalls(r, vaddr)
+	if len(calls) == 0 {
+		return
 	}
-	return entry.File.Name, entry.Line
+	file, line := sym.File, sym.Line
+	sym.File, sym.Line = callSite(calls[0], files)
+	for i, call := range calls {
+		in := Inlined{Name: f.originName(call), File: file, Line: line}
+		if i+1 < len(calls) {
+			in.File, in.Line = callSite(calls[i+1], files)
+		}
+		sym.Inlined = append(sym.Inlined, in)
+	}
+}
+
+// inlinedCalls reads on from a compilation unit entry to the subprogram containing vaddr and returns the inlined
+// subroutines containing it, outermost first.
+func (f *elfFile) inlinedCalls(r *dwarf.Reader, vaddr uint64) []*dwarf.Entry {
+	var calls []*dwarf.Entry
+	level, subLevel := 0, -1
+	for {
+		e, err := r.Next()
+		if err != nil || e == nil {
+			return calls
+		}
+		if e.Tag == 0 {
+			level--
+			if level < 0 || level == subLevel {
+				return calls
+			}
+			continue
+		}
+		if !f.contains(e, vaddr) {
+			if e.Children {
+				r.SkipChildren()
+			}
+			continue
+		}
+		switch e.Tag {
+		case dwarf.TagSubprogram:
+			subLevel = level
+		case dwarf.TagInlinedSubroutine:
+			calls = append(calls, e)
+		}
+		if e.Children {
+			level++
+		} else if e.Tag == dwarf.TagSubprogram {
+			return calls
+		}
+	}
+}
+
+// contains reports whether a subprogram, inlined subroutine, or lexical block covers vaddr.
+func (f *elfFile) contains(e *dwarf.Entry, vaddr uint64) bool {
+	switch e.Tag {
+	case dwarf.TagSubprogram, dwarf.TagInlinedSubroutine, dwarf.TagLexDwarfBlock:
+	default:
+		return false
+	}
+	ranges, err := f.dwarf.Ranges(e)
+	if err != nil {
+		return false
+	}
+	for _, rg := range ranges {
+		if vaddr >= rg[0] && vaddr < rg[1] {
+			return true
+		}
+	}
+	return false
+}
+
+// originName returns the name of the function an inlined subroutine entry is an instance of.
+func (f *elfFile) originName(e *dwarf.Entry) string {
+	off, ok := e.Val(dwarf.AttrAbstractOrigin).(dwarf.Offset)
+	if !ok {
+		return "?"
+	}
+	r := f.dwarf.Reader()
+	r.Seek(off)
+	origin, err := r.Next()
+	if err != nil || origin == nil {
+		return "?"
+	}
+	name, _ := origin.Val(dwarf.AttrName).(string)
+	return name
+}
+
+// callSite returns the file and line an inlined subroutine entry was called from.
+func callSite(e *dwarf.Entry, files []*dwarf.LineFile) (string, int) {
+	line, _ := e.Val(dwarf.AttrCallLine).(int64)
+	idx, ok := e.Val(dwarf.AttrCallFile).(int64)
+	if !ok || idx < 0 || int(idx) >= len(files) || files[idx] == nil {
+		return "", int(line)
+	}
+	return files[idx].Name, int(line)
 }
 
 // Symbolizer resolves kernel and user addresses, caching each process's mappings and each file's symbols.

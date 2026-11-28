@@ -1,6 +1,7 @@
 package symbolize
 
 import (
+	"debug/dwarf"
 	"debug/elf"
 	"os"
 	"os/exec"
@@ -38,6 +39,47 @@ func TestSymbolizeGoBinary(t *testing.T) {
 	}
 	if !strings.HasSuffix(s.File, "cmd/burn/main.go") || s.Line == 0 {
 		t.Errorf("source line = %s:%d, want cmd/burn/main.go", s.File, s.Line)
+	}
+}
+
+func TestSymbolizeInlinedFunctions(t *testing.T) {
+	exe := buildBurn(t)
+	ef, err := openELF(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc, name := firstInlinedCall(t, ef)
+	s, ok := ef.symbolize(fileOffset(t, ef, pc))
+	if !ok {
+		t.Fatalf("no symbol at %#x", pc)
+	}
+	for _, in := range s.Inlined {
+		if in.Name == name {
+			if s.File == "" || s.Line == 0 || in.File == "" || in.Line == 0 {
+				t.Errorf("missing source lines: %+v", s)
+			}
+			return
+		}
+	}
+	t.Fatalf("symbolize(%#x) = %+v; want %s among the inlined functions", pc, s, name)
+}
+
+// firstInlinedCall returns the start address and function name of the first inlined call in the file's DWARF.
+func firstInlinedCall(t *testing.T, ef *elfFile) (uint64, string) {
+	t.Helper()
+	r := ef.dwarf.Reader()
+	for {
+		e, err := r.Next()
+		if err != nil || e == nil {
+			t.Fatal("no inlined call in the DWARF data")
+		}
+		if e.Tag != dwarf.TagInlinedSubroutine {
+			continue
+		}
+		ranges, err := ef.dwarf.Ranges(e)
+		if err == nil && len(ranges) > 0 {
+			return ranges[0][0], ef.originName(e)
+		}
 	}
 }
 
