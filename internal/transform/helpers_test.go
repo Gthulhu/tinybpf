@@ -1,6 +1,11 @@
 package transform
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/kyleseneker/tinybpf/internal/ir"
+)
 
 func TestSnakeToCamel(t *testing.T) {
 	tests := []struct {
@@ -44,5 +49,22 @@ func TestStripTrailingUndef(t *testing.T) {
 		if got := stripTrailingUndef(tt.in); got != tt.want {
 			t.Errorf("stripTrailingUndef(%q) = %q, want %q", tt.in, got, tt.want)
 		}
+	}
+}
+
+func TestHelperNameSpellings(t *testing.T) {
+	for _, name := range []string{"bpfGetCurrentUidGid", "bpfGetCurrentUIDGID", "bpf_get_current_uid_gid"} {
+		t.Run(name, func(t *testing.T) {
+			m, err := ir.Parse("define i64 @prog() {\nentry:\n  %0 = call i64 @main." + name + "(ptr undef)\n  ret i64 %0\n}\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := rewriteHelpersModule(m); err != nil {
+				t.Fatal(err)
+			}
+			if out := ir.Serialize(m); !strings.Contains(out, "call i64 inttoptr (i64 15 to ptr)()") {
+				t.Errorf("%s not rewritten to bpf_get_current_uid_gid (15):\n%s", name, out)
+			}
+		})
 	}
 }

@@ -44,7 +44,7 @@ func rewriteHelperInst(inst *ir.Instruction, fn *ir.Function) error {
 	if strings.HasPrefix(funcName, "main.bpfCore") || strings.HasPrefix(funcName, "main.bpfKfunc") {
 		return nil
 	}
-	helperID, ok := helperIDs[funcName]
+	helperID, ok := helperIDsByKey[helperKey(funcName)]
 	if !ok {
 		return unknownHelperErr(funcName)
 	}

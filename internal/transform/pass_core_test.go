@@ -350,7 +350,15 @@ func TestCamelToSnake(t *testing.T) {
 		{"CredStruct", "cred_struct"},
 		{"pid", "pid"},
 		{"A", "a"},
-		{"ABCDef", "a_b_c_def"},
+		{"ABCDef", "abc_def"},
+		{"PID", "pid"},
+		{"RealParentPID", "real_parent_pid"},
+		{"LoginUID", "login_uid"},
+		{"BpfTaskFromPID", "bpf_task_from_pid"},
+		{"SkcV6Daddr", "skc_v6_daddr"},
+		{"__data_loc_filename", "__data_loc_filename"},
+		{"Exit_Code", "exit_code"},
+		{"Bpf_x_y", "bpf_x_y"},
 	}
 	for _, tt := range tests {
 		if got := camelToSnake(tt.in); got != tt.want {

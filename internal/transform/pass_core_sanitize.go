@@ -6,19 +6,25 @@ import (
 	"github.com/kyleseneker/tinybpf/internal/ir"
 )
 
-// camelToSnake converts "TaskStruct" to "task_struct".
+// camelToSnake converts a Go name to kernel snake_case, such as "TaskStruct" to "task_struct", treating a run of
+// capitals as one word, so "RealParentPID" becomes "real_parent_pid".
 func camelToSnake(s string) string {
 	var b strings.Builder
 	b.Grow(len(s) + 4)
-	for i, c := range s {
-		if c >= 'A' && c <= 'Z' {
-			if i > 0 {
+	for i := range len(s) {
+		c := s[i]
+		if c < 'A' || c > 'Z' {
+			b.WriteByte(c)
+			continue
+		}
+		if i > 0 && s[i-1] != '_' {
+			prevUpper := s[i-1] >= 'A' && s[i-1] <= 'Z'
+			nextLower := i+1 < len(s) && s[i+1] >= 'a' && s[i+1] <= 'z'
+			if !prevUpper || nextLower {
 				b.WriteByte('_')
 			}
-			b.WriteRune(c + 'a' - 'A')
-		} else {
-			b.WriteRune(c)
 		}
+		b.WriteByte(c + 'a' - 'A')
 	}
 	return b.String()
 }
