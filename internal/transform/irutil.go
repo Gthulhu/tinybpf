@@ -97,9 +97,7 @@ func findSSADefInBlocks(blocks []*ir.BasicBlock, ssaName string, blockIdx, instI
 // renameInFunction replaces all occurrences of old with new in a function's
 // define line and all instructions, handling both AST-modified and raw instructions.
 func renameInFunction(fn *ir.Function, old, new string) {
-	if strings.Contains(fn.Raw, old) {
-		fn.Raw = strings.ReplaceAll(fn.Raw, old, new)
-	}
+	fn.Raw = replaceSymbol(fn.Raw, old, new)
 	for _, block := range fn.Blocks {
 		for _, inst := range block.Instructions {
 			renameInInstruction(inst, old, new)
@@ -113,22 +111,45 @@ func renameInInstruction(inst *ir.Instruction, old, new string) {
 	if !strings.Contains(inst.Raw, old) && !inst.Modified {
 		return
 	}
-	inst.Raw = strings.ReplaceAll(inst.Raw, old, new)
+	inst.Raw = replaceSymbol(inst.Raw, old, new)
 	if inst.Modified {
 		switch inst.Kind {
 		case ir.InstCall:
 			if inst.Call != nil {
-				inst.Call.Callee = strings.ReplaceAll(inst.Call.Callee, old, new)
-				inst.Call.Args = strings.ReplaceAll(inst.Call.Args, old, new)
+				inst.Call.Callee = replaceSymbol(inst.Call.Callee, old, new)
+				inst.Call.Args = replaceSymbol(inst.Call.Args, old, new)
 			}
 		case ir.InstGEP:
 			if inst.GEP != nil {
-				inst.GEP.Base = strings.ReplaceAll(inst.GEP.Base, old, new)
+				inst.GEP.Base = replaceSymbol(inst.GEP.Base, old, new)
 				for j, idx := range inst.GEP.Indices {
-					inst.GEP.Indices[j] = strings.ReplaceAll(idx, old, new)
+					inst.GEP.Indices[j] = replaceSymbol(idx, old, new)
 				}
 			}
 		}
+	}
+}
+
+// replaceSymbol replaces each whole-symbol occurrence of old (e.g. "@main.x") in s, leaving longer symbols such as "@main.xy" alone.
+func replaceSymbol(s, old, new string) string {
+	var b strings.Builder
+	for {
+		i := strings.Index(s, old)
+		if i < 0 {
+			if b.Len() == 0 {
+				return s
+			}
+			b.WriteString(s)
+			return b.String()
+		}
+		end := i + len(old)
+		b.WriteString(s[:i])
+		if end < len(s) && (isIdentCharByte(s[end]) || s[end] == '$' || s[end] == '-') {
+			b.WriteString(old)
+		} else {
+			b.WriteString(new)
+		}
+		s = s[end:]
 	}
 }
 

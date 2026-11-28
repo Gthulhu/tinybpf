@@ -115,9 +115,7 @@ func applyRenames(m *ir.Module, renames []mapRename) {
 			continue
 		}
 		for _, r := range renames {
-			if strings.Contains(e.Raw, r.oldRef) {
-				e.Raw = strings.ReplaceAll(e.Raw, r.oldRef, r.newRef)
-			}
+			e.Raw = replaceSymbol(e.Raw, r.oldRef, r.newRef)
 			if e.Kind == ir.TopGlobal && e.Global != nil && "@"+e.Global.Name == r.oldRef {
 				e.Global.Name = r.newRef[1:] // strip leading "@"
 			}

@@ -477,3 +477,20 @@ define i32 @nodebug(ptr %ctx) {
 		}
 	}
 }
+
+func TestReplaceSymbol(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"call void @main.max(ptr undef)", "call void @max(ptr undef)"},
+		{"call void @main.maxArgs(ptr undef)", "call void @main.maxArgs(ptr undef)"},
+		{"load i32, ptr @main.max, align 4", "load i32, ptr @max, align 4"},
+		{"@main.max = global i32 0", "@max = global i32 0"},
+		{"store i32 1, ptr @main.max.1", "store i32 1, ptr @main.max.1"},
+		{"ptr @main.max, ptr @main.max", "ptr @max, ptr @max"},
+		{"no symbol here", "no symbol here"},
+	}
+	for _, tt := range tests {
+		if got := replaceSymbol(tt.in, "@main.max", "@max"); got != tt.want {
+			t.Errorf("replaceSymbol(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
