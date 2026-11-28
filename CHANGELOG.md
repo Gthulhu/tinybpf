@@ -4,6 +4,8 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-11-28
+
 ### Fixed
 - CO-RE field reads were never relocated. TinyGo's optimizer (`-opt=1`) folded `bpfCore` field addresses into plain byte offsets, so programs read kernel structs at the Go stub's offsets and got the wrong data on every kernel, and `bpfCoreFieldExists` always returned 0. tinybpf now compiles with `-opt=0`, relocates each field access against the named kernel struct, and fails the build when an access cannot be relocated. Read kernel structs through a typed pointer variable as shown in `docs/writing-go-for-ebpf.md`; copying a whole `bpfCore` struct with one read never worked
 - User functions that TinyGo did not inline were deleted, leaving calls to undefined functions. Functions reachable from programs, and from user globals such as callbacks, are now kept as BPF subprograms in `.text`
