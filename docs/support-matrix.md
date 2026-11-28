@@ -69,8 +69,10 @@ The weekly `kernel-matrix` job reads the longterm series from kernel.org on
 each run (5.10, 5.15, 6.1, 6.6, 6.12, and 6.18 as of November 2026), boots the
 newest point release of each, and runs the `bootstrap` example: it loads the
 programs and checks that the pid, parent pid, filename, and exit code they read
-through CO-RE match processes with known values. The other examples are verifier-loaded only on the GitHub
-runner's kernel, so per-kernel coverage beyond `bootstrap` is untested.
+through CO-RE match processes with known values. It also runs the `kprobe` and
+`fentry` examples, which must report the pid, filename, and result of a known
+unlink. The other examples are verifier-loaded only on the GitHub runner's
+kernel, so per-kernel coverage beyond these three is untested.
 
 CO-RE requires `CONFIG_DEBUG_INFO_BTF=y` (default on most distros since 5.4).
 The same kernel-BTF requirement applies to kfuncs -- see the

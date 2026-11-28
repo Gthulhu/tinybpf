@@ -131,7 +131,7 @@ scripts/
   create-vm.sh             Create and boot an Ubuntu 24.04 QEMU VM for testing
   e2e.sh                   End-to-end validation (TinyGo -> pipeline -> verifier -> attach)
   inner-test.sh            Guest-side BPF program load test invoked inside a virtme-ng VM (used by kernel-matrix.sh)
-  kernel-matrix.sh         CO-RE validation across kernel versions (used by CI)
+  kernel-matrix.sh         CO-RE, kprobe, and fentry validation across kernel versions (used by CI)
   verify-examples.sh       Build, validate, and verifier-load every example (used by compat and verifier CI)
   check-doc-links.sh       Fail on broken relative Markdown links (used by CI)
 ```

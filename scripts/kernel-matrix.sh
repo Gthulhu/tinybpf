@@ -3,7 +3,8 @@
 #
 # Boots a target kernel via virtme-ng, builds the bootstrap example, and
 # checks that the verifier accepts it and that its CO-RE reads return the
-# real pid, parent pid, filename, and exit code of known processes.
+# real pid, parent pid, filename, and exit code of known processes. Also runs
+# the kprobe and fentry examples, which must report a known unlink.
 #
 # Usage: sudo ./scripts/kernel-matrix.sh <kernel-version>
 #
@@ -76,7 +77,7 @@ fi
 
 # --- 2. Build CO-RE example -------------------------------------------------
 echo ""
-echo "[2/4] Building bootstrap CO-RE example..."
+echo "[2/4] Building the bootstrap, kprobe, and fentry examples..."
 EXAMPLE_DIR="${REPO_ROOT}/examples/bootstrap"
 OBJ="${BUILD_DIR}/bootstrap.bpf.o"
 
@@ -87,6 +88,15 @@ echo "  OK: produced ${OBJ}"
 TRACER="${BUILD_DIR}/bootstrap"
 (cd "${EXAMPLE_DIR}" && CGO_ENABLED=0 go build -o "${TRACER}" ./cmd/bootstrap)
 echo "  OK: built tracer ${TRACER}"
+
+UNLINK_TRACERS=()
+for name in kprobe fentry; do
+  (cd "${REPO_ROOT}/examples/${name}" && "${BIN}" build ./bpf) >> "${LOG_DIR}/pipeline.log" 2>&1
+  cp "${REPO_ROOT}/examples/${name}/build/${name}.bpf.o" "${BUILD_DIR}/${name}.bpf.o"
+  (cd "${REPO_ROOT}/examples/${name}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/${name}" "./cmd/${name}")
+  UNLINK_TRACERS+=("${BUILD_DIR}/${name}:${BUILD_DIR}/${name}.bpf.o")
+  echo "  OK: built ${name} example"
+done
 
 # --- 3. Boot kernel and load program ----------------------------------------
 echo ""
@@ -115,7 +125,7 @@ fi
 # --verbose keeps the guest console in the log so boot failures are diagnosable.
 set +e
 vng --verbose --run "${RESOLVED_KERNEL}" -- \
-  bash "${SCRIPT_DIR}/inner-test.sh" "${OBJ}" "${BPFTOOL}" "${TRACER}" \
+  bash "${SCRIPT_DIR}/inner-test.sh" "${OBJ}" "${BPFTOOL}" "${TRACER}" "${UNLINK_TRACERS[@]}" \
   > "${LOG_DIR}/vng.log" 2>&1
 VNG_RC=$?
 set -e
