@@ -163,6 +163,27 @@ jobs:
             (cd "$dir" && go vet ./...)
           done
 
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15
+          install-only: true
+
+      - name: Lint all examples
+        run: |
+          for dir in examples/*/; do
+            echo "--- lint $dir ---"
+            (cd "$dir" && golangci-lint run ./...)
+          done
+
+      # The BPF sources build only under TinyGo's build tag, which lint and vet skip; gofmt checks them regardless.
+      - name: Check formatting of all example sources
+        run: |
+          unformatted="$(gofmt -l examples)"
+          if [ -n "$unformatted" ]; then
+            echo "gofmt needed:"; echo "$unformatted"; exit 1
+          fi
+
       - name: Check go mod tidy
         run: |
           for dir in examples/*/; do
