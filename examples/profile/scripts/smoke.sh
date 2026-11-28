@@ -52,3 +52,4 @@ awk -v pid="${BURN_PID}" '
   fail "no sample of burn (pid ${BURN_PID}) with main.burnCPU in its user stack, or no symbolized kernel frame"
 echo "smoke passed:"
 grep -m1 -A8 "^COMM: burn (pid=${BURN_PID})" "${LOG_FILE}" | sed 's/^/  /'
+grep -m1 -B1 -A6 "^Kernel:$" "${LOG_FILE}" | sed 's/^/  /'

@@ -30,17 +30,11 @@ sudo ./scripts/run.sh -f 99 --sw-event   # 99 per second, from the cpu-clock sof
 ```
 
 ```
-COMM: burn (pid=4242) @ CPU 1
+COMM: burn (pid=6788) @ CPU 1
 No Kernel Stack
 Userspace:
-0000000000498cb1: main.burnCPU @ 0x498c80+0x31 /src/examples/profile/cmd/burn/main.go:25
-0000000000498c4f: main.main @ 0x498be0+0x6f /src/examples/profile/cmd/burn/main.go:13
-000000000043e8b6: runtime.main @ 0x43e6c0+0x1f6 /usr/local/go/src/runtime/proc.go:285
-
-COMM: swapper/3 (pid=0) @ CPU 3
-Kernel:
-ffffffff8f2a8e3e: pv_native_safe_halt @ 0xffffffff8f2a8e30+0xe
-ffffffff8f2a90c5: default_idle @ 0xffffffff8f2a90b0+0x15
+00000000004aa31c: main.burnCPU @ 0x4aa2c0+0x5c .../examples/profile/cmd/burn/main.go:23
+00000000004aa265: main.main @ 0x4aa1c0+0xa5 .../examples/profile/cmd/burn/main.go:13
 ...
 ```
 
@@ -52,7 +46,7 @@ The command opens a perf event on every online CPU that fires `-f` times a secon
 
 On each sample, `profile` reserves a ring buffer record for the pid, CPU, `comm`, and the two stacks, 2 KB in all, far over the 512-byte BPF stack, and has `bpf_get_stack` write the kernel stack and then, with `BPF_F_USER_STACK`, the user stack directly into it. A sample that interrupts user code has no kernel stack.
 
-The command resolves kernel addresses against `/proc/kallsyms`, and user addresses by finding the file mapped at each address in `/proc/<pid>/maps`, translating the address to that ELF file's virtual address, and looking it up in the file's symbol tables, with the source line from its DWARF line table when it has one.
+The command resolves kernel addresses against `/proc/kallsyms`, and user addresses by finding the file mapped at each address in `/proc/<pid>/maps`, translating the address to that ELF file's virtual address, and looking it up in the file's symbol tables, with the source line from its DWARF line table when it has one. Every frame after the first is a return address, just past its call, so it is looked up at the address minus one to name the line of the call.
 
 ## Differences from the C version
 

@@ -100,15 +100,20 @@ func printSample(w io.Writer, sym *symbolize.Symbolizer, s event.Sample) {
 	fmt.Fprintln(w)
 }
 
-// printStack prints one line per frame: the address, then the function and source line when known.
+// printStack prints one line per frame: the address, then the function and source line when known. Every frame
+// after the first is a return address, just past its call, so it is resolved at addr-1 to name the call's line.
 func printStack(w io.Writer, stack []uint64, resolve func(uint64) (symbolize.Symbol, bool)) {
-	for _, addr := range stack {
-		s, ok := resolve(addr)
+	for i, addr := range stack {
+		at := addr
+		if i > 0 {
+			at--
+		}
+		s, ok := resolve(at)
 		if !ok {
 			fmt.Fprintf(w, "%016x: <no-symbol>\n", addr)
 			continue
 		}
-		fmt.Fprintf(w, "%016x: %s @ 0x%x+0x%x", addr, s.Name, s.Addr, s.Offset)
+		fmt.Fprintf(w, "%016x: %s @ 0x%x+0x%x", addr, s.Name, s.Addr, addr-s.Addr)
 		if s.File != "" {
 			fmt.Fprintf(w, " %s:%d", s.File, s.Line)
 		}
