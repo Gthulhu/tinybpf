@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Copyright (c) 2020 Slava Bacherikov and the BCC authors
+
 // Compiled by TinyGo; see execsnoop_stub.go for the standard-Go IDE placeholder.
 //
-// A port of execsnoop from BCC's libbpf-tools: the sys_enter_execve tracepoint
-// collects the filename and argv into a per-pid map entry, and sys_exit_execve
-// adds the return value and comm and emits the event.
+// A port of execsnoop from BCC's libbpf-tools (see LICENSE in this directory):
+// the sys_enter_execve tracepoint collects the filename and argv into a per-pid
+// map entry, and sys_exit_execve adds the return value and comm and emits the event.
 
 //go:build tinygo
 
