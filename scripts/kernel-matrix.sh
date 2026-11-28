@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # CO-RE kernel matrix test for tinybpf.
 #
-# Boots a target kernel via virtme-ng, builds the rawtp-sched CO-RE
-# example, and validates that the BPF verifier accepts the relocated
-# program.
+# Boots a target kernel via virtme-ng, builds the bootstrap example, and
+# checks that the verifier accepts it and that its CO-RE reads return the
+# real pid, parent pid, filename, and exit code of known processes.
 #
 # Usage: sudo ./scripts/kernel-matrix.sh <kernel-version>
 #
@@ -76,26 +76,16 @@ fi
 
 # --- 2. Build CO-RE example -------------------------------------------------
 echo ""
-echo "[2/4] Building rawtp-sched CO-RE example..."
-IR_FILE="${BUILD_DIR}/sched.ll"
-OBJ="${BUILD_DIR}/sched.bpf.o"
+echo "[2/4] Building bootstrap CO-RE example..."
+EXAMPLE_DIR="${REPO_ROOT}/examples/bootstrap"
+OBJ="${BUILD_DIR}/bootstrap.bpf.o"
 
-(
-  cd "${REPO_ROOT}/examples/rawtp-sched" &&
-  tinygo build -gc=none -scheduler=none -panic=trap -opt=0 -o "${IR_FILE}" ./bpf
-) 2>&1 | tee "${LOG_DIR}/tinygo.log"
-
-"${BIN}" link \
-  --input "${IR_FILE}" \
-  --output "${OBJ}" \
-  --section raw_tracepoint_sched_process_exec=raw_tracepoint/sched_process_exec \
-  --verbose 2>&1 | tee "${LOG_DIR}/pipeline.log"
-
-[[ -f "${OBJ}" ]] || die "pipeline did not produce ${OBJ}"
+(cd "${EXAMPLE_DIR}" && "${BIN}" build --verbose ./bpf) 2>&1 | tee "${LOG_DIR}/pipeline.log"
+cp "${EXAMPLE_DIR}/build/bootstrap.bpf.o" "${OBJ}"
 echo "  OK: produced ${OBJ}"
 
-TRACER="${BUILD_DIR}/tracer"
-(cd "${REPO_ROOT}/examples/rawtp-sched" && CGO_ENABLED=0 go build -o "${TRACER}" ./cmd/tracer)
+TRACER="${BUILD_DIR}/bootstrap"
+(cd "${EXAMPLE_DIR}" && CGO_ENABLED=0 go build -o "${TRACER}" ./cmd/bootstrap)
 echo "  OK: built tracer ${TRACER}"
 
 # --- 3. Boot kernel and load program ----------------------------------------

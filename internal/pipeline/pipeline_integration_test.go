@@ -76,10 +76,13 @@ func TestRunCORERelocations(t *testing.T) {
 	wd, _ := os.Getwd()
 	output := filepath.Join(t.TempDir(), "core.o")
 	_, err := Run(context.Background(), Config{
-		Inputs:   []string{filepath.Join(wd, "..", "ir", "testdata", "tinygo_core.ll")},
-		Output:   output,
-		Sections: map[string]string{"raw_tracepoint_sched_process_exec": "raw_tracepoint/sched_process_exec"},
-		Timeout:  30 * time.Second,
+		Inputs: []string{filepath.Join(wd, "..", "ir", "testdata", "tinygo_core.ll")},
+		Output: output,
+		Sections: map[string]string{
+			"handle_exec": "tracepoint/sched/sched_process_exec",
+			"handle_exit": "tracepoint/sched/sched_process_exit",
+		},
+		Timeout: 30 * time.Second,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -98,8 +101,9 @@ func TestRunCORERelocations(t *testing.T) {
 	}
 	for _, want := range []string{
 		`byte_off, Struct:"task_struct"[0:0]`,
-		`field_exists, Struct:"task_struct"[0:1]`,
 		`byte_off, Struct:"task_struct"[0:1]`,
+		`byte_off, Struct:"task_struct"[0:2]`,
+		`byte_off, Struct:"trace_event_raw_sched_process_exec"[0:0]`,
 	} {
 		if !slices.ContainsFunc(relocs, func(r string) bool { return strings.Contains(r, want) }) {
 			t.Errorf("missing CO-RE relocation %s; got %v", want, relocs)
@@ -113,7 +117,7 @@ func TestRunCORERelocations(t *testing.T) {
 	for _, m := range task.Members {
 		names = append(names, m.Name)
 	}
-	if strings.Join(names, ",") != "pid,tgid" {
-		t.Errorf("task_struct members = %v, want [pid tgid]", names)
+	if strings.Join(names, ",") != "exit_code,tgid,real_parent" {
+		t.Errorf("task_struct members = %v, want [exit_code tgid real_parent]", names)
 	}
 }

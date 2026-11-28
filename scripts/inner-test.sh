@@ -3,8 +3,9 @@
 #
 # Usage: inner-test.sh <bpf-object> [bpftool-path] [tracer-path]
 #
-# With a tracer, also checks that the CO-RE reads return real data: the event
-# for a process that calls exec must carry that process's pid and tgid.
+# With a tracer (the bootstrap example's binary), also checks that the CO-RE
+# reads return real data for processes whose pid, parent pid, filename, and
+# exit code are known.
 set -euo pipefail
 
 OBJ="${1:?Usage: $0 <bpf-object> [bpftool-path] [tracer-path]}"
@@ -40,23 +41,30 @@ LOG="$(mktemp)"
 "${TRACER}" --object "${OBJ}" > "${LOG}" 2>&1 &
 TRACER_PID=$!
 for _ in $(seq 1 100); do
-  grep -q "attached" "${LOG}" && break
+  grep -q "EVENT" "${LOG}" && break
   kill -0 "${TRACER_PID}" 2>/dev/null || break
   sleep 0.1
 done
 
-# exec keeps the shell's pid, so the exec event must report exactly this pid.
+# exec keeps the shell's pid, so the events must report exactly these pids, with this script as parent.
 PID_FILE="$(mktemp)"
-sh -c 'echo $$ > "$1"; exec sleep 0.5' sh "${PID_FILE}"
-EXPECT="$(cat "${PID_FILE}")"
+sh -c 'echo $$ > "$1"; exec /bin/sleep 0.5' sh "${PID_FILE}"
+SLEEP_PID="$(cat "${PID_FILE}")"
+sh -c 'echo $$ > "$1"; exit 3' sh "${PID_FILE}" || true
+EXIT3_PID="$(cat "${PID_FILE}")"
 sleep 1
 kill "${TRACER_PID}" 2>/dev/null || true
 wait "${TRACER_PID}" 2>/dev/null || true
 
-if grep -q "pid=${EXPECT} tgid=${EXPECT} " "${LOG}"; then
-  echo "  guest: PASS — CO-RE reads match: event for exec'd pid ${EXPECT} has pid=${EXPECT} tgid=${EXPECT}"
-else
-  echo "  guest: FAIL — no event with pid=${EXPECT} tgid=${EXPECT}; tracer output:"
-  sed 's/^/    guest-event: /' "${LOG}" | head -20
-  exit 1
-fi
+check() {
+  if grep -Eq "$1" "${LOG}"; then
+    echo "  guest: PASS — $2"
+  else
+    echo "  guest: FAIL — $2; tracer output:"
+    sed 's/^/    guest-event: /' "${LOG}" | head -20
+    exit 1
+  fi
+}
+check "EXEC +sleep +${SLEEP_PID} +$$ +/bin/sleep$" "exec of pid ${SLEEP_PID}: parent $$, filename /bin/sleep"
+check "EXIT +sleep +${SLEEP_PID} +$$ +\[0\]" "exit of pid ${SLEEP_PID} with code 0"
+check "EXIT +sh +${EXIT3_PID} +$$ +\[3\]" "exit of pid ${EXIT3_PID} with code 3"

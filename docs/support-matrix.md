@@ -67,10 +67,10 @@ if system LLVM is older. The full allowed-tool basename list lives in
 
 The weekly `kernel-matrix` job reads the longterm series from kernel.org on
 each run (5.10, 5.15, 6.1, 6.6, 6.12, and 6.18 as of November 2026), boots the
-newest point release of each, and runs the `rawtp-sched` example: it loads the
-program and checks that the pid and tgid it reads through CO-RE for a process
-that calls exec match that process. The other examples are verifier-loaded only on the GitHub
-runner's kernel, so per-kernel coverage beyond `rawtp-sched` is untested.
+newest point release of each, and runs the `bootstrap` example: it loads the
+programs and checks that the pid, parent pid, filename, and exit code they read
+through CO-RE match processes with known values. The other examples are verifier-loaded only on the GitHub
+runner's kernel, so per-kernel coverage beyond `bootstrap` is untested.
 
 CO-RE requires `CONFIG_DEBUG_INFO_BTF=y` (default on most distros since 5.4).
 The same kernel-BTF requirement applies to kfuncs -- see the
