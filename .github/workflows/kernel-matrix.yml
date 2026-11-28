@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       kernels:
-        description: 'JSON list of kernel series to test instead of the kernel.org longterm list, e.g. ["5.10"]'
+        description: 'JSON list of kernels to test instead of the kernel.org longterm list; series like "5.10" resolve to their newest point release'
         required: false
         default: ""
   schedule:
@@ -16,28 +16,48 @@ concurrency:
 
 jobs:
   # Per the support policy, test every kernel.org longterm series that is not
-  # end-of-life, so the list follows kernel.org without manual edits.
+  # end-of-life, so the list follows kernel.org without manual edits. Each
+  # series resolves to its newest point release with an Ubuntu mainline build
+  # (what virtme-ng downloads): a bare "v5.10" would boot 5.10.0, the original
+  # release without years of stable fixes.
   kernels:
     runs-on: ubuntu-24.04
     outputs:
-      list: ${{ steps.longterm.outputs.list }}
+      list: ${{ steps.resolve.outputs.list }}
     steps:
-      - name: Fetch kernel.org longterm series
-        id: longterm
+      - name: Resolve kernels to test
+        id: resolve
         env:
           OVERRIDE: ${{ inputs.kernels }}
         run: |
-          if [[ -n "${OVERRIDE}" ]]; then
-            echo "kernels (override): ${OVERRIDE}"
-            echo "list=${OVERRIDE}" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          list=$(curl -fsSL https://www.kernel.org/releases.json | python3 -c '
-          import json, sys
-          rel = json.load(sys.stdin)["releases"]
-          series = [".".join(r["version"].split(".")[:2]) for r in rel if r["moniker"] == "longterm" and not r["iseol"]]
-          print(json.dumps(series))')
-          echo "longterm kernels: ${list}"
+          list=$(python3 - <<'PY'
+          import json, os, re, urllib.request
+
+          def fetch(url):
+              return urllib.request.urlopen(url, timeout=30).read().decode()
+
+          override = os.environ.get("OVERRIDE", "").strip()
+          if override:
+              series = json.loads(override)
+          else:
+              rel = json.loads(fetch("https://www.kernel.org/releases.json"))["releases"]
+              series = [".".join(r["version"].split(".")[:2])
+                        for r in rel if r["moniker"] == "longterm" and not r["iseol"]]
+
+          listing = fetch("https://kernel.ubuntu.com/mainline/")
+          kernels = []
+          for s in series:
+              if s.count(".") >= 2:
+                  kernels.append(s)
+                  continue
+              points = [int(p) for p in re.findall(r'href="v' + re.escape(s) + r'\.(\d+)/"', listing)]
+              if not points:
+                  raise SystemExit(f"no Ubuntu mainline build for any {s}.x point release")
+              kernels.append(f"{s}.{max(points)}")
+          print(json.dumps(kernels))
+          PY
+          )
+          echo "kernels: ${list}"
           echo "list=${list}" >> "$GITHUB_OUTPUT"
 
   kernel-matrix:
