@@ -25,14 +25,51 @@ type Programs struct {
 type Maps struct {
 }
 
+// Specs contains the specs of the BPF object's programs, maps, and variables, which LoadWith's
+// configure can change before loading.
+type Specs struct {
+	ProgramSpecs
+	MapSpecs
+	VariableSpecs
+}
+
+// ProgramSpecs contains the specs of all BPF programs, such as their attach targets.
+type ProgramSpecs struct {
+	DoUnlinkat     *ebpf.ProgramSpec `ebpf:"do_unlinkat"`
+	DoUnlinkatExit *ebpf.ProgramSpec `ebpf:"do_unlinkat_exit"`
+}
+
+// MapSpecs contains the specs of all BPF maps, such as their sizes.
+type MapSpecs struct {
+}
+
+// VariableSpecs contains the global variables that can be set before loading.
+type VariableSpecs struct {
+}
+
 // Load loads the BPF object from objectPath and returns populated Objects.
 func Load(objectPath string) (*Objects, error) {
+	return LoadWith(objectPath, nil)
+}
+
+// LoadWith loads the BPF object from objectPath, calling configure (if non-nil) first to change its specs, such as a
+// variable's value or a program's attach target.
+func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error) {
 	if err := rlimit.RemoveMemlock(); err != nil {
 		return nil, fmt.Errorf("remove memlock limit: %w", err)
 	}
 	spec, err := ebpf.LoadCollectionSpec(objectPath)
 	if err != nil {
 		return nil, fmt.Errorf("load BPF spec: %w", err)
+	}
+	if configure != nil {
+		var specs Specs
+		if err := spec.Assign(&specs); err != nil {
+			return nil, fmt.Errorf("assign specs: %w", err)
+		}
+		if err := configure(&specs); err != nil {
+			return nil, fmt.Errorf("configure specs: %w", err)
+		}
 	}
 	var objs Objects
 	if err := spec.LoadAndAssign(&objs, nil); err != nil {

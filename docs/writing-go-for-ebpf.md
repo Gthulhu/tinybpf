@@ -511,11 +511,11 @@ func execve_enter(ctx unsafe.Pointer) int32 {
 }
 ```
 
-`tinybpf generate` adds a `VariableSpecs` struct and a `LoadWith` function for objects with variables:
+Set them with the `LoadWith` function that `tinybpf generate` emits, which passes the object's program, map, and variable specs to a function before loading:
 
 ```go
-objs, err := loader.LoadWith(objectPath, func(vars *loader.VariableSpecs) error {
-    return vars.TargUID.Set(uint32(uid))
+objs, err := loader.LoadWith(objectPath, func(specs *loader.Specs) error {
+    return specs.TargUID.Set(uint32(uid))
 })
 ```
 

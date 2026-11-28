@@ -27,6 +27,26 @@ type Maps struct {
 	Execs  *ebpf.Map `ebpf:"execs"`
 }
 
+// Specs contains the specs of the BPF object's programs, maps, and variables, which LoadWith's
+// configure can change before loading.
+type Specs struct {
+	ProgramSpecs
+	MapSpecs
+	VariableSpecs
+}
+
+// ProgramSpecs contains the specs of all BPF programs, such as their attach targets.
+type ProgramSpecs struct {
+	ExecveEnter *ebpf.ProgramSpec `ebpf:"execve_enter"`
+	ExecveExit  *ebpf.ProgramSpec `ebpf:"execve_exit"`
+}
+
+// MapSpecs contains the specs of all BPF maps, such as their sizes.
+type MapSpecs struct {
+	Events *ebpf.MapSpec `ebpf:"events"`
+	Execs  *ebpf.MapSpec `ebpf:"execs"`
+}
+
 // VariableSpecs contains the global variables that can be set before loading.
 type VariableSpecs struct {
 	EmptyEvent   *ebpf.VariableSpec `ebpf:"emptyEvent"`
@@ -40,8 +60,9 @@ func Load(objectPath string) (*Objects, error) {
 	return LoadWith(objectPath, nil)
 }
 
-// LoadWith loads the BPF object from objectPath, calling configure (if non-nil) to set variables first.
-func LoadWith(objectPath string, configure func(*VariableSpecs) error) (*Objects, error) {
+// LoadWith loads the BPF object from objectPath, calling configure (if non-nil) first to change its specs, such as a
+// variable's value or a program's attach target.
+func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error) {
 	if err := rlimit.RemoveMemlock(); err != nil {
 		return nil, fmt.Errorf("remove memlock limit: %w", err)
 	}
@@ -50,12 +71,12 @@ func LoadWith(objectPath string, configure func(*VariableSpecs) error) (*Objects
 		return nil, fmt.Errorf("load BPF spec: %w", err)
 	}
 	if configure != nil {
-		var vars VariableSpecs
-		if err := spec.Assign(&vars); err != nil {
-			return nil, fmt.Errorf("assign variables: %w", err)
+		var specs Specs
+		if err := spec.Assign(&specs); err != nil {
+			return nil, fmt.Errorf("assign specs: %w", err)
 		}
-		if err := configure(&vars); err != nil {
-			return nil, fmt.Errorf("configure variables: %w", err)
+		if err := configure(&specs); err != nil {
+			return nil, fmt.Errorf("configure specs: %w", err)
 		}
 	}
 	var objs Objects

@@ -28,18 +28,18 @@ type Loaded struct {
 
 // LoadAndAttach loads the collection from objectPath with cfg's filters and attaches the execve tracepoints.
 func LoadAndAttach(objectPath string, cfg Config) (*Loaded, error) {
-	objs, err := LoadWith(objectPath, func(vars *VariableSpecs) error {
+	objs, err := LoadWith(objectPath, func(specs *Specs) error {
 		if cfg.UID >= 0 {
-			if err := vars.TargUID.Set(uint32(cfg.UID)); err != nil {
+			if err := specs.TargUID.Set(uint32(cfg.UID)); err != nil {
 				return err
 			}
 		}
 		if cfg.IncludeFailed {
-			if err := vars.IgnoreFailed.Set(uint32(0)); err != nil {
+			if err := specs.IgnoreFailed.Set(uint32(0)); err != nil {
 				return err
 			}
 		}
-		return vars.MaxArgs.Set(cfg.MaxArgs)
+		return specs.MaxArgs.Set(cfg.MaxArgs)
 	})
 	if err != nil {
 		return nil, err

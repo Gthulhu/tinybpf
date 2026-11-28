@@ -102,15 +102,8 @@ func Generate(pkg string, info *ELFInfo, embedPath string) ([]byte, error) {
 	writeObjectsStruct(&b)
 	writeProgramsStruct(&b, info.Programs)
 	writeMapsStruct(&b, info.Maps)
-	switch {
-	case len(info.Variables) > 0:
-		writeVariableSpecsStruct(&b, info.Variables)
-		writeLoadWithFuncs(&b, embedPath != "")
-	case embedPath != "":
-		writeEmbedLoadFunc(&b)
-	default:
-		writeLoadFunc(&b)
-	}
+	writeSpecsStructs(&b, info)
+	writeLoadFuncs(&b, embedPath != "")
 	writeObjectsClose(&b)
 	writeProgramsClose(&b, info.Programs)
 	writeMapsClose(&b, info.Maps)
@@ -171,24 +164,6 @@ func writeEmbed(b *strings.Builder, embedPath string) {
 	fmt.Fprintf(b, "var _bpfBytes []byte\n\n")
 }
 
-func writeEmbedLoadFunc(b *strings.Builder) {
-	fmt.Fprintf(b, "// Load loads the embedded BPF object and returns populated Objects.\n")
-	fmt.Fprintf(b, "func Load() (*Objects, error) {\n")
-	fmt.Fprintf(b, "\tif err := rlimit.RemoveMemlock(); err != nil {\n")
-	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"remove memlock limit: %%w\", err)\n")
-	fmt.Fprintf(b, "\t}\n")
-	fmt.Fprintf(b, "\tspec, err := ebpf.LoadCollectionSpecFromReader(bytes.NewReader(_bpfBytes))\n")
-	fmt.Fprintf(b, "\tif err != nil {\n")
-	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"load BPF spec: %%w\", err)\n")
-	fmt.Fprintf(b, "\t}\n")
-	fmt.Fprintf(b, "\tvar objs Objects\n")
-	fmt.Fprintf(b, "\tif err := spec.LoadAndAssign(&objs, nil); err != nil {\n")
-	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"load and assign: %%w\", err)\n")
-	fmt.Fprintf(b, "\t}\n")
-	fmt.Fprintf(b, "\treturn &objs, nil\n")
-	fmt.Fprintf(b, "}\n\n")
-}
-
 func writeObjectsStruct(b *strings.Builder) {
 	fmt.Fprintf(b, "// Objects contains all programs and maps from the BPF object.\n")
 	fmt.Fprintf(b, "type Objects struct {\n")
@@ -215,17 +190,32 @@ func writeMapsStruct(b *strings.Builder, maps []string) {
 	fmt.Fprintf(b, "}\n\n")
 }
 
-func writeVariableSpecsStruct(b *strings.Builder, vars []string) {
-	fmt.Fprintf(b, "// VariableSpecs contains the global variables that can be set before loading.\n")
-	fmt.Fprintf(b, "type VariableSpecs struct {\n")
-	for _, name := range vars {
-		fmt.Fprintf(b, "\t%s *ebpf.VariableSpec `ebpf:\"%s\"`\n", exportedName(name), name)
+// writeSpecsStructs emits the Specs struct and the typed program, map, and variable specs it embeds.
+func writeSpecsStructs(b *strings.Builder, info *ELFInfo) {
+	fmt.Fprintf(b, "// Specs contains the specs of the BPF object's programs, maps, and variables, which LoadWith's\n")
+	fmt.Fprintf(b, "// configure can change before loading.\n")
+	fmt.Fprintf(b, "type Specs struct {\n")
+	fmt.Fprintf(b, "\tProgramSpecs\n")
+	fmt.Fprintf(b, "\tMapSpecs\n")
+	fmt.Fprintf(b, "\tVariableSpecs\n")
+	fmt.Fprintf(b, "}\n\n")
+	writeSpecFields(b, "ProgramSpecs", "the specs of all BPF programs, such as their attach targets", "ProgramSpec", info.Programs)
+	writeSpecFields(b, "MapSpecs", "the specs of all BPF maps, such as their sizes", "MapSpec", info.Maps)
+	writeSpecFields(b, "VariableSpecs", "the global variables that can be set before loading", "VariableSpec", info.Variables)
+}
+
+// writeSpecFields emits a struct with one *ebpf.<kind> field per name.
+func writeSpecFields(b *strings.Builder, typeName, doc, kind string, names []string) {
+	fmt.Fprintf(b, "// %s contains %s.\n", typeName, doc)
+	fmt.Fprintf(b, "type %s struct {\n", typeName)
+	for _, name := range names {
+		fmt.Fprintf(b, "\t%s *ebpf.%s `ebpf:\"%s\"`\n", exportedName(name), kind, name)
 	}
 	fmt.Fprintf(b, "}\n\n")
 }
 
-// writeLoadWithFuncs writes Load and LoadWith, which lets callers set variables before the object is loaded.
-func writeLoadWithFuncs(b *strings.Builder, embedded bool) {
+// writeLoadFuncs emits Load and LoadWith, which read the object from a path or, when embedded, from _bpfBytes.
+func writeLoadFuncs(b *strings.Builder, embedded bool) {
 	param, arg, specExpr, what := "objectPath string, ", "objectPath, ", "ebpf.LoadCollectionSpec(objectPath)", "the BPF object from objectPath"
 	if embedded {
 		param, arg, specExpr, what = "", "", "ebpf.LoadCollectionSpecFromReader(bytes.NewReader(_bpfBytes))", "the embedded BPF object"
@@ -234,8 +224,9 @@ func writeLoadWithFuncs(b *strings.Builder, embedded bool) {
 	fmt.Fprintf(b, "func Load(%s) (*Objects, error) {\n", strings.TrimSuffix(param, ", "))
 	fmt.Fprintf(b, "\treturn LoadWith(%snil)\n", arg)
 	fmt.Fprintf(b, "}\n\n")
-	fmt.Fprintf(b, "// LoadWith loads %s, calling configure (if non-nil) to set variables first.\n", what)
-	fmt.Fprintf(b, "func LoadWith(%sconfigure func(*VariableSpecs) error) (*Objects, error) {\n", param)
+	fmt.Fprintf(b, "// LoadWith loads %s, calling configure (if non-nil) first to change its specs, such as a\n", what)
+	fmt.Fprintf(b, "// variable's value or a program's attach target.\n")
+	fmt.Fprintf(b, "func LoadWith(%sconfigure func(*Specs) error) (*Objects, error) {\n", param)
 	fmt.Fprintf(b, "\tif err := rlimit.RemoveMemlock(); err != nil {\n")
 	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"remove memlock limit: %%w\", err)\n")
 	fmt.Fprintf(b, "\t}\n")
@@ -244,31 +235,13 @@ func writeLoadWithFuncs(b *strings.Builder, embedded bool) {
 	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"load BPF spec: %%w\", err)\n")
 	fmt.Fprintf(b, "\t}\n")
 	fmt.Fprintf(b, "\tif configure != nil {\n")
-	fmt.Fprintf(b, "\t\tvar vars VariableSpecs\n")
-	fmt.Fprintf(b, "\t\tif err := spec.Assign(&vars); err != nil {\n")
-	fmt.Fprintf(b, "\t\t\treturn nil, fmt.Errorf(\"assign variables: %%w\", err)\n")
+	fmt.Fprintf(b, "\t\tvar specs Specs\n")
+	fmt.Fprintf(b, "\t\tif err := spec.Assign(&specs); err != nil {\n")
+	fmt.Fprintf(b, "\t\t\treturn nil, fmt.Errorf(\"assign specs: %%w\", err)\n")
 	fmt.Fprintf(b, "\t\t}\n")
-	fmt.Fprintf(b, "\t\tif err := configure(&vars); err != nil {\n")
-	fmt.Fprintf(b, "\t\t\treturn nil, fmt.Errorf(\"configure variables: %%w\", err)\n")
+	fmt.Fprintf(b, "\t\tif err := configure(&specs); err != nil {\n")
+	fmt.Fprintf(b, "\t\t\treturn nil, fmt.Errorf(\"configure specs: %%w\", err)\n")
 	fmt.Fprintf(b, "\t\t}\n")
-	fmt.Fprintf(b, "\t}\n")
-	fmt.Fprintf(b, "\tvar objs Objects\n")
-	fmt.Fprintf(b, "\tif err := spec.LoadAndAssign(&objs, nil); err != nil {\n")
-	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"load and assign: %%w\", err)\n")
-	fmt.Fprintf(b, "\t}\n")
-	fmt.Fprintf(b, "\treturn &objs, nil\n")
-	fmt.Fprintf(b, "}\n\n")
-}
-
-func writeLoadFunc(b *strings.Builder) {
-	fmt.Fprintf(b, "// Load loads the BPF object from objectPath and returns populated Objects.\n")
-	fmt.Fprintf(b, "func Load(objectPath string) (*Objects, error) {\n")
-	fmt.Fprintf(b, "\tif err := rlimit.RemoveMemlock(); err != nil {\n")
-	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"remove memlock limit: %%w\", err)\n")
-	fmt.Fprintf(b, "\t}\n")
-	fmt.Fprintf(b, "\tspec, err := ebpf.LoadCollectionSpec(objectPath)\n")
-	fmt.Fprintf(b, "\tif err != nil {\n")
-	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"load BPF spec: %%w\", err)\n")
 	fmt.Fprintf(b, "\t}\n")
 	fmt.Fprintf(b, "\tvar objs Objects\n")
 	fmt.Fprintf(b, "\tif err := spec.LoadAndAssign(&objs, nil); err != nil {\n")

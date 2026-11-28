@@ -48,7 +48,7 @@ func TestGenerate(t *testing.T) {
 		wantErr   string
 	}{
 		{
-			name: "variables add VariableSpecs and LoadWith (file path mode)",
+			name: "specs and LoadWith (file path mode)",
 			pkg:  "loader",
 			info: &ELFInfo{
 				Programs:  []string{"execve_enter"},
@@ -56,17 +56,19 @@ func TestGenerate(t *testing.T) {
 				Variables: []string{"maxArgs", "targUID"},
 			},
 			contains: []string{
-				"type VariableSpecs struct",
+				"type Specs struct {\n\tProgramSpecs\n\tMapSpecs\n\tVariableSpecs\n}",
+				`ExecveEnter *ebpf.ProgramSpec ` + "`" + `ebpf:"execve_enter"` + "`",
+				`Events *ebpf.MapSpec ` + "`" + `ebpf:"events"` + "`",
 				`MaxArgs *ebpf.VariableSpec ` + "`" + `ebpf:"maxArgs"` + "`",
 				`TargUID *ebpf.VariableSpec ` + "`" + `ebpf:"targUID"` + "`",
 				"func Load(objectPath string) (*Objects, error)",
 				"return LoadWith(objectPath, nil)",
-				"func LoadWith(objectPath string, configure func(*VariableSpecs) error) (*Objects, error)",
-				"spec.Assign(&vars)",
+				"func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error)",
+				"spec.Assign(&specs)",
 			},
 		},
 		{
-			name: "variables in embed mode",
+			name: "specs and LoadWith in embed mode",
 			pkg:  "loader",
 			info: &ELFInfo{
 				Programs:  []string{"execve_enter"},
@@ -76,16 +78,29 @@ func TestGenerate(t *testing.T) {
 			contains: []string{
 				"func Load() (*Objects, error)",
 				"return LoadWith(nil)",
-				"func LoadWith(configure func(*VariableSpecs) error) (*Objects, error)",
+				"func LoadWith(configure func(*Specs) error) (*Objects, error)",
 				"bytes.NewReader(_bpfBytes)",
 			},
 			absent: []string{"objectPath"},
 		},
 		{
-			name:   "no variables keeps the plain loader",
-			pkg:    "loader",
-			info:   &ELFInfo{Programs: []string{"xdp_filter"}},
-			absent: []string{"VariableSpecs", "LoadWith"},
+			name: "objects without variables still get specs and LoadWith",
+			pkg:  "loader",
+			info: &ELFInfo{Programs: []string{"do_unlinkat"}},
+			contains: []string{
+				`DoUnlinkat *ebpf.ProgramSpec ` + "`" + `ebpf:"do_unlinkat"` + "`",
+				"type VariableSpecs struct {\n}",
+				"func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error)",
+			},
+		},
+		{
+			name: "name collision between program and variable",
+			pkg:  "test",
+			info: &ELFInfo{
+				Programs:  []string{"a_b"},
+				Variables: []string{"a_b"},
+			},
+			wantErr: "name collision",
 		},
 		{
 			name: "two programs and two maps (file path mode)",
