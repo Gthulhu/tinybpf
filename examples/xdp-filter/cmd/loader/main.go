@@ -24,10 +24,17 @@ func main() {
 	flag.StringVar(&blockIP, "block", "", "IPv4 address to add to the blocklist (optional).")
 	flag.Parse()
 
+	if err := run(objectPath, iface, blockIP); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// run loads and attaches the program, adds blockIP to the blocklist if set, and waits until interrupted.
+func run(objectPath, iface, blockIP string) error {
 	loaded, err := xdploader.LoadAndAttach(objectPath, iface)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to load/attach: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("failed to load/attach: %w", err)
 	}
 	defer loaded.Close()
 
@@ -36,14 +43,12 @@ func main() {
 	if blockIP != "" {
 		ip := net.ParseIP(blockIP).To4()
 		if ip == nil {
-			fmt.Fprintf(os.Stderr, "invalid IPv4 address: %s\n", blockIP)
-			os.Exit(1)
+			return fmt.Errorf("invalid IPv4 address: %s", blockIP)
 		}
 		key := binary.LittleEndian.Uint32(ip)
 		var val uint32
 		if err := loaded.BlocklistMap.Put(key, val); err != nil {
-			fmt.Fprintf(os.Stderr, "failed to add %s to blocklist: %v\n", blockIP, err)
-			os.Exit(1)
+			return fmt.Errorf("failed to add %s to blocklist: %w", blockIP, err)
 		}
 		fmt.Fprintf(os.Stdout, "added %s to blocklist\n", blockIP)
 	}
@@ -53,4 +58,5 @@ func main() {
 	defer cancel()
 	<-ctx.Done()
 	fmt.Fprintln(os.Stdout, "detaching XDP program")
+	return nil
 }

@@ -7,6 +7,7 @@ package loader
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
@@ -16,8 +17,11 @@ import (
 type Config struct {
 	UID           int64 // only report this uid; -1 for all
 	IncludeFailed bool  // also report failed execve calls
-	MaxArgs       uint32
+	MaxArgs       int   // arguments to capture, 1 to MaxArgsLimit
 }
+
+// MaxArgsLimit is the most arguments the BPF program can capture.
+const MaxArgsLimit = 60
 
 // Loaded holds the resources obtained after a successful load and attach.
 type Loaded struct {
@@ -28,18 +32,24 @@ type Loaded struct {
 
 // LoadAndAttach loads the collection from objectPath with cfg's filters and attaches the execve tracepoints.
 func LoadAndAttach(objectPath string, cfg Config) (*Loaded, error) {
+	targUID, err := targetUID(cfg.UID)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.MaxArgs < 1 || cfg.MaxArgs > MaxArgsLimit {
+		return nil, fmt.Errorf("max args %d not between 1 and %d", cfg.MaxArgs, MaxArgsLimit)
+	}
+	maxArgs := uint32(cfg.MaxArgs)
 	objs, err := LoadWith(objectPath, func(specs *Specs) error {
-		if cfg.UID >= 0 {
-			if err := specs.TargUID.Set(uint32(cfg.UID)); err != nil {
-				return err
-			}
+		if err := specs.TargUID.Set(targUID); err != nil {
+			return err
 		}
 		if cfg.IncludeFailed {
 			if err := specs.IgnoreFailed.Set(uint32(0)); err != nil {
 				return err
 			}
 		}
-		return specs.MaxArgs.Set(cfg.MaxArgs)
+		return specs.MaxArgs.Set(maxArgs)
 	})
 	if err != nil {
 		return nil, err
@@ -60,6 +70,20 @@ func LoadAndAttach(objectPath string, cfg Config) (*Loaded, error) {
 		l.Links = append(l.Links, lnk)
 	}
 	return l, nil
+}
+
+// invalidUID is the BPF program's targUID value for no uid filter.
+const invalidUID = math.MaxUint32
+
+// targetUID returns the targUID value for uid: uid itself, or invalidUID when uid is negative.
+func targetUID(uid int64) (uint32, error) {
+	if uid < 0 {
+		return invalidUID, nil
+	}
+	if uid >= invalidUID {
+		return 0, fmt.Errorf("uid %d out of range", uid)
+	}
+	return uint32(uid), nil
 }
 
 // Close detaches the programs and releases all kernel resources.

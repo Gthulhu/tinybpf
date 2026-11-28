@@ -38,13 +38,9 @@ func Decode(raw []byte) (ConnectEvent, error) {
 
 // IP converts the big-endian destination address into a net.IP.
 func (e ConnectEvent) IP() net.IP {
-	b := []byte{
-		byte(e.DstAddrBE),
-		byte(e.DstAddrBE >> 8),
-		byte(e.DstAddrBE >> 16),
-		byte(e.DstAddrBE >> 24),
-	}
-	return net.IPv4(b[0], b[1], b[2], b[3])
+	ip := make(net.IP, net.IPv4len)
+	binary.LittleEndian.PutUint32(ip, e.DstAddrBE)
+	return ip
 }
 
 // Port converts the big-endian destination port to host byte order.

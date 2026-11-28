@@ -23,8 +23,13 @@ type Loaded struct {
 // LoadAndAttach loads the collection from objectPath and attaches the exec and exit tracepoints. A non-zero
 // minDuration reports only exits of processes that lived at least that long, and no exec events.
 func LoadAndAttach(objectPath string, minDuration time.Duration) (*Loaded, error) {
+	ns := minDuration.Nanoseconds()
+	if ns < 0 {
+		return nil, fmt.Errorf("negative minimum duration %v", minDuration)
+	}
+	minDurationNs := uint64(ns)
 	objs, err := LoadWith(objectPath, func(specs *Specs) error {
-		return specs.MinDurationNs.Set(uint64(minDuration.Nanoseconds()))
+		return specs.MinDurationNs.Set(minDurationNs)
 	})
 	if err != nil {
 		return nil, err

@@ -21,7 +21,7 @@ func Run(ctx context.Context, eventsMap *ebpf.Map, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("create ringbuf reader: %w", err)
 	}
-	defer rb.Close()
+	defer func() { _ = rb.Close() }()
 
 	go func() {
 		<-ctx.Done()

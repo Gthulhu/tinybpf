@@ -21,10 +21,17 @@ func main() {
 	flag.Uint64Var(&minDurationMs, "d", 0, "Minimum process duration (ms) to report; disables exec events.")
 	flag.Parse()
 
-	loaded, err := loader.LoadAndAttach(objectPath, time.Duration(minDurationMs)*time.Millisecond)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to load/attach: %v\n", err)
+	if err := run(objectPath, time.Duration(minDurationMs)*time.Millisecond); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+}
+
+// run loads and attaches the programs and prints events until interrupted.
+func run(objectPath string, minDuration time.Duration) error {
+	loaded, err := loader.LoadAndAttach(objectPath, minDuration)
+	if err != nil {
+		return fmt.Errorf("failed to load/attach: %w", err)
 	}
 	defer loaded.Close()
 
@@ -32,7 +39,7 @@ func main() {
 	defer cancel()
 
 	if err := reader.Run(ctx, loaded.RingBuf, os.Stdout); err != nil {
-		fmt.Fprintf(os.Stderr, "reader error: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("reader error: %w", err)
 	}
+	return nil
 }

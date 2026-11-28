@@ -22,20 +22,32 @@ type Exec struct {
 	Args      []string
 }
 
+// header is the fixed part of struct event from execsnoop.h, as the BPF program writes it.
+type header struct {
+	Pid       int32
+	Ppid      int32
+	UID       uint32
+	Retval    int32
+	ArgsCount int32
+	ArgsSize  uint32
+	Comm      [16]byte
+}
+
 // Decode parses a perf record: the fixed header followed by args_size bytes of NUL-separated strings.
 func Decode(raw []byte) (Exec, error) {
-	if len(raw) < HeaderSize {
+	var h header
+	if len(raw) < HeaderSize || binary.Read(bytes.NewReader(raw), binary.NativeEndian, &h) != nil {
 		return Exec{}, fmt.Errorf("short perf record: got=%d want>=%d", len(raw), HeaderSize)
 	}
 	ev := Exec{
-		Pid:       int32(binary.LittleEndian.Uint32(raw[0:4])),
-		Ppid:      int32(binary.LittleEndian.Uint32(raw[4:8])),
-		UID:       binary.LittleEndian.Uint32(raw[8:12]),
-		Retval:    int32(binary.LittleEndian.Uint32(raw[12:16])),
-		ArgsCount: int32(binary.LittleEndian.Uint32(raw[16:20])),
-		Comm:      cString(raw[24:40]),
+		Pid:       h.Pid,
+		Ppid:      h.Ppid,
+		UID:       h.UID,
+		Retval:    h.Retval,
+		ArgsCount: h.ArgsCount,
+		Comm:      cString(h.Comm[:]),
 	}
-	size := int(binary.LittleEndian.Uint32(raw[20:24]))
+	size := int(h.ArgsSize)
 	if HeaderSize+size > len(raw) {
 		return Exec{}, fmt.Errorf("args size %d exceeds record length %d", size, len(raw))
 	}
@@ -48,9 +60,9 @@ func Decode(raw []byte) (Exec, error) {
 }
 
 // ArgsString joins argv with spaces, marking truncation past maxArgs the way execsnoop does.
-func (e Exec) ArgsString(maxArgs int32) string {
+func (e Exec) ArgsString(maxArgs int) string {
 	s := strings.Join(e.Args, " ")
-	if e.ArgsCount > maxArgs {
+	if int(e.ArgsCount) > maxArgs {
 		s += " ..."
 	}
 	return s

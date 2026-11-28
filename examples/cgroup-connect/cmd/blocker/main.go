@@ -30,17 +30,23 @@ func main() {
 		os.Exit(1)
 	}
 
+	if err := run(objectPath, cgroupPath, blockIP, ip); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// run loads and attaches the program, blocks ip, and waits until interrupted.
+func run(objectPath, cgroupPath, blockIP string, ip net.IP) error {
 	loaded, err := loader.LoadAndAttach(objectPath, cgroupPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to load/attach: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("failed to load/attach: %w", err)
 	}
 	defer loaded.Close()
 
 	ipKey := binary.BigEndian.Uint32(ip)
 	if err := loaded.BlockedAddrsMap.Put(ipKey, uint8(1)); err != nil {
-		fmt.Fprintf(os.Stderr, "failed to populate blocked_addrs map: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("failed to populate blocked_addrs map: %w", err)
 	}
 
 	fmt.Fprintf(os.Stdout, "attached cgroup/connect4 to %s; blocking %s\n", cgroupPath, blockIP)
@@ -51,4 +57,5 @@ func main() {
 	<-ctx.Done()
 
 	fmt.Fprintln(os.Stdout, "\ndetaching and exiting")
+	return nil
 }

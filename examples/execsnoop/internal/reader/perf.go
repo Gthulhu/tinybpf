@@ -15,12 +15,12 @@ import (
 )
 
 // Run prints exec events until the context is cancelled; maxArgs is the limit the BPF program was loaded with.
-func Run(ctx context.Context, eventsMap *ebpf.Map, out io.Writer, maxArgs int32) error {
+func Run(ctx context.Context, eventsMap *ebpf.Map, out io.Writer, maxArgs int) error {
 	rd, err := perf.NewReader(eventsMap, 64*1024)
 	if err != nil {
 		return fmt.Errorf("create perf reader: %w", err)
 	}
-	defer rd.Close()
+	defer func() { _ = rd.Close() }()
 
 	go func() {
 		<-ctx.Done()

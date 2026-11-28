@@ -17,10 +17,17 @@ func main() {
 	flag.StringVar(&objectPath, "object", "build/task.bpf.o", "Path to BPF object built by tinybpf.")
 	flag.Parse()
 
+	if err := run(objectPath); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// run loads and attaches the program and prints events until interrupted.
+func run(objectPath string) error {
 	loaded, err := loader.LoadAndAttach(objectPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to load/attach: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("failed to load/attach: %w", err)
 	}
 	defer loaded.Close()
 
@@ -30,7 +37,7 @@ func main() {
 	fmt.Fprintf(os.Stdout, "attached fentry/do_sys_openat2; reading events from %s\n", objectPath)
 	fmt.Fprintln(os.Stdout, "press Ctrl+C to stop")
 	if err := reader.Run(ctx, loaded.EventsMap, os.Stdout); err != nil {
-		fmt.Fprintf(os.Stderr, "reader error: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("reader error: %w", err)
 	}
+	return nil
 }

@@ -23,7 +23,7 @@ func Run(ctx context.Context, rb *ebpf.Map, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("create ring buffer reader: %w", err)
 	}
-	defer rd.Close()
+	defer func() { _ = rd.Close() }()
 
 	go func() {
 		<-ctx.Done()

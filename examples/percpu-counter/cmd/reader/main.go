@@ -50,7 +50,7 @@ func main() {
 				continue
 			}
 			var total uint64
-			for cpu := 0; cpu < ncpu; cpu++ {
+			for cpu := range ncpu {
 				off := cpu * 8
 				total += binary.LittleEndian.Uint64(values[off : off+8])
 			}

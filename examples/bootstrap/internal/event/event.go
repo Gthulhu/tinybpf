@@ -21,19 +21,32 @@ type Event struct {
 	ExitEvent  bool
 }
 
+// record is struct event from bootstrap.h, as the BPF program writes it.
+type record struct {
+	Pid        int32
+	Ppid       int32
+	ExitCode   uint32
+	_          uint32
+	DurationNs uint64
+	Comm       [16]byte
+	Filename   [127]byte
+	ExitEvent  bool
+}
+
 // Decode parses a ring buffer record into an Event.
 func Decode(raw []byte) (Event, error) {
-	if len(raw) < Size {
+	var r record
+	if len(raw) < Size || binary.Read(bytes.NewReader(raw), binary.NativeEndian, &r) != nil {
 		return Event{}, fmt.Errorf("short ring buffer record: got=%d want>=%d", len(raw), Size)
 	}
 	return Event{
-		Pid:        int32(binary.LittleEndian.Uint32(raw[0:4])),
-		Ppid:       int32(binary.LittleEndian.Uint32(raw[4:8])),
-		ExitCode:   binary.LittleEndian.Uint32(raw[8:12]),
-		DurationNs: binary.LittleEndian.Uint64(raw[16:24]),
-		Comm:       cString(raw[24:40]),
-		Filename:   cString(raw[40:167]),
-		ExitEvent:  raw[167] != 0,
+		Pid:        r.Pid,
+		Ppid:       r.Ppid,
+		ExitCode:   r.ExitCode,
+		DurationNs: r.DurationNs,
+		Comm:       cString(r.Comm[:]),
+		Filename:   cString(r.Filename[:]),
+		ExitEvent:  r.ExitEvent,
 	}, nil
 }
 
