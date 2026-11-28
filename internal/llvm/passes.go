@@ -17,14 +17,14 @@ const optSizeFlag = "-force-attribute=optsize"
 const VerifierSafePipeline = "function(" +
 	"sroa," +
 	"early-cse<memssa>," +
-	"instcombine," +
+	"instcombine<no-verify-fixpoint>," +
 	"simplifycfg<bonus-inst-threshold=4>," +
 	"gvn," +
 	"dse," +
 	"mem2reg," +
 	"adce," +
 	"sccp," +
-	"instcombine," +
+	"instcombine<no-verify-fixpoint>," +
 	"simplifycfg<bonus-inst-threshold=4>," +
 	"adce)"
 

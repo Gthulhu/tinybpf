@@ -102,9 +102,9 @@ not a config field by design.
 The `verifier-safe` pipeline is defined in `internal/llvm/passes.go` as:
 
 ```
-function(sroa, early-cse<memssa>, instcombine,
+function(sroa, early-cse<memssa>, instcombine<no-verify-fixpoint>,
          simplifycfg<bonus-inst-threshold=4>, gvn, dse, mem2reg, adce,
-         sccp, instcombine, simplifycfg<bonus-inst-threshold=4>, adce)
+         sccp, instcombine<no-verify-fixpoint>, simplifycfg<bonus-inst-threshold=4>, adce)
 ```
 
 ## Toolchain fields
