@@ -29,13 +29,16 @@ var mapFields = []mapFieldInfo{
 	{"InnerMapFd", "inner_map_fd"},
 }
 
-// reMapGlobal matches bpfMapDef global definitions with inline initializers.
+// mapDefTypePattern matches a map definition type in IR: a program's bpfMapDef or the bpf package's MapDef.
+var mapDefTypePattern = `(?:%[\w.]*bpfMapDef|` + regexp.QuoteMeta(bpfPackageMapDef) + `)`
+
+// reMapGlobal matches map definition globals with inline initializers.
 var reMapGlobal = regexp.MustCompile(
-	`^@([\w.]+)\s*=\s*(global|internal global)\s+%[\w.]*bpfMapDef\s*\{\s*(.*?)\}`)
+	`^@([\w.]+)\s*=\s*(global|internal global)\s+` + mapDefTypePattern + `\s*\{\s*(.*?)\}`)
 
 // reMapGlobalZero matches zeroinitializer map globals (all fields default to 0).
 var reMapGlobalZero = regexp.MustCompile(
-	`^@([\w.]+)\s*=\s*(global|internal global)\s+%[\w.]*bpfMapDef\s+zeroinitializer`)
+	`^@([\w.]+)\s*=\s*(global|internal global)\s+` + mapDefTypePattern + `\s+zeroinitializer`)
 
 // parseI32Initializer extracts integer values from an LLVM IR struct initializer.
 func parseI32Initializer(s string) []int {
@@ -252,7 +255,7 @@ func metadataByID(m *ir.Module) map[int]*ir.MetadataNode {
 // detectMapFieldCount returns the field count from a bpfMapDef type, defaulting to 5.
 func detectMapFieldCount(m *ir.Module) (int, error) {
 	for _, td := range m.TypeDefs {
-		if strings.Contains(td.Name, "bpfMapDef") {
+		if isMapDefRef(td.Name) {
 			fc := len(td.Fields)
 			if fc < 5 || fc > 7 {
 				return 0, fmt.Errorf("bpfMapDef type has %d fields (expected 5-7): %s", fc, td.Raw)
@@ -332,7 +335,7 @@ func rewriteMapTypeDefInModule(m *ir.Module, ptrFields string, fieldCount int) {
 		if e.Removed || e.Kind != ir.TopTypeDef {
 			continue
 		}
-		if strings.Contains(e.Raw, "bpfMapDef") && strings.Contains(e.Raw, "= type {") {
+		if isMapDefRef(e.Raw) && strings.Contains(e.Raw, "= type {") {
 			e.Raw = strings.Replace(e.Raw, "{ "+origI32Fields+" }", "{ "+ptrFields+" }", 1)
 		}
 	}

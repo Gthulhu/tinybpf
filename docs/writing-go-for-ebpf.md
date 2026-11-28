@@ -34,30 +34,25 @@ Only a subset of Go is compatible with the BPF sandbox.
 
 ## Program structure
 
-A BPF program needs three things: a map definition, helper declarations, and an exported entry point.
+A BPF program needs a map definition, helper calls, and an exported entry point. The `bpf` package, `github.com/kyleseneker/tinybpf/bpf`, provides the helpers, map definitions, and register layouts, as `bpf_helpers.h` and `bpf_tracing.h` do for C:
 
 ```go
 //go:build tinygo
 
 package main
 
-import "unsafe"
+import (
+    "unsafe"
 
-type bpfMapDef struct {
-    Type       uint32
-    KeySize    uint32
-    ValueSize  uint32
-    MaxEntries uint32
-    MapFlags   uint32
-}
+    "github.com/kyleseneker/tinybpf/bpf"
+)
 
-var events = bpfMapDef{Type: 27, MaxEntries: 1 << 24} // BPF_MAP_TYPE_RINGBUF
-
-// bpf_get_current_pid_tgid, declared without a body; tinybpf rewrites calls to the helper.
-func bpfGetCurrentPidTgid() uint64
+var events = bpf.MapDef{Type: bpf.MapTypeRingbuf, MaxEntries: 1 << 24}
 
 //export my_program
 func my_program(ctx unsafe.Pointer) int32 {
+    pid := uint32(bpf.GetCurrentPidTgid() >> 32)
+    _ = pid
     return 0
 }
 
@@ -70,7 +65,8 @@ func main() {}
 |------------|---------|
 | Build tag | `//go:build tinygo` -- add a `_stub.go` with `//go:build !tinygo` for IDE compatibility |
 | Entry points | `//export funcname` (not `//go:export`) |
-| Helpers | A function without a body, named `bpf` plus the helper's name in camel case: `bpfGetCurrentPidTgid` for `bpf_get_current_pid_tgid`. Case and underscores are ignored, so `bpfGetCurrentUIDGID` and `bpf_get_current_uid_gid` also work |
+| Helpers | `bpf.Xxx` from the `bpf` package; see [BPF helpers](#bpf-helpers) |
+| Maps | Package-level `bpf.MapDef` variables in package `main`; see [Map definitions](#map-definitions) |
 | Compilation | `tinygo build -gc=none -scheduler=none -panic=trap -opt=0` |
 
 ### TinyGo features used
@@ -81,196 +77,55 @@ func main() {}
 | Functions without a body | External declarations that tinybpf rewrites by name to BPF helper calls, CO-RE intrinsics, and kfunc calls |
 | `-gc=none -scheduler=none -panic=trap -opt=0` | Eliminates runtime and replaces panics with trap; `-opt=0` leaves optimization to tinybpf's `opt` stage so `bpfCore` field accesses stay typed for CO-RE |
 
-## Map types
+## Map definitions
 
-`Type` field values for `bpfMapDef` (from `include/uapi/linux/bpf.h`):
+Declare each map as a package-level `bpf.MapDef` variable in package `main`. `tinybpf` emits it in the `.maps` section with the BTF map definition libbpf and cilium/ebpf expect, named after the variable, as a C program declares a struct with `__uint` fields in `SEC(".maps")`:
 
-| Constant | Value | Use |
-|----------|-------|-----|
-| `BPF_MAP_TYPE_HASH` | 1 | Key-value store |
-| `BPF_MAP_TYPE_ARRAY` | 2 | Fixed-size integer-indexed array |
-| `BPF_MAP_TYPE_PROG_ARRAY` | 3 | Tail call program array |
-| `BPF_MAP_TYPE_PERF_EVENT_ARRAY` | 4 | Per-CPU perf event output |
-| `BPF_MAP_TYPE_PERCPU_HASH` | 5 | Per-CPU hash map |
-| `BPF_MAP_TYPE_PERCPU_ARRAY` | 6 | Per-CPU array |
-| `BPF_MAP_TYPE_LRU_HASH` | 9 | LRU hash map |
-| `BPF_MAP_TYPE_LRU_PERCPU_HASH` | 10 | Per-CPU LRU hash |
-| `BPF_MAP_TYPE_LPM_TRIE` | 11 | Longest prefix match (IP routing) |
-| `BPF_MAP_TYPE_ARRAY_OF_MAPS` | 12 | Array of inner maps |
-| `BPF_MAP_TYPE_HASH_OF_MAPS` | 13 | Hash of inner maps |
-| `BPF_MAP_TYPE_RINGBUF` | 27 | Lock-free ring buffer |
+```go
+var counts = bpf.MapDef{Type: bpf.MapTypeHash, KeySize: 4, ValueSize: 8, MaxEntries: 1024}
+```
 
-## Supported BPF helpers
+`Type` takes a `bpf.MapType` constant, generated from `enum bpf_map_type`. Common ones:
 
-IDs from `___BPF_FUNC_MAPPER` in `include/uapi/linux/bpf.h`, auto-generated via `go generate` (pinned to kernel v6.18). The helper list is frozen at 211 entries; new kernel extensions use kfuncs instead. Unrecognized helpers produce an error during transformation with fuzzy-match suggestions.
+| Constant | Use |
+|----------|-----|
+| `bpf.MapTypeHash` | Key-value store |
+| `bpf.MapTypeArray` | Fixed-size integer-indexed array |
+| `bpf.MapTypeProgArray` | Tail call program array |
+| `bpf.MapTypePerfEventArray` | Per-CPU perf event output |
+| `bpf.MapTypePercpuHash`, `bpf.MapTypePercpuArray` | Per-CPU hash map and array |
+| `bpf.MapTypeLruHash` | LRU hash map |
+| `bpf.MapTypeLpmTrie` | Longest prefix match (IP routing) |
+| `bpf.MapTypeArrayOfMaps`, `bpf.MapTypeHashOfMaps` | Maps of inner maps |
+| `bpf.MapTypeRingbuf` | Lock-free ring buffer |
 
-The categories below show the most commonly used helpers grouped by function.
-For the complete 211-entry table, see `internal/transform/bpfhelpers_gen.go`
-(generated; do not hand-edit).
+Without the package, declare the struct yourself as `bpfMapDef` in package `main`, with the same fields.
 
-### Map operations
+## BPF helpers
 
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfMapLookupElem` | `bpf_map_lookup_elem` | 1 |
-| `bpfMapUpdateElem` | `bpf_map_update_elem` | 2 |
-| `bpfMapDeleteElem` | `bpf_map_delete_elem` | 3 |
-| `bpfMapPushElem` | `bpf_map_push_elem` | 87 |
-| `bpfMapPopElem` | `bpf_map_pop_elem` | 88 |
-| `bpfMapPeekElem` | `bpf_map_peek_elem` | 89 |
-| `bpfMapLookupPercpuElem` | `bpf_map_lookup_percpu_elem` | 195 |
-| `bpfForEachMapElem` | `bpf_for_each_map_elem` | 164 |
+The `bpf` package declares every BPF helper as a Go function named after it in camel case, with Go's spelling of initialisms: `bpf.MapLookupElem` for `bpf_map_lookup_elem`, `bpf.GetCurrentUIDGID` for `bpf_get_current_uid_gid`. Each has the C prototype's types, with every pointer as `unsafe.Pointer`, and the first sentence of the kernel's description as its doc. All 211 helpers of kernel v6.18 are declared, generated from `include/uapi/linux/bpf.h` (`bpf/helpers.go`); the helper list is frozen, and newer kernel features are kfuncs. The ones most programs use:
 
-### Time
+| Purpose | Helpers |
+|---------|---------|
+| Maps | `MapLookupElem`, `MapUpdateElem`, `MapDeleteElem` |
+| Events to userspace | `RingbufReserve`, `RingbufSubmit`, `RingbufOutput`, `PerfEventOutput` |
+| Current task | `GetCurrentPidTgid`, `GetCurrentUIDGID`, `GetCurrentComm`, `GetCurrentTask` |
+| Memory | `ProbeReadKernel`, `ProbeReadKernelStr`, `ProbeReadUser`, `ProbeReadUserStr` |
+| Time and stacks | `KtimeGetNs`, `GetStack`, `GetStackid` |
+| Output | `Printk` (see [Printing to the trace pipe](#printing-to-the-trace-pipe)), `TracePrintk` |
+| Networking | `SkbLoadBytes`, `SkbStoreBytes`, `L3CsumReplace`, `L4CsumReplace`, `Redirect` |
+| Control flow | `TailCall`, `Loop` |
 
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfKtimeGetNs` | `bpf_ktime_get_ns` | 5 |
-| `bpfKtimeGetBootNs` | `bpf_ktime_get_boot_ns` | 125 |
-| `bpfKtimeGetCoarseNs` | `bpf_ktime_get_coarse_ns` | 160 |
-| `bpfKtimeGetTaiNs` | `bpf_ktime_get_tai_ns` | 208 |
-| `bpfJiffies64` | `bpf_jiffies64` | 118 |
+Pass a map to a helper by address, and convert addresses the kernel returns as integers, as C casts them:
 
-### Print / trace
+```go
+val := bpf.MapLookupElem(unsafe.Pointer(&counts), unsafe.Pointer(&key))
+task := (*bpfCoreTaskStruct)(unsafe.Pointer(uintptr(bpf.GetCurrentTask())))
+```
 
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfTracePrintk` | `bpf_trace_printk` | 6 |
-| `bpfTraceVprintk` | `bpf_trace_vprintk` | 177 |
-| `bpfSnprintf` | `bpf_snprintf` | 165 |
+The package also has the flags helpers take (`bpf.Any`, `bpf.NoExist`, `bpf.FUserStack`, `bpf.FCurrentCPU`, ...) and XDP and TC results (`bpf.XDPPass`, `bpf.TCActShot`, ...). Its helpers work only in programs `tinybpf` builds; under the standard Go toolchain they panic, so `go vet` and gopls can still load the package.
 
-### Process / task info
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfGetCurrentPidTgid` | `bpf_get_current_pid_tgid` | 14 |
-| `bpfGetCurrentUidGid` | `bpf_get_current_uid_gid` | 15 |
-| `bpfGetCurrentComm` | `bpf_get_current_comm` | 16 |
-| `bpfGetCurrentTask` | `bpf_get_current_task` | 35 |
-| `bpfGetCurrentTaskBtf` | `bpf_get_current_task_btf` | 158 |
-| `bpfGetCurrentCgroupId` | `bpf_get_current_cgroup_id` | 80 |
-| `bpfGetCurrentAncestorCgroupId` | `bpf_get_current_ancestor_cgroup_id` | 123 |
-| `bpfGetNsCurrentPidTgid` | `bpf_get_ns_current_pid_tgid` | 120 |
-| `bpfCurrentTaskUnderCgroup` | `bpf_current_task_under_cgroup` | 37 |
-| `bpfTaskPtRegs` | `bpf_task_pt_regs` | 175 |
-| `bpfCopyFromUser` | `bpf_copy_from_user` | 148 |
-
-### Ring buffer
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfRingbufOutput` | `bpf_ringbuf_output` | 130 |
-| `bpfRingbufReserve` | `bpf_ringbuf_reserve` | 131 |
-| `bpfRingbufSubmit` | `bpf_ringbuf_submit` | 132 |
-| `bpfRingbufDiscard` | `bpf_ringbuf_discard` | 133 |
-| `bpfRingbufQuery` | `bpf_ringbuf_query` | 134 |
-
-### Perf event
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfPerfEventOutput` | `bpf_perf_event_output` | 25 |
-| `bpfPerfEventReadValue` | `bpf_perf_event_read_value` | 55 |
-
-### Probe / memory access
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfProbeRead` | `bpf_probe_read` | 4 |
-| `bpfProbeReadStr` | `bpf_probe_read_str` | 45 |
-| `bpfProbeWriteUser` | `bpf_probe_write_user` | 36 |
-| `bpfProbeReadUser` | `bpf_probe_read_user` | 112 |
-| `bpfProbeReadUserStr` | `bpf_probe_read_user_str` | 114 |
-| `bpfProbeReadKernel` | `bpf_probe_read_kernel` | 113 |
-| `bpfProbeReadKernelStr` | `bpf_probe_read_kernel_str` | 115 |
-
-### Networking / skb
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfSkbStoreBytes` | `bpf_skb_store_bytes` | 9 |
-| `bpfSkbLoadBytes` | `bpf_skb_load_bytes` | 26 |
-| `bpfSkbLoadBytesRelative` | `bpf_skb_load_bytes_relative` | 68 |
-| `bpfL3CsumReplace` | `bpf_l3_csum_replace` | 10 |
-| `bpfL4CsumReplace` | `bpf_l4_csum_replace` | 11 |
-| `bpfCsumDiff` | `bpf_csum_diff` | 28 |
-| `bpfCsumUpdate` | `bpf_csum_update` | 40 |
-| `bpfCsumLevel` | `bpf_csum_level` | 135 |
-| `bpfCloneRedirect` | `bpf_clone_redirect` | 13 |
-| `bpfRedirect` | `bpf_redirect` | 23 |
-| `bpfRedirectMap` | `bpf_redirect_map` | 51 |
-| `bpfSkRedirectMap` | `bpf_sk_redirect_map` | 52 |
-| `bpfRedirectNeigh` | `bpf_redirect_neigh` | 152 |
-| `bpfRedirectPeer` | `bpf_redirect_peer` | 155 |
-| `bpfFibLookup` | `bpf_fib_lookup` | 69 |
-| `bpfCheckMtu` | `bpf_check_mtu` | 163 |
-
-### XDP
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfXdpAdjustHead` | `bpf_xdp_adjust_head` | 44 |
-| `bpfXdpAdjustMeta` | `bpf_xdp_adjust_meta` | 54 |
-| `bpfXdpAdjustTail` | `bpf_xdp_adjust_tail` | 65 |
-| `bpfXdpOutput` | `bpf_xdp_output` | 121 |
-
-### Socket
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfGetSocketCookie` | `bpf_get_socket_cookie` | 46 |
-| `bpfGetSocketUid` | `bpf_get_socket_uid` | 47 |
-| `bpfSetsockopt` | `bpf_setsockopt` | 49 |
-| `bpfGetsockopt` | `bpf_getsockopt` | 57 |
-| `bpfBind` | `bpf_bind` | 64 |
-| `bpfSkLookupTcp` | `bpf_sk_lookup_tcp` | 84 |
-| `bpfSkLookupUdp` | `bpf_sk_lookup_udp` | 85 |
-| `bpfSkRelease` | `bpf_sk_release` | 86 |
-
-### Spin lock
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfSpinLock` | `bpf_spin_lock` | 93 |
-| `bpfSpinUnlock` | `bpf_spin_unlock` | 94 |
-
-### Storage
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfGetLocalStorage` | `bpf_get_local_storage` | 81 |
-| `bpfSkStorageGet` | `bpf_sk_storage_get` | 107 |
-| `bpfSkStorageDelete` | `bpf_sk_storage_delete` | 108 |
-| `bpfTaskStorageGet` | `bpf_task_storage_get` | 156 |
-| `bpfTaskStorageDelete` | `bpf_task_storage_delete` | 157 |
-| `bpfCgrpStorageGet` | `bpf_cgrp_storage_get` | 210 |
-| `bpfCgrpStorageDelete` | `bpf_cgrp_storage_delete` | 211 |
-
-### Timer
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfTimerInit` | `bpf_timer_init` | 169 |
-| `bpfTimerSetCallback` | `bpf_timer_set_callback` | 170 |
-| `bpfTimerStart` | `bpf_timer_start` | 171 |
-| `bpfTimerCancel` | `bpf_timer_cancel` | 172 |
-
-### Tracing
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfGetStackid` | `bpf_get_stackid` | 27 |
-| `bpfGetStack` | `bpf_get_stack` | 67 |
-| `bpfGetFuncIp` | `bpf_get_func_ip` | 173 |
-| `bpfGetAttachCookie` | `bpf_get_attach_cookie` | 174 |
-
-### Tail call
-
-| Go name | Kernel name | ID |
-|---------|-------------|---:|
-| `bpfTailCall` | `bpf_tail_call` | 12 |
-
-For the upstream definition see the [kernel BPF header](https://github.com/torvalds/linux/blob/master/include/uapi/linux/bpf.h); the generated `internal/transform/bpfhelpers_gen.go` mirrors that table.
+Without the package, declare a helper in package `main` as a function without a body named `bpf` plus the helper's name in camel case, such as `func bpfGetCurrentPidTgid() uint64`. Case and underscores are ignored, so `bpfGetCurrentUIDGID` and `bpf_get_current_uid_gid` also work. An unknown helper name fails the build with a suggestion.
 
 ## CO-RE (Compile Once -- Run Everywhere)
 
@@ -291,21 +146,21 @@ type bpfCoreTaskStruct struct {
 Hold the kernel pointer in a typed variable and read each field by passing its address to `bpf_probe_read_kernel`. Each `&task.Field` is relocated by the BPF loader against the running kernel's BTF:
 
 ```go
-task := (*bpfCoreTaskStruct)(bpfGetCurrentTask())
+task := (*bpfCoreTaskStruct)(unsafe.Pointer(uintptr(bpf.GetCurrentTask())))
 var pid int32
-bpfProbeReadKernel(unsafe.Pointer(&pid), 4, unsafe.Pointer(&task.Pid))
+bpf.ProbeReadKernel(unsafe.Pointer(&pid), 4, unsafe.Pointer(&task.Pid))
 ```
 
 Follow a pointer field the same way (`task->real_parent->tgid` in C):
 
 ```go
 var parent *bpfCoreTaskStruct
-bpfProbeReadKernel(unsafe.Pointer(&parent), 8, unsafe.Pointer(&task.RealParent))
+bpf.ProbeReadKernel(unsafe.Pointer(&parent), 8, unsafe.Pointer(&task.RealParent))
 var ppid int32
-bpfProbeReadKernel(unsafe.Pointer(&ppid), 4, unsafe.Pointer(&parent.Tgid))
+bpf.ProbeReadKernel(unsafe.Pointer(&ppid), 4, unsafe.Pointer(&parent.Tgid))
 ```
 
-Do not copy the whole struct with one read (`bpfProbeReadKernel(&local, size, task)`): the stub's layout is not the kernel's, so the copy contains the wrong bytes. `tinybpf` emits `llvm.preserve.struct.access.index` intrinsics for each `bpfCore` field access and fails the build when an access has no type information to relocate against.
+Do not copy the whole struct with one read (`bpf.ProbeReadKernel(&local, size, task)`): the stub's layout is not the kernel's, so the copy contains the wrong bytes. `tinybpf` emits `llvm.preserve.struct.access.index` intrinsics for each `bpfCore` field access and fails the build when an access has no type information to relocate against.
 
 ### Field naming convention
 
@@ -323,7 +178,7 @@ The struct type name is also converted: `bpfCoreTaskStruct` becomes `task_struct
 
 ### Field and type existence checks
 
-Check whether a field or type exists in the running kernel's BTF before accessing it:
+Check whether a field or type exists in the running kernel's BTF before accessing it. Declare these two in package `main`:
 
 ```go
 func bpfCoreFieldExists(field unsafe.Pointer) int32
@@ -334,7 +189,7 @@ Usage:
 
 ```go
 if bpfCoreFieldExists(unsafe.Pointer(&task.Tgid)) != 0 {
-    bpfProbeReadKernel(unsafe.Pointer(&ev.Tgid), 4, unsafe.Pointer(&task.Tgid))
+    bpf.ProbeReadKernel(unsafe.Pointer(&ev.Tgid), 4, unsafe.Pointer(&task.Tgid))
 }
 ```
 
@@ -393,73 +248,55 @@ func my_program(ctx unsafe.Pointer) int32 {
 
 ### Kprobe arguments and return values
 
-A kprobe's context is the probed function's saved registers, `struct pt_regs`, which is laid out differently on each architecture. Declare one layout per architecture in files with a `GOARCH` suffix, which Go selects for the host architecture (or for `GOARCH` when set), as libbpf selects registers with `__TARGET_ARCH_*`:
+A kprobe's context is the probed function's saved registers, `struct pt_regs`, which is laid out differently on each architecture. `bpf.PtRegs` has the layout for the architecture being built for, amd64 or arm64 (the host's, or `GOARCH` when set), as libbpf selects registers with `__TARGET_ARCH_*`, with accessors in place of libbpf's macros:
 
 ```go
-// ptregs_amd64.go
-type ptRegs struct {
-    R15, R14, R13, R12, Bp, Bx, R11, R10, R9, R8      uint64
-    Ax, Cx, Dx, Si, Di, OrigAx, Ip, Cs, Flags, Sp, Ss uint64
+//export do_unlinkat
+func do_unlinkat(ctx unsafe.Pointer) int32 {
+    regs := (*bpf.PtRegs)(ctx)
+    name := regs.Parm2() // PT_REGS_PARM2
+    // ...
 }
 
-func (r *ptRegs) parm2() uint64 { return r.Si } // PT_REGS_PARM2
-func (r *ptRegs) rc() uint64    { return r.Ax } // PT_REGS_RC
-```
-
-```go
-// ptregs_arm64.go
-type ptRegs struct {
-    Regs   [31]uint64
-    Sp     uint64
-    Pc     uint64
-    Pstate uint64
+//export do_unlinkat_exit
+func do_unlinkat_exit(ctx unsafe.Pointer) int32 {
+    ret := int64(int32((*bpf.PtRegs)(ctx).Ret())) // PT_REGS_RC, as the int the function returns
+    // ...
 }
-
-func (r *ptRegs) parm2() uint64 { return r.Regs[1] }
-func (r *ptRegs) rc() uint64    { return r.Regs[0] }
 ```
 
-On amd64 the arguments are in `Di`, `Si`, `Dx`, `Cx`, `R8`; on arm64 in `Regs[0]` through `Regs[7]`. A kprobe and a kretprobe on the same function can share one object; see [`examples/kprobe`](../examples/kprobe/).
+`Parm1` through `Parm5` return a C function's arguments and `Ret` its return value; the registers are also fields, such as `Di` and `Si` on amd64 and `Regs[0]` onward on arm64. A kprobe and a kretprobe on the same function can share one object; see [`examples/kprobe`](../examples/kprobe/).
 
-A uprobe on a Go function sees Go's register ABI instead: on amd64 the integer arguments are in `Ax`, `Bx`, `Cx`, `Di`, `Si`, `R8`, `R9`, `R10`, `R11` and the results start in `Ax`; on arm64 both use `Regs[0]` onward, as C does. Do not put uretprobes on Go functions: the kernel replaces the return address on the goroutine stack, and the Go runtime's stack unwinding fails on it. Attach a uprobe at each of the function's return instructions instead; see [`examples/uprobe`](../examples/uprobe/).
+A uprobe on a Go function sees Go's register ABI instead: `GoArg1` through `GoArg5` return its integer arguments (RAX, RBX, RCX, RDI, RSI on amd64; X0 onward on arm64, as in C), and `GoResult` its first result. Do not put uretprobes on Go functions: the kernel replaces the return address on the goroutine stack, and the Go runtime's stack unwinding fails on it. Attach a uprobe at each of the function's return instructions instead, where `GoResult` holds the result; see [`examples/uprobe`](../examples/uprobe/).
 
 ### Printing to the trace pipe
 
-`bpf_trace_printk` takes a NUL-terminated format string and its size, which a Go string constant can supply:
+`bpf.Printk` is libbpf's `bpf_printk` for up to three arguments. The format is a string constant that ends in the NUL byte the kernel requires:
 
 ```go
-func bpfTracePrintk(format unsafe.Pointer, formatSize uint32, arg1, arg2, arg3 uint64) int64
-
-// printk is bpf_printk for up to three arguments; format must end in \x00.
-func printk(format string, arg1, arg2, arg3 uint64) {
-    bpfTracePrintk(unsafe.Pointer(unsafe.StringData(format)), uint32(len(format)), arg1, arg2, arg3)
-}
-
-printk("pid = %d\n\x00", pid, 0, 0)
+bpf.Printk("pid = %d, ret = %d\n\x00", pid, uint64(ret), 0)
 ```
 
 The format strings go in `.rodata.str1.1`, as C string literals do, and the output appears in `/sys/kernel/tracing/trace_pipe`. Without the trailing `\x00` the kernel rejects the call at run time.
 
 ### Reading user memory
 
-Direct dereference of userspace pointers is rejected. Use `bpf_probe_read_user`:
+Direct dereference of userspace pointers is rejected. Use `bpf.ProbeReadUser`:
 
 ```go
-func bpfProbeReadUser(dst unsafe.Pointer, size uint32, src unsafe.Pointer) int64
-
 var sa sockaddrIn
-bpfProbeReadUser(unsafe.Pointer(&sa), uint32(unsafe.Sizeof(sa)), unsafe.Pointer(uintptr(args.Addr)))
+bpf.ProbeReadUser(unsafe.Pointer(&sa), uint32(unsafe.Sizeof(sa)), unsafe.Pointer(uintptr(args.Addr)))
 ```
 
 ### Map operations
 
-Always nil-check the return of `bpf_map_lookup_elem` before dereferencing:
+Always nil-check the result of `bpf.MapLookupElem` before dereferencing it:
 
 ```go
-var counters = bpfMapDef{Type: 2, KeySize: 4, ValueSize: 8, MaxEntries: 256}
+var counters = bpf.MapDef{Type: bpf.MapTypeArray, KeySize: 4, ValueSize: 8, MaxEntries: 256}
 
 func incrementCounter(idx uint32) {
-    valPtr := bpfMapLookupElem(unsafe.Pointer(&counters), unsafe.Pointer(&idx))
+    valPtr := bpf.MapLookupElem(unsafe.Pointer(&counters), unsafe.Pointer(&idx))
     if valPtr != nil {
         val := (*uint64)(valPtr)
         *val++
@@ -469,28 +306,14 @@ func incrementCounter(idx uint32) {
 
 ### Pinned maps
 
-The default `bpfMapDef` shape (above) covers the common case. To pin a map
-at `/sys/fs/bpf/<name>`, declare an extended struct that adds a `Pinning`
-field and set it to `1` (`LIBBPF_PIN_BY_NAME`):
+To pin a map at `/sys/fs/bpf/<name>`, set `Pinning` to `bpf.PinByName`:
 
 ```go
-type bpfMapDef struct {
-    Type       uint32
-    KeySize    uint32
-    ValueSize  uint32
-    MaxEntries uint32
-    MapFlags   uint32
-    Pinning    uint32 // 0 = none, 1 = LIBBPF_PIN_BY_NAME
-}
-
-var shared_state = bpfMapDef{
-    Type: 1, KeySize: 4, ValueSize: 8, MaxEntries: 1024,
-    Pinning: 1,
+var shared_state = bpf.MapDef{
+    Type: bpf.MapTypeHash, KeySize: 4, ValueSize: 8, MaxEntries: 1024,
+    Pinning: bpf.PinByName,
 }
 ```
-
-`tinybpf` recognizes `Pinning` (and `InnerMapFd`) as optional `bpfMapDef`
-fields when present.
 
 ### Variables set by the loader
 
@@ -503,7 +326,7 @@ var targUID uint32 = invalidUID // set by the loader; checked in the kernel
 
 //export execve_enter
 func execve_enter(ctx unsafe.Pointer) int32 {
-    if targUID != invalidUID && targUID != uint32(bpfGetCurrentUidGid()) {
+    if targUID != invalidUID && targUID != uint32(bpf.GetCurrentUIDGID()) {
         return 0
     }
     // ...

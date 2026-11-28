@@ -45,6 +45,19 @@ func isRuntimeGlobal(name string) bool {
 	return false
 }
 
+// bpfPackage is the import path of the bpf package, whose helper declarations and MapDef type tinybpf recognizes
+// alongside the bpfXxx functions and bpfMapDef type a program declares itself.
+const bpfPackage = "github.com/kyleseneker/tinybpf/bpf"
+
+// bpfPackageMapDef is the bpf package's MapDef type as LLVM IR names it.
+const bpfPackageMapDef = `%"` + bpfPackage + `.MapDef"`
+
+// isMapDefRef reports whether IR text refers to a map definition type: a program's bpfMapDef or the bpf package's
+// MapDef.
+func isMapDefRef(s string) bool {
+	return strings.Contains(s, "bpfMapDef") || strings.Contains(s, bpfPackageMapDef)
+}
+
 const (
 	memsetIntrinsicName = "llvm.memset.p0.i64"
 	memsetDecl          = "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)"

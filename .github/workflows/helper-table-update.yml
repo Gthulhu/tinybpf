@@ -75,20 +75,20 @@ jobs:
       - name: Check for changes
         id: diff
         run: |
-          if git diff --quiet -- internal/transform/bpfhelpers_gen.go; then
+          if git diff --quiet -- internal/transform/bpfhelpers_gen.go bpf/; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Helper table is already up to date for ${{ steps.tag.outputs.tag }}."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "Helper table diff detected for ${{ steps.tag.outputs.tag }}:"
-            git diff --stat -- internal/transform/bpfhelpers_gen.go
+            git diff --stat -- internal/transform/bpfhelpers_gen.go bpf/
           fi
 
       - name: Verify regenerated table builds and tests pass
         if: steps.diff.outputs.changed == 'true'
         run: |
           go build ./...
-          go test ./internal/transform/...
+          go test ./internal/transform/... ./bpf/...
 
       - name: Create Pull Request
         if: steps.diff.outputs.changed == 'true'
@@ -99,7 +99,8 @@ jobs:
           delete-branch: true
           title: "chore: update BPF helper table to kernel ${{ steps.tag.outputs.tag }}"
           body: |
-            Regenerates `internal/transform/bpfhelpers_gen.go` from the kernel's
+            Regenerates `internal/transform/bpfhelpers_gen.go` and the `bpf` package's
+            helper declarations and map types from the kernel's
             `include/uapi/linux/bpf.h` at tag **${{ steps.tag.outputs.tag }}**.
 
             Source:

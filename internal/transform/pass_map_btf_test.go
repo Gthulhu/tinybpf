@@ -108,25 +108,38 @@ func TestSanitizeBTFNamesModule(t *testing.T) {
 }
 
 func TestStripStringDebugInfoModule(t *testing.T) {
-	src := strings.Join([]string{
-		`@"main$string" = internal unnamed_addr constant [4 x i8] c"%d\0A\00", align 1, !dbg !1`,
-		`@"main$string.1" = internal unnamed_addr constant [3 x i8] c"x\0A\00", align 1, !dbg !3`,
-		`@main.count = global i64 0, section ".bss", align 8, !dbg !5`,
-	}, "\n") + "\n"
-	m, err := ir.Parse(src)
-	if err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "string constant",
+			in:   `@"main$string" = internal unnamed_addr constant [4 x i8] c"%d\0A\00", align 1, !dbg !1`,
+			want: `@"main$string" = internal unnamed_addr constant [4 x i8] c"%d\0A\00", align 1`,
+		},
+		{
+			name: "numbered string constant",
+			in:   `@"main$string.1" = internal unnamed_addr constant [3 x i8] c"x\0A\00", align 1, !dbg !3`,
+			want: `@"main$string.1" = internal unnamed_addr constant [3 x i8] c"x\0A\00", align 1`,
+		},
+		{
+			name: "variable keeps its debug info",
+			in:   `@main.count = global i64 0, section ".bss", align 8, !dbg !5`,
+			want: `@main.count = global i64 0, section ".bss", align 8, !dbg !5`,
+		},
 	}
-	stripStringDebugInfoModule(m)
-	out := ir.Serialize(m)
-	for _, want := range []string{
-		`@"main$string" = internal unnamed_addr constant [4 x i8] c"%d\0A\00", align 1` + "\n",
-		`@"main$string.1" = internal unnamed_addr constant [3 x i8] c"x\0A\00", align 1` + "\n",
-		`@main.count = global i64 0, section ".bss", align 8, !dbg !5`,
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("missing %q in:\n%s", want, out)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := ir.Parse(tt.in + "\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			stripStringDebugInfoModule(m)
+			if got := strings.TrimSpace(ir.Serialize(m)); got != tt.want {
+				t.Errorf("got  %s\nwant %s", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -499,6 +512,68 @@ func TestCollectMapDefsMultiError(t *testing.T) {
 			}
 			if len(merr.Errs) != tt.wantErrs {
 				t.Fatalf("expected %d errors, got %d: %v", tt.wantErrs, len(merr.Errs), merr.Errs)
+			}
+		})
+	}
+}
+
+func TestRewriteMapForBTFModule(t *testing.T) {
+	tests := []struct {
+		name string
+		src  []string
+		want []string
+	}{
+		{
+			name: "bpfMapDef declared in package main",
+			src: []string{
+				`%main.bpfMapDef = type { i32, i32, i32, i32, i32 }`,
+				`@main.events = global %main.bpfMapDef { i32 27, i32 0, i32 0, i32 4096, i32 0 }, align 4, !dbg !0`,
+				`!0 = !DIGlobalVariableExpression(var: !1, expr: !DIExpression())`,
+				`!1 = distinct !DIGlobalVariable(name: "main.events", scope: !9, file: !9, type: !2, isLocal: false, isDefinition: true)`,
+				`!2 = !DIDerivedType(tag: DW_TAG_typedef, name: "main.bpfMapDef", baseType: !5)`,
+				`!5 = !DICompositeType(tag: DW_TAG_structure_type, size: 160, elements: !{})`,
+				`!9 = !DIFile(filename: "x.go", directory: "/")`,
+			},
+			want: []string{
+				`@main.events = global { ptr, ptr, ptr, ptr, ptr } zeroinitializer`,
+				`%main.bpfMapDef = type { ptr, ptr, ptr, ptr, ptr }`,
+				"count: 27",
+				"count: 4096",
+			},
+		},
+		{
+			name: "MapDef from the bpf package",
+			src: []string{
+				`%"github.com/kyleseneker/tinybpf/bpf.MapDef" = type { i32, i32, i32, i32, i32, i32 }`,
+				`@main.events = global %"github.com/kyleseneker/tinybpf/bpf.MapDef" { i32 27, i32 0, i32 0, i32 4096, i32 0, i32 0 }, align 4, !dbg !0`,
+				`!0 = !DIGlobalVariableExpression(var: !1, expr: !DIExpression())`,
+				`!1 = distinct !DIGlobalVariable(name: "main.events", scope: !9, file: !9, type: !2, isLocal: false, isDefinition: true)`,
+				`!2 = !DIDerivedType(tag: DW_TAG_typedef, name: "github.com/kyleseneker/tinybpf/bpf.MapDef", baseType: !5)`,
+				`!5 = !DICompositeType(tag: DW_TAG_structure_type, size: 192, elements: !{})`,
+				`!9 = !DIFile(filename: "x.go", directory: "/")`,
+			},
+			want: []string{
+				`@main.events = global { ptr, ptr, ptr, ptr, ptr, ptr } zeroinitializer`,
+				`%"github.com/kyleseneker/tinybpf/bpf.MapDef" = type { ptr, ptr, ptr, ptr, ptr, ptr }`,
+				"count: 27",
+				"count: 4096",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := ir.Parse(strings.Join(tt.src, "\n") + "\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := rewriteMapForBTFModule(m); err != nil {
+				t.Fatal(err)
+			}
+			out := ir.Serialize(m)
+			for _, want := range tt.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %q in:\n%s", want, out)
+				}
 			}
 		})
 	}

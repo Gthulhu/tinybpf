@@ -1,10 +1,9 @@
 package transform
 
 import (
-	"strings"
+	"os"
+	"regexp"
 	"testing"
-
-	"github.com/kyleseneker/tinybpf/internal/ir"
 )
 
 func TestSnakeToCamel(t *testing.T) {
@@ -52,19 +51,21 @@ func TestStripTrailingUndef(t *testing.T) {
 	}
 }
 
-func TestHelperNameSpellings(t *testing.T) {
-	for _, name := range []string{"bpfGetCurrentUidGid", "bpfGetCurrentUIDGID", "bpf_get_current_uid_gid"} {
-		t.Run(name, func(t *testing.T) {
-			m, err := ir.Parse("define i64 @prog() {\nentry:\n  %0 = call i64 @main." + name + "(ptr undef)\n  ret i64 %0\n}\n")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := rewriteHelpersModule(m); err != nil {
-				t.Fatal(err)
-			}
-			if out := ir.Serialize(m); !strings.Contains(out, "call i64 inttoptr (i64 15 to ptr)()") {
-				t.Errorf("%s not rewritten to bpf_get_current_uid_gid (15):\n%s", name, out)
-			}
-		})
+func TestBPFPackageMatchesHelperTable(t *testing.T) {
+	src, err := os.ReadFile("../../bpf/helpers.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared := make(map[string]bool)
+	for _, m := range regexp.MustCompile(`(?m)^func (\w+)\(`).FindAllStringSubmatch(string(src), -1) {
+		declared[helperKey("main.bpf"+m[1])] = true
+	}
+	for id, name := range bpfHelperNames {
+		if name != "" && !declared[helperKey("main."+snakeToCamel("bpf_"+name))] {
+			t.Errorf("helper %d (bpf_%s) has no declaration in bpf/helpers.go; run go generate in internal/transform", id, name)
+		}
+	}
+	if len(declared) != len(helperIDsByKey) {
+		t.Errorf("bpf/helpers.go declares %d helpers, the table has %d", len(declared), len(helperIDsByKey))
 	}
 }

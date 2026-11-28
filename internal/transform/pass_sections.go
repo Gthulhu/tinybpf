@@ -60,7 +60,7 @@ func assignDataSectionsModule(m *ir.Module) {
 			continue
 		}
 		raw := g.Raw
-		if strings.Contains(raw, "%main.bpfMapDef") {
+		if isMapDefRef(raw) {
 			continue
 		}
 		section := classifyGlobalSectionFromAST(g)
@@ -106,7 +106,7 @@ func assignProgramSectionsModule(m *ir.Module, sections map[string]string) {
 				fn.Modified = true
 			}
 		}
-		if e.Kind == ir.TopGlobal && e.Global != nil && strings.Contains(e.Raw, "bpfMapDef") {
+		if e.Kind == ir.TopGlobal && e.Global != nil && isMapDefRef(e.Raw) {
 			g := e.Global
 			g.Linkage = strings.Replace(g.Linkage, "internal ", "", 1)
 			if g.Section == "" {

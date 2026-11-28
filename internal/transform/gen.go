@@ -1,6 +1,7 @@
 //go:build ignore
 
-// gen.go generates bpfhelpers_gen.go from the kernel's bpf.h header.
+// gen.go generates bpfhelpers_gen.go, and the helper declarations and map type constants of the bpf package, from
+// the kernel's bpf.h header.
 //
 // Usage:
 //
@@ -10,6 +11,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"go/format"
 	"io"
 	"log"
 	"net/http"
@@ -48,8 +50,11 @@ func main() {
 	if err := writeGenerated(helpers, *version); err != nil {
 		log.Fatal(err)
 	}
+	if err := writeBPFPackage(src, helpers, *version); err != nil {
+		log.Fatal(err)
+	}
 
-	fmt.Fprintf(os.Stderr, "generated bpfhelpers_gen.go: %d helpers from kernel %s\n", len(helpers), *version)
+	fmt.Fprintf(os.Stderr, "generated bpfhelpers_gen.go and %s: %d helpers from kernel %s\n", bpfPackageDir, len(helpers), *version)
 }
 
 // readHeader fetches bpf.h from GitHub for the given kernel tag, or reads a local file.
@@ -135,4 +140,267 @@ func writeGenerated(helpers []helper, version string) error {
 	b.WriteString("}\n")
 
 	return os.WriteFile("bpfhelpers_gen.go", []byte(b.String()), 0o644)
+}
+
+// bpfPackageDir is the bpf package's directory, relative to this one.
+const bpfPackageDir = "../../bpf"
+
+// reProto matches a helper's prototype in bpf.h's documentation comment, such as
+// " * long bpf_map_update_elem(struct bpf_map *map, const void *key, const void *value, u64 flags)".
+var reProto = regexp.MustCompile(`^ \* (\S.*?)\s*\bbpf_(\w+)\((.*)\)$`)
+
+// reMarkup matches the reStructuredText emphasis and escapes in bpf.h's helper descriptions.
+var reMarkup = regexp.MustCompile(`\*\*|\*|\\ ?`)
+
+// param is one parameter of a helper's prototype.
+type param struct {
+	name, cType string
+}
+
+// prototype is a helper's C prototype and the first sentence of its description.
+type prototype struct {
+	ret      string
+	params   []param
+	variadic bool
+	summary  string
+}
+
+// parsePrototypes extracts each helper's prototype and description from bpf.h's documentation comments. A helper
+// documented more than once, once per program type, keeps its first prototype.
+func parsePrototypes(src string) (map[string]prototype, error) {
+	protos := make(map[string]prototype)
+	lines := strings.Split(src, "\n")
+	for i, line := range lines {
+		m := reProto.FindStringSubmatch(line)
+		if m == nil || strings.Contains(m[1], "(") {
+			continue
+		}
+		if _, ok := protos[m[2]]; ok {
+			continue
+		}
+		p := prototype{ret: m[1], summary: summary(lines[i+1:])}
+		for _, arg := range strings.Split(m[3], ",") {
+			arg = strings.TrimSpace(arg)
+			switch {
+			case arg == "void":
+			case arg == "...":
+				p.variadic = true
+			default:
+				cut := strings.LastIndexAny(arg, " *")
+				if cut < 0 {
+					return nil, fmt.Errorf("bpf_%s: cannot split parameter %q", m[2], arg)
+				}
+				p.params = append(p.params, param{name: arg[cut+1:], cType: strings.TrimSpace(arg[:cut+1])})
+			}
+		}
+		protos[m[2]] = p
+	}
+	return protos, nil
+}
+
+// summary returns the first sentence of the Description section that follows a prototype.
+func summary(lines []string) string {
+	var text []string
+	for i, line := range lines {
+		body := strings.TrimSpace(strings.TrimPrefix(line, " *"))
+		if i == 0 {
+			if body != "Description" {
+				return ""
+			}
+			continue
+		}
+		if body == "" || body == "Return" {
+			break
+		}
+		text = append(text, body)
+	}
+	s := reMarkup.ReplaceAllString(strings.Join(text, " "), "")
+	if end := strings.Index(s, ". "); end >= 0 {
+		s = s[:end+1]
+	}
+	return s
+}
+
+// goType returns the Go type for a C type in a helper prototype: unsafe.Pointer for every pointer.
+func goType(cType string) (string, error) {
+	c := strings.TrimSpace(strings.TrimPrefix(cType, "const "))
+	if strings.HasSuffix(c, "*") {
+		return "unsafe.Pointer", nil
+	}
+	switch c {
+	case "void":
+		return "", nil
+	case "u64", "__u64", "size_t", "unsigned long":
+		return "uint64", nil
+	case "u32", "__u32", "__wsum", "__be32":
+		return "uint32", nil
+	case "u16", "__be16":
+		return "uint16", nil
+	case "u8":
+		return "uint8", nil
+	case "s64", "long":
+		return "int64", nil
+	case "s32", "int":
+		return "int32", nil
+	}
+	return "", fmt.Errorf("no Go type for C type %q", cType)
+}
+
+// initialisms are the words Go spells in capitals in identifiers.
+var initialisms = map[string]bool{
+	"cpu": true, "gid": true, "id": true, "ip": true, "tcp": true, "udp": true, "uid": true, "xdp": true,
+}
+
+// goWord capitalizes a snake_case word for a Go identifier, spelling initialisms in capitals: "tcp6" becomes "TCP6".
+func goWord(w string) string {
+	letters := strings.TrimRight(w, "0123456789")
+	if initialisms[letters] {
+		return strings.ToUpper(letters) + w[len(letters):]
+	}
+	return strings.ToUpper(w[:1]) + w[1:]
+}
+
+// goName converts a snake_case name to an exported Go name: "get_current_uid_gid" becomes "GetCurrentUIDGID".
+func goName(snake string) string {
+	var b strings.Builder
+	for _, w := range strings.Split(snake, "_") {
+		if w != "" {
+			b.WriteString(goWord(w))
+		}
+	}
+	return b.String()
+}
+
+// goParamName converts a C parameter name to a Go one, renaming Go keywords: "unsafe_ptr" becomes "unsafePtr".
+func goParamName(c string) string {
+	switch c {
+	case "map":
+		return "m"
+	case "type":
+		return "typ"
+	}
+	name := goName(c)
+	if len(name) > 1 && strings.ToUpper(name[:2]) == name[:2] && initialisms[strings.ToLower(name[:2])] {
+		return strings.ToLower(name[:2]) + name[2:]
+	}
+	return strings.ToLower(name[:1]) + name[1:]
+}
+
+// helperSignature returns a helper's Go parameter list and result type. The variadic bpf_trace_printk takes three
+// uint64 arguments, as many as the kernel prints.
+func helperSignature(name string, p prototype) (string, string, error) {
+	var params []string
+	for _, prm := range p.params {
+		t, err := goType(prm.cType)
+		if err != nil {
+			return "", "", fmt.Errorf("bpf_%s parameter %s: %w", name, prm.name, err)
+		}
+		params = append(params, goParamName(prm.name)+" "+t)
+	}
+	if p.variadic {
+		params = append(params, "arg1, arg2, arg3 uint64")
+	}
+	ret, err := goType(p.ret)
+	if err != nil {
+		return "", "", fmt.Errorf("bpf_%s result: %w", name, err)
+	}
+	return strings.Join(params, ", "), ret, nil
+}
+
+// writeBPFPackage emits the bpf package's helper declarations, for TinyGo and as stubs for the standard toolchain,
+// and its map type constants.
+func writeBPFPackage(src string, helpers []helper, version string) error {
+	protos, err := parsePrototypes(src)
+	if err != nil {
+		return err
+	}
+	var decls, stubs strings.Builder
+	header := fmt.Sprintf("// Code generated by internal/transform/gen.go from kernel %s; DO NOT EDIT.\n\n", version)
+	decls.WriteString(header + "//go:build tinygo\n\npackage bpf\n\nimport \"unsafe\"\n")
+	stubs.WriteString(header + "//go:build !tinygo\n\npackage bpf\n\nimport \"unsafe\"\n")
+	for _, h := range helpers {
+		p, ok := protos[h.Name]
+		if !ok {
+			return fmt.Errorf("bpf_%s has no prototype in bpf.h", h.Name)
+		}
+		params, ret, err := helperSignature(h.Name, p)
+		if err != nil {
+			return err
+		}
+		doc := fmt.Sprintf("\n// %s is the bpf_%s helper.\n", goName(h.Name), h.Name)
+		if p.summary != "" {
+			doc += "//\n// " + p.summary + "\n"
+		}
+		sig := fmt.Sprintf("func %s(%s) %s", goName(h.Name), params, ret)
+		sig = strings.TrimSuffix(sig, " ")
+		decls.WriteString(doc + sig + "\n")
+		stubs.WriteString(doc + sig + " { panic(errNotBPF) }\n")
+	}
+	for file, b := range map[string]*strings.Builder{"helpers.go": &decls, "helpers_stub.go": &stubs} {
+		if err := writeGoFile(bpfPackageDir+"/"+file, b.String()); err != nil {
+			return err
+		}
+	}
+
+	mapTypes, err := parseMapTypes(src)
+	if err != nil {
+		return err
+	}
+	var consts strings.Builder
+	consts.WriteString(header + "package bpf\n\n// Map types for MapDef.Type, from enum bpf_map_type.\nconst (\n")
+	for _, mt := range mapTypes {
+		fmt.Fprintf(&consts, "\tMapType%s = %d\n", goName(strings.ToLower(mt.name)), mt.value)
+	}
+	consts.WriteString(")\n")
+	return writeGoFile(bpfPackageDir+"/maptypes.go", consts.String())
+}
+
+// mapType is one entry of enum bpf_map_type.
+type mapType struct {
+	name  string
+	value int
+}
+
+// reEnumEntry matches an entry of enum bpf_map_type, with or without an alias value.
+var reEnumEntry = regexp.MustCompile(`^\s*BPF_MAP_TYPE_(\w+)(?:\s*=\s*BPF_MAP_TYPE_(\w+))?,`)
+
+// parseMapTypes returns the current, non-deprecated entries of enum bpf_map_type with their values.
+func parseMapTypes(src string) ([]mapType, error) {
+	start := strings.Index(src, "enum bpf_map_type {")
+	if start < 0 {
+		return nil, fmt.Errorf("enum bpf_map_type not found in header")
+	}
+	end := strings.Index(src[start:], "};")
+	values := make(map[string]int)
+	var types []mapType
+	next := 0
+	for _, line := range strings.Split(src[start:start+end], "\n") {
+		m := reEnumEntry.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		value := next
+		if m[2] != "" {
+			value = values[m[2]]
+		} else {
+			next++
+		}
+		values[m[1]] = value
+		if m[1] != "UNSPEC" && !strings.HasSuffix(m[1], "_DEPRECATED") {
+			types = append(types, mapType{name: m[1], value: value})
+		}
+	}
+	if len(types) == 0 {
+		return nil, fmt.Errorf("no entries found in enum bpf_map_type")
+	}
+	return types, nil
+}
+
+// writeGoFile gofmts src and writes it to path.
+func writeGoFile(path, src string) error {
+	formatted, err := format.Source([]byte(src))
+	if err != nil {
+		return fmt.Errorf("format %s: %w", path, err)
+	}
+	return os.WriteFile(path, formatted, 0o644)
 }

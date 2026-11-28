@@ -18,6 +18,14 @@ import "github.com/kyleseneker/tinybpf"
 ## Supporting public packages
 
 ```
+bpf/                       For BPF programs: helpers, map definitions, register layouts (bpf_helpers.h + bpf_tracing.h)
+  helpers.go               Helper declarations, generated from the kernel's bpf.h (TinyGo builds)
+  helpers_stub.go          The same declarations with panicking bodies (standard Go, for vet and gopls)
+  maptypes.go              Map type constants, generated from enum bpf_map_type
+  mapdef.go                MapDef and the flag and action constants
+  printk.go                Printk, the bpf_printk equivalent
+  ptregs_<arch>.go         PtRegs for amd64 and arm64, with C and Go argument accessors
+
 config/                    Project config loading (tinybpf.json), validation, and merge
   config.go                Config struct, file parsing, field defaults
   convert.go               Config-to-Request conversion, tool resolution
@@ -79,7 +87,7 @@ internal/
     pass_finalize.go       License injection, dead code removal, cleanup
     helpers.go             BPF helper name-to-ID mapping
     bpfhelpers_gen.go      Generated helper table (from kernel bpf.h)
-    gen.go                 Code generation tooling for bpfhelpers_gen.go
+    gen.go                 Generates bpfhelpers_gen.go and the bpf package's helpers and map types from bpf.h
     suggest.go             Fuzzy-match suggestions for unknown helper names
     irutil.go              IR utility functions shared across passes
 ```
