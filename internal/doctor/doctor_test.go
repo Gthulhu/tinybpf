@@ -389,21 +389,30 @@ func TestPrintSummary(t *testing.T) {
 }
 
 func TestLLVMVersionWarning(t *testing.T) {
+	const tg40 = "tinygo version 0.40.1 linux/amd64 (using go version go1.25.9 and LLVM version 20.1.1)"
+	const tg44 = "tinygo version 0.44.0 darwin/arm64 (using go version go1.26.2 and LLVM version 22.1.4)"
 	tests := []struct {
 		name      string
 		major     int
+		tinygo    string
 		wantEmpty bool
 		wantSub   string
 	}{
-		{"zero is no warning", 0, true, ""},
-		{"current version is no warning", 20, true, ""},
-		{"future version is no warning", 25, true, ""},
-		{"old version warns", 18, false, "LLVM 18"},
-		{"old version mentions minimum", 19, false, "LLVM 20+"},
+		{"zero is no warning", 0, tg44, true, ""},
+		{"no tinygo: floor met", 20, "", true, ""},
+		{"no tinygo: future version", 25, "", true, ""},
+		{"no tinygo: old version warns", 18, "", false, "LLVM 18"},
+		{"no tinygo: mentions minimum", 19, "", false, "LLVM 20+"},
+		{"matches tinygo 0.40", 20, tg40, true, ""},
+		{"newer than tinygo", 22, tg40, true, ""},
+		{"matches tinygo 0.44", 22, tg44, true, ""},
+		{"older than tinygo 0.44 warns", 20, tg44, false, "older than TinyGo's bundled LLVM 22"},
+		{"older than tinygo suggests version", 21, tg44, false, "Install LLVM 22+"},
+		{"unparseable tinygo falls back to floor", 20, "tinygo version weird", true, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := llvmVersionWarning(tt.major)
+			got := llvmVersionWarning(tt.major, tt.tinygo)
 			if tt.wantEmpty && got != "" {
 				t.Fatalf("expected empty warning, got %q", got)
 			}

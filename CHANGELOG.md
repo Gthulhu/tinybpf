@@ -13,6 +13,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - `kfunc-task` example: end-to-end validation of the kfunc path via `bpf_task_from_pid` + `bpf_task_release`
 - kfunc support, stack usage warnings
 - Auto-infer `--program-type` from `--section` values when omitted
+- Build failures from a TinyGo release that rejects the Go on PATH now get a specific hint instead of the generic one
 - Scheduled `helper-table-update` workflow: monthly refresh of the BPF helper table from the latest stable kernel tag on kernel.org; opens a PR when the upstream table changes
 
 ### Changed
@@ -26,6 +27,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - Documented iterator programs as unsupported; `--program-type iter` and `iter/` sections now produce an explicit error
 - CI shrunk to a single PR-gating lane (Linux amd64, Go 1.25, LLVM 20) plus lint and examples; the full compatibility matrix (Go 1.24/1.25 × LLVM 20/21/22 × amd64/arm64, macOS, fuzz, bench) moved to a new weekly `compat.yml` workflow
 - Bumped `github.com/cilium/ebpf` to v0.22.0 in the root module; minimum Go is now 1.25
+- `tinybpf doctor` compares system LLVM against the LLVM bundled with the installed TinyGo instead of a fixed LLVM 20 floor
 - CI runners pinned to `ubuntu-24.04` (`ubuntu-latest` moved to 26.04, which apt.llvm.org does not serve for LLVM 20)
 
 ### Fixed

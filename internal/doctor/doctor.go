@@ -14,6 +14,8 @@ import (
 	"github.com/kyleseneker/tinybpf/internal/llvm"
 )
 
+// minLLVMMajor is the floor used when TinyGo is not installed: the oldest TinyGo tinybpf
+// supports (0.40.x) emits LLVM 20 IR.
 const minLLVMMajor = 20
 
 // Config holds settings for the doctor check.
@@ -39,16 +41,17 @@ func Run(ctx context.Context, cfg Config) error {
 
 	var warnings []string
 
-	if w := checkExternalTool(ctx, cfg, "tinygo", "version",
-		"TinyGo is not installed; install from https://tinygo.org/getting-started/install/"); w != "" {
+	tinygoLine, w := checkExternalTool(ctx, cfg, "tinygo", "version",
+		"TinyGo is not installed; install from https://tinygo.org/getting-started/install/")
+	if w != "" {
 		warnings = append(warnings, w)
 	}
 
-	if w := llvmVersionWarning(llvmMajor); w != "" {
+	if w := llvmVersionWarning(llvmMajor, tinygoLine); w != "" {
 		warnings = append(warnings, w)
 	}
 
-	if w := checkExternalTool(ctx, cfg, "pahole", "--version",
+	if _, w := checkExternalTool(ctx, cfg, "pahole", "--version",
 		"pahole is not installed; needed for --btf flag. Install dwarves package."); w != "" {
 		warnings = append(warnings, w)
 	}
@@ -91,18 +94,19 @@ func reportLLVMTools(ctx context.Context, cfg Config, tools llvm.Tools) int {
 	return llvmMajor
 }
 
-// checkExternalTool checks an external tool and returns a warning message if it is not found.
-func checkExternalTool(ctx context.Context, cfg Config, name, versionFlag, notFoundMsg string) string {
+// checkExternalTool reports an external tool's path and version. It returns the version line,
+// or a warning message if the tool is not found.
+func checkExternalTool(ctx context.Context, cfg Config, name, versionFlag, notFoundMsg string) (versionLine, warning string) {
 	label := name + ":"
 	path, _ := exec.LookPath(name)
 	if path == "" {
 		fmt.Fprintf(cfg.Stdout, "  %-14s (not found)\n", label)
-		return notFoundMsg
+		return "", notFoundMsg
 	}
 	fmt.Fprintf(cfg.Stdout, "  %-14s %s\n", label, path)
 	line := getToolVersion(ctx, cfg, path, name, versionFlag)
 	fmt.Fprintf(cfg.Stdout, "  [OK]   %s: %s\n", name, line)
-	return ""
+	return line, ""
 }
 
 // getToolVersion gets the version of a tool.
@@ -139,12 +143,25 @@ func printSummary(w io.Writer, warnings []string) {
 	}
 }
 
-// llvmVersionWarning returns a warning message if the LLVM version is too old.
-func llvmVersionWarning(llvmMajor int) string {
-	if llvmMajor > 0 && llvmMajor < minLLVMMajor {
-		return fmt.Sprintf("LLVM %d detected; TinyGo 0.40.x requires LLVM %d+. "+
-			"Install from https://apt.llvm.org or use the LLVM bundled with TinyGo.",
-			llvmMajor, minLLVMMajor)
+// llvmVersionWarning returns a warning if system LLVM is older than the LLVM that TinyGo
+// bundles (parsed from `tinygo version` output), since older LLVM cannot read newer IR.
+// Without TinyGo output it falls back to minLLVMMajor.
+func llvmVersionWarning(llvmMajor int, tinygoVersionLine string) string {
+	if llvmMajor <= 0 {
+		return ""
+	}
+	if tinygoMajor, ok := parseLLVMMajor(tinygoVersionLine); ok {
+		if llvmMajor < tinygoMajor {
+			return fmt.Sprintf("system LLVM %d is older than TinyGo's bundled LLVM %d (%s); "+
+				"llvm-link cannot read newer IR. Install LLVM %d+ from https://apt.llvm.org "+
+				"or set toolchain.llvm_dir in tinybpf.json.",
+				llvmMajor, tinygoMajor, strings.TrimSpace(tinygoVersionLine), tinygoMajor)
+		}
+		return ""
+	}
+	if llvmMajor < minLLVMMajor {
+		return fmt.Sprintf("LLVM %d detected; tinybpf requires LLVM %d+. "+
+			"Install from https://apt.llvm.org.", llvmMajor, minLLVMMajor)
 	}
 	return ""
 }
