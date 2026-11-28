@@ -172,6 +172,9 @@ func tryParseGEP(work string) *GEPInst {
 
 	for _, idx := range parts[2:] {
 		idx = strings.TrimSpace(idx)
+		if strings.HasPrefix(idx, "!") {
+			break // trailing metadata attachments (", !dbg !N") end the index list
+		}
 		if metaIdx := strings.Index(idx, "!"); metaIdx > 0 {
 			idx = strings.TrimSpace(idx[:metaIdx])
 		}

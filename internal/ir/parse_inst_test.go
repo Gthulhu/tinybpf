@@ -455,6 +455,15 @@ func TestTryParseGEP(t *testing.T) {
 			wantIndices:  []string{"i32 0", "i32 0"},
 		},
 		{
+			name:         "trailing !dbg is not an index",
+			work:         "getelementptr inbounds %main.bpfCoreTaskStruct, ptr %core, i32 0, i32 1, !dbg !2736",
+			wantInbounds: true,
+			wantBaseType: "%main.bpfCoreTaskStruct",
+			wantPtrType:  "ptr",
+			wantBase:     "%core",
+			wantIndices:  []string{"i32 0", "i32 1"},
+		},
+		{
 			name:         "inbounds single index",
 			work:         "getelementptr inbounds i8, ptr %core, i64 4",
 			wantInbounds: true,
