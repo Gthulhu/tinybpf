@@ -405,6 +405,31 @@ func TestValidateRequiredFields(t *testing.T) {
 			name: "valid config passes",
 			cfg:  Config{Inputs: []string{"in.ll"}, Output: "out.o"},
 		},
+		{
+			name: "probe pair without program type passes",
+			cfg: Config{Inputs: []string{"in.ll"}, Output: "out.o", Sections: map[string]string{
+				"entry": "kprobe/do_unlinkat",
+				"exit":  "kretprobe/do_unlinkat",
+			}},
+		},
+		{
+			name: "probe pair with program type fails",
+			cfg: Config{Inputs: []string{"in.ll"}, Output: "out.o", ProgramType: "kprobe", Sections: map[string]string{
+				"entry": "kprobe/do_unlinkat",
+				"exit":  "kretprobe/do_unlinkat",
+			}},
+			wantStage: diag.StageInput,
+			wantErr:   "does not match --program-type",
+		},
+		{
+			name: "iterator section in mixed set fails",
+			cfg: Config{Inputs: []string{"in.ll"}, Output: "out.o", Sections: map[string]string{
+				"entry": "kprobe/do_unlinkat",
+				"dump":  "iter/task",
+			}},
+			wantStage: diag.StageInput,
+			wantErr:   "iterator programs are not supported",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

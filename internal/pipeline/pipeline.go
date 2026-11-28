@@ -338,11 +338,7 @@ func validateRequiredFields(cfg *Config) error {
 	}
 
 	if cfg.ProgramType == "" {
-		inferred, err := InferProgramType(cfg.Sections)
-		if err != nil {
-			return diag.Wrap(diag.StageInput, err, "sections map to conflicting program types; use --program-type to override")
-		}
-		cfg.ProgramType = inferred
+		cfg.ProgramType = InferProgramType(cfg.Sections)
 	}
 
 	if err := ValidateProgramType(cfg.ProgramType, cfg.Sections); err != nil {

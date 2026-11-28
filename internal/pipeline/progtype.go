@@ -49,27 +49,21 @@ var knownProgramTypes = map[string]string{
 	"syscall":               "Syscall",
 }
 
-// InferProgramType returns the BPF program type common to all section names,
-// or "" if sections is empty or section names don't map to a known type.
-// Returns an error if sections map to conflicting program types.
-func InferProgramType(sections map[string]string) (string, error) {
-	if len(sections) == 0 {
-		return "", nil
-	}
+// InferProgramType returns the BPF program type shared by all section names,
+// or "" if there are none or they span more than one type, as in a probe pair.
+func InferProgramType(sections map[string]string) string {
 	inferred := ""
-	for fn, section := range sections {
+	for _, section := range sections {
 		pt := programTypeFromSection(section)
 		if pt == "" {
 			continue
 		}
-		if inferred == "" {
-			inferred = pt
-		} else if inferred != pt {
-			return "", fmt.Errorf("sections have conflicting program types: %q is %q but %q is %q",
-				fn, pt, inferredSource(sections, inferred), inferred)
+		if inferred != "" && inferred != pt {
+			return ""
 		}
+		inferred = pt
 	}
-	return inferred, nil
+	return inferred
 }
 
 // programTypeFromSection extracts the BPF program type from a section name
@@ -78,16 +72,6 @@ func programTypeFromSection(section string) string {
 	for name := range knownProgramTypes {
 		if section == name || strings.HasPrefix(section, name+"/") {
 			return name
-		}
-	}
-	return ""
-}
-
-// inferredSource returns the function name of the first section that matches the given program type.
-func inferredSource(sections map[string]string, pt string) string {
-	for fn, section := range sections {
-		if programTypeFromSection(section) == pt {
-			return fn
 		}
 	}
 	return ""
