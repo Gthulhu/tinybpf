@@ -60,6 +60,12 @@ func Load(objectPath string) (*Objects, error) {
 // variable's value or a program's attach target. A program whose spec configure sets to nil is not
 // loaded, as libbpf's bpf_program__set_autoload(prog, false) allows, and its Objects field stays nil.
 func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error) {
+	return LoadWithOptions(objectPath, configure, nil)
+}
+
+// LoadWithOptions is LoadWith with options for loading the collection (if non-nil), such as the verifier
+// log level or the kernel's BTF for CO-RE, as libbpf's bpf_object_open_opts provides.
+func LoadWithOptions(objectPath string, configure func(*Specs) error, opts *ebpf.CollectionOptions) (*Objects, error) {
 	if err := rlimit.RemoveMemlock(); err != nil {
 		return nil, fmt.Errorf("remove memlock limit: %w", err)
 	}
@@ -86,7 +92,10 @@ func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error)
 			}
 		}
 	}
-	coll, err := ebpf.NewCollection(spec)
+	if opts == nil {
+		opts = &ebpf.CollectionOptions{}
+	}
+	coll, err := ebpf.NewCollectionWithOptions(spec, *opts)
 	if err != nil {
 		return nil, fmt.Errorf("load collection: %w", err)
 	}
