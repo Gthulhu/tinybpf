@@ -203,7 +203,7 @@ accepts `-h` / `--help`.
 | `--timeout` | | `30s` | Per-stage timeout |
 | `--dump-ir` | | `false` | Write intermediate IR after each transform pass |
 | `--cache` | | `true` | Enable content-addressed build cache |
-| `--program-type` | | | Validate sections match a BPF program type (e.g. `kprobe`, `xdp`) |
+| `--program-type` | | | Validate sections match a BPF program type, named as in libbpf's section names (e.g. `kprobe`, `xdp`, `cgroup_skb`) |
 | `--keep-temp` | | `false` | Preserve intermediate files |
 | `--tmpdir` | | | Directory for intermediate files |
 
