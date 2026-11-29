@@ -88,7 +88,7 @@ graph LR
 | Pass | Name | Sub-stages | Purpose | Error behavior |
 |------|------|------------|---------|----------------|
 | 1 | **module-rewrite** | retarget, strip-attributes, system-scope-atomics, lower-atomic-loads-stores | Replace `target datalayout` and `target triple` with BPF values; remove host-specific function attributes (`target-cpu`, `target-features`, `allockind`, etc.); remove the single-thread sync scope TinyGo gives atomics, since a BPF program runs on every CPU at once; turn atomic loads and stores into volatile ones, which llc compiles at every CPU version | Fail-fast |
-| 2 | **struct-ops** | | Place each variable passed to `bpf.StructOps` in `.struct_ops.link`, point its debug type at its struct, and remove the calls | Collect-all |
+| 2 | **struct-ops** | | Place each variable passed to `bpf.StructOps` in `.struct_ops.link`, point its debug type at its struct, and remove the calls; turn each function member into a pointer to the function, and the function into a `struct_ops/<name>` program | Collect-all |
 | 3 | **extract-programs** | | Keep only user program functions and their dependencies; discard TinyGo runtime (debug metadata preserved for BTF); an object of struct_ops maps alone needs no program | Fail-fast |
 | 4 | **force-inline** | | Mark `alwaysinline` each function a BPF call cannot express: one that returns an aggregate (a Go struct or several values), takes one by value, or has more than five parameters | Collect-all |
 | 5 | **replace-alloc** | | Convert `@runtime.alloc` calls to entry-block `alloca` + `llvm.memset`, with the alignment of the allocation | Collect-all |

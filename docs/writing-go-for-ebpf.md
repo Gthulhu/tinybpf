@@ -374,6 +374,25 @@ func main() {
 
 TinyGo keeps a package-level variable only if code takes its address, which no program does for a struct_ops map; tinybpf removes `main` and the call and places the variable in `.struct_ops.link`. The loader copies each member into the kernel's struct by name, so the Go struct lists only the members it sets, and an object can hold struct_ops maps without any program. The generated loader has the map in `Maps`; attach it with cilium/ebpf's `link.AttachStructOps`. See [`examples/sched_ext`](../examples/sched_ext/).
 
+An operation is a member of type `func(ctx unsafe.Pointer) int32`, set to a package-level function:
+
+```go
+type bpfCoreSchedExtOps struct {
+    Running func(ctx unsafe.Pointer) int32
+    Name    [128]byte
+}
+
+func countRunning(ctx unsafe.Pointer) int32 {
+    p := (*runningArgs)(ctx).P // running(struct task_struct *p): one 8-byte slot per argument
+    // ...
+    return 0
+}
+
+var countingSched = bpfCoreSchedExtOps{Running: countRunning, Name: [128]byte{'c', 'o', 'u', 'n', 't', 'i', 'n', 'g'}}
+```
+
+tinybpf makes each function a struct_ops program, in section `struct_ops/<name>` with the `main.` prefix dropped, and the member a pointer to it, as a C variable holds `.running = (void *)count_running`. The loader loads the program for the operation of the member's name. Its context holds the operation's arguments as an fentry program's does, and it returns the operation's result, or 0 for an operation without one. See [`examples/sched_ext_counter`](../examples/sched_ext_counter/).
+
 ## kfuncs (kernel functions)
 
 Modern kernel extensions beyond the 211-helper set use **kfuncs** -- kernel functions resolved via BTF at load time. tinybpf provides basic kfunc support through a naming convention.
@@ -415,7 +434,6 @@ The transform pipeline preserves kfunc extern declarations (instead of rewriting
 
 ### Design limits
 
-- **struct_ops maps can set data members only.** A struct_ops map's operations are functions, such as a sched_ext scheduler's `enqueue`, which the struct holds as pointers to `struct_ops` programs; tinybpf does not yet turn Go functions into those, so a struct_ops map can set members such as a scheduler's name and leave the operations to the kernel's defaults. See [struct_ops maps](#struct_ops-maps).
 - **Iterator programs (`iter/`) are not supported.** BPF iterators rely on iterator-specific context struct handling and `bpf_iter_*` kfunc sequencing that tinybpf does not implement. Passing `--program-type iter` or an `iter/` section is rejected with an explicit error. Not implemented; use C + libbpf for iterators.
 - **Stack usage is estimated, not exact.** tinybpf warns when `alloca` instructions approach the 512-byte BPF stack limit, but the estimate does not account for register spills or call frame overhead. The BPF verifier is the authoritative check.
 

@@ -224,6 +224,12 @@ func TestBuildProgramSet(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:     "explicit names with struct_ops programs",
+			funcs:    []*ir.Function{{Name: "my_prog"}, {Name: "running", Section: "struct_ops/running"}, {Name: "main.helper"}},
+			programs: []string{"my_prog"},
+			wantSet:  map[string]bool{"my_prog": true, "running": true},
+		},
+		{
 			name:    "no programs with a struct_ops map",
 			funcs:   []*ir.Function{{Name: "runtime.run"}},
 			globals: []*ir.Global{{Name: "main.minimalSched", Section: structOpsSection}},
