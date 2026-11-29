@@ -31,6 +31,13 @@ graph TD
 | Finalize + BTF | `04-codegen.o` | output ELF (with optional `.BTF` and kfunc augmentation) | No | `finalize` / `btf` |
 | ELF validate | output ELF | *(validation only)* | No | `elf-validate` |
 
+After opt, tinybpf's post-opt passes rewrite `03-optimized.ll` in place: they
+give monotonic ordering to atomic adds whose results are unused, so llc emits
+the non-fetching atomic add that kernels before 5.12 accept, and they strip the
+`@abort` and `@llvm.trap` calls and `unreachable` terminators that opt puts on
+TinyGo panic paths, which llc rejects. The opt cache holds opt's output from
+before these passes, so they run on every build.
+
 Finalize copies the codegen object to the output path, then edits BTF in
 place on that object (`internal/pipeline/pipeline.go`'s `finalizeOutput`).
 There is no separate Finalize stage between codegen and BTF.
@@ -55,7 +62,7 @@ Each cached stage computes a SHA-256 key from its inputs and tool configuration:
 | Stage | Key components |
 |-------|---------------|
 | Link | `"link"` + file content hashes + `llvm-link` path + tool version hash |
-| Transform | `"transform"` + linked IR hash + programs + sorted sections |
+| Transform | `"transform"` + linked IR hash + tinybpf build fingerprint + programs + sorted sections |
 | Opt | `"opt"` + transformed IR hash + `opt` path + tool version hash + pass pipeline + profile + custom passes |
 | Codegen | `"codegen"` + optimized IR hash + `llc` path + tool version hash + CPU flag |
 
@@ -78,7 +85,7 @@ graph LR
 
 | Pass | Name | Sub-stages | Purpose | Error behavior |
 |------|------|------------|---------|----------------|
-| 1 | **module-rewrite** | retarget, strip-attributes | Replace `target datalayout` and `target triple` with BPF values; remove host-specific function attributes (`target-cpu`, `target-features`, `allockind`, etc.) | Fail-fast |
+| 1 | **module-rewrite** | retarget, strip-attributes, system-scope-atomics | Replace `target datalayout` and `target triple` with BPF values; remove host-specific function attributes (`target-cpu`, `target-features`, `allockind`, etc.); remove the single-thread sync scope TinyGo gives atomics, since a BPF program runs on every CPU at once | Fail-fast |
 | 2 | **extract-programs** | | Keep only user program functions and their dependencies; discard TinyGo runtime (debug metadata preserved for BTF) | Fail-fast |
 | 3 | **replace-alloc** | | Convert `@runtime.alloc` calls to entry-block `alloca` + `llvm.memset` | Collect-all |
 | 4 | **rewrite-helpers** | | Convert mangled `@main.bpfXxx(args, ptr undef)` calls to `inttoptr (i64 ID to ptr)(args)` | Collect-all |
