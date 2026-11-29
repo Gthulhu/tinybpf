@@ -20,12 +20,13 @@ var strippedAttrPrefixes = []string{
 	`"alloc-family"`,
 }
 
-// moduleRewriteModule sets BPF target properties, strips invalid attributes, and scopes atomics to the system in a
-// single pass.
+// moduleRewriteModule sets BPF target properties, strips invalid attributes, scopes atomics to the system, and
+// lowers atomic loads and stores in a single pass.
 func moduleRewriteModule(m *ir.Module) error {
 	retargetModule(m)
 	stripAttributesModule(m)
 	systemScopeAtomicsModule(m)
+	lowerAtomicLoadsStoresModule(m)
 	return nil
 }
 

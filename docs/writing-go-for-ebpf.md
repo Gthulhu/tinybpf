@@ -18,7 +18,7 @@ Only a subset of Go is compatible with the BPF sandbox.
 - Control flow: `if`/`else`, `for` with bounded iterations
 - `unsafe.Sizeof`, `unsafe.Offsetof`
 - Constants and `const` blocks
-- Atomic adds with `sync/atomic` (`atomic.AddUint32`, `atomic.AddUint64`, and the signed forms)
+- `sync/atomic` adds, loads, and stores, and the methods of its typed values such as `atomic.Uint64`
 
 ### Unsupported
 
@@ -306,7 +306,16 @@ func incrementCounter(idx uint32) {
 }
 ```
 
-A program runs on every CPU at once, so update shared values with `sync/atomic`, as C programs use `__sync_fetch_and_add`. When its result is unused, an atomic add compiles to BPF's atomic add, which every supported kernel accepts; using the result needs the fetching atomic add of Linux 5.12.
+A program runs on every CPU at once, so update shared values with `sync/atomic`, as C programs use `__sync_fetch_and_add`, `READ_ONCE`, and `WRITE_ONCE`:
+
+| Go | Compiles to | Kernel |
+|----|-------------|--------|
+| `atomic.AddUint32`, `atomic.AddUint64`, `atomic.Uint64.Add`, ... with the result unused | BPF's atomic add | Every supported kernel |
+| The same with the result used | BPF's fetching atomic add | 5.12 |
+| `atomic.LoadUint32`, `atomic.StoreUint64`, `atomic.Uint64.Load`, ... | A volatile load or store, like `READ_ONCE` and `WRITE_ONCE` | Every supported kernel |
+| `atomic.CompareAndSwapUint32`, `atomic.SwapUint64`, ... | BPF's `cmpxchg` and `xchg` | 5.12 |
+
+Go's atomics are sequentially consistent, but BPF before Linux 6.15 has no instructions that order other memory accesses, so loads and stores do not, as `READ_ONCE` and `WRITE_ONCE` do not in C. Each is still a single instruction, which no other CPU sees half done.
 
 ### Pinned maps
 
