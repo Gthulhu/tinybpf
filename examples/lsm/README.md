@@ -32,13 +32,14 @@ sudo bpftool prog list    # Error: can't get next program: Operation not permitt
 
 ## How it works
 
-An LSM program's context is the hook's arguments, one 8-byte slot each, followed by the verdict of the programs that ran before it on the hook. The program keeps an earlier denial and otherwise returns `-EPERM`, so every `bpf()` call fails until the command detaches it.
+An LSM program's context is the hook's arguments, one 8-byte slot each, followed by the verdict of the programs that ran before it on the hook. The program keeps an earlier denial and otherwise returns `-EPERM`, so every `bpf()` call fails until the command detaches it. Since Linux 6.12 the verifier requires an LSM program to return 0 or an errno, so the earlier verdict is kept only when it is one.
 
-Linux 6.15 added a `kernel` argument to the `bpf` hook, which moved the verdict from the fourth slot to the fifth. `lsm_bpf` reads the fourth and `lsm_bpf_kernel` the fifth; the verifier rejects a program that reads past the verdict, so only the one for the running kernel can load. The loader reads the hook's arguments from the kernel's BTF (`bpf_lsm_bpf`) and, in the function it passes to the generated `LoadWith`, sets the other program's spec to `nil` so it is not loaded, as libbpf's `bpf_program__set_autoload(prog, false)` does in C. It attaches the program last, because once attached it denies every later `bpf()` call, including the loader's.
+Linux 6.15 added a `kernel` argument to the `bpf` hook, which moved the verdict from the fourth slot to the fifth. `lsm_bpf` reads the fourth and `lsm_bpf_kernel` the fifth; the verifier rejects a program that reads past the verdict, so only the one for the running kernel can load. The loader reads the hook's arguments from the kernel's BTF (`bpf_lsm_bpf`) and, in the function it passes to the generated `LoadWith`, sets the other program's spec to `nil` so it is not loaded, as libbpf's `bpf_program__set_autoload(prog, false)` does in C. It attaches the program last, with a single `bpf()` call, because once attached the program denies every later call, including the loader's: cilium/ebpf's `link.AttachLSM` reads the new link's info and fails, so the loader creates the link itself, or on kernels before 5.19, which cannot create LSM links, attaches with `BPF_RAW_TRACEPOINT_OPEN`, as libbpf does.
 
 ## Differences from the C version
 
 - The C version reads the verdict from the fourth slot on every kernel, which since Linux 6.15 holds the `kernel` argument instead; the port loads the program that reads the right slot.
+- The C version returns the earlier verdict unchecked, which the verifier rejects since Linux 6.12; the port keeps it only when it is an errno.
 - The loader reports a missing BPF LSM before loading, instead of failing to attach.
 - The command prints the tracefs path `/sys/kernel/tracing/trace_pipe` rather than the debugfs path, which needs debugfs mounted.
 

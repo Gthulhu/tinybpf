@@ -8,12 +8,11 @@ package loader
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
-	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/btf"
-	"github.com/cilium/ebpf/link"
 )
 
 // lsmList lists the kernel's active security modules.
@@ -22,7 +21,7 @@ const lsmList = "/sys/kernel/security/lsm"
 // Loaded holds the resources obtained after a successful load and attach.
 type Loaded struct {
 	Objects *Objects
-	Link    link.Link
+	link    io.Closer
 }
 
 // LoadAndAttach loads the collection from objectPath and attaches to the bpf LSM hook the program for this kernel's
@@ -56,16 +55,7 @@ func LoadAndAttach(objectPath string) (*Loaded, error) {
 		objs.Close()
 		return nil, err
 	}
-	return &Loaded{Objects: objs, Link: lnk}, nil
-}
-
-// attach attaches an LSM program; it is the last bpf() call LoadAndAttach makes, since the program denies the rest.
-func attach(prog *ebpf.Program) (link.Link, error) {
-	lnk, err := link.AttachLSM(link.LSMOptions{Program: prog})
-	if err != nil {
-		return nil, fmt.Errorf("attach LSM program: %w", err)
-	}
-	return lnk, nil
+	return &Loaded{Objects: objs, link: lnk}, nil
 }
 
 // checkBPFLSM returns an error unless the kernel runs the BPF LSM, without which LSM programs cannot attach.
@@ -109,8 +99,8 @@ func (l *Loaded) Close() {
 	if l == nil {
 		return
 	}
-	if l.Link != nil {
-		_ = l.Link.Close()
+	if l.link != nil {
+		_ = l.link.Close()
 	}
 	if l.Objects != nil {
 		l.Objects.Close()

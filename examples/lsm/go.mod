@@ -7,6 +7,6 @@ require (
 	github.com/kyleseneker/tinybpf v0.8.1
 )
 
-require golang.org/x/sys v0.43.0 // indirect
+require golang.org/x/sys v0.43.0
 
 replace github.com/kyleseneker/tinybpf => ../..

@@ -16,7 +16,10 @@ import (
 	"github.com/kyleseneker/tinybpf/bpf"
 )
 
-const ePerm = 1 // EPERM
+const (
+	ePerm    = 1    // EPERM
+	maxErrno = 4095 // MAX_ERRNO
+)
 
 // bpfHookArgs is the context of the bpf hook before Linux 6.15: its arguments, then the verdict of the programs
 // before this one on the hook.
@@ -51,9 +54,10 @@ func lsm_bpf_kernel(ctx unsafe.Pointer) int32 { //nolint:revive
 }
 
 // deny denies the bpf() call, unless a program before this one on the hook already returned an error, which it
-// keeps.
+// keeps. The verifier requires an LSM program to return 0 or an errno, so the earlier verdict is kept only within
+// that range.
 func deny(ret int32) int32 {
-	if ret != 0 {
+	if ret < 0 && ret >= -maxErrno {
 		return ret
 	}
 	bpf.Printk("LSM: block bpf() worked\x00", 0, 0, 0)
