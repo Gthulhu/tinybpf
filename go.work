@@ -10,6 +10,7 @@ use (
 	./examples/kprobe
 	./examples/lsm-file-open
 	./examples/profile
+	./examples/sockfilter
 	./examples/tc
 	./examples/tracepoint-connect
 	./examples/uprobe

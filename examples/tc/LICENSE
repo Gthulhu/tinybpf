@@ -5,8 +5,8 @@ This example is a port of tc from libbpf-bootstrap
   port tc.c, both licensed (LGPL-2.1 OR BSD-2-Clause), under the BSD-2-Clause
   option.
 
-The rest of this example (the scripts) is part of tinybpf and licensed under
-the MIT license in the repository root.
+The rest of this example (internal/loader/loader.go and the scripts) is part of
+tinybpf and licensed under the MIT license in the repository root.
 
 ----------------------------------------------------------------------------
 BSD-2-Clause (tc.bpf.c, tc.c)

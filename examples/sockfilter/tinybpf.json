@@ -1,0 +1,8 @@
+{
+  "build": {
+    "output": "build/sockfilter.bpf.o",
+    "programs": {
+      "socket_handler": "socket"
+    }
+  }
+}
