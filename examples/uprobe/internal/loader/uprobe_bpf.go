@@ -57,7 +57,8 @@ func Load(objectPath string) (*Objects, error) {
 }
 
 // LoadWith loads the BPF object from objectPath, calling configure (if non-nil) first to change its specs, such as a
-// variable's value or a program's attach target.
+// variable's value or a program's attach target. A program whose spec configure sets to nil is not
+// loaded, as libbpf's bpf_program__set_autoload(prog, false) allows, and its Objects field stays nil.
 func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error) {
 	if err := rlimit.RemoveMemlock(); err != nil {
 		return nil, fmt.Errorf("remove memlock limit: %w", err)
@@ -74,12 +75,31 @@ func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error)
 		if err := configure(&specs); err != nil {
 			return nil, fmt.Errorf("configure specs: %w", err)
 		}
+		for name, prog := range map[string]*ebpf.ProgramSpec{
+			"uprobe_add":    specs.UprobeAdd,
+			"uprobe_sub":    specs.UprobeSub,
+			"uretprobe_add": specs.UretprobeAdd,
+			"uretprobe_sub": specs.UretprobeSub,
+		} {
+			if prog == nil {
+				delete(spec.Programs, name)
+			}
+		}
 	}
-	var objs Objects
-	if err := spec.LoadAndAssign(&objs, nil); err != nil {
-		return nil, fmt.Errorf("load and assign: %w", err)
+	coll, err := ebpf.NewCollection(spec)
+	if err != nil {
+		return nil, fmt.Errorf("load collection: %w", err)
 	}
-	return &objs, nil
+	defer coll.Close()
+	return &Objects{
+		Programs: Programs{
+			UprobeAdd:    coll.DetachProgram("uprobe_add"),
+			UprobeSub:    coll.DetachProgram("uprobe_sub"),
+			UretprobeAdd: coll.DetachProgram("uretprobe_add"),
+			UretprobeSub: coll.DetachProgram("uretprobe_sub"),
+		},
+		Maps: Maps{},
+	}, nil
 }
 
 // Close releases all resources held by Objects.

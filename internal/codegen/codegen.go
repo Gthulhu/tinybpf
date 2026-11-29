@@ -103,7 +103,7 @@ func Generate(pkg string, info *ELFInfo, embedPath string) ([]byte, error) {
 	writeProgramsStruct(&b, info.Programs)
 	writeMapsStruct(&b, info.Maps)
 	writeSpecsStructs(&b, info)
-	writeLoadFuncs(&b, embedPath != "")
+	writeLoadFuncs(&b, info, embedPath != "")
 	writeObjectsClose(&b)
 	writeProgramsClose(&b, info.Programs)
 	writeMapsClose(&b, info.Maps)
@@ -215,7 +215,7 @@ func writeSpecFields(b *strings.Builder, typeName, doc, kind string, names []str
 }
 
 // writeLoadFuncs emits Load and LoadWith, which read the object from a path or, when embedded, from _bpfBytes.
-func writeLoadFuncs(b *strings.Builder, embedded bool) {
+func writeLoadFuncs(b *strings.Builder, info *ELFInfo, embedded bool) {
 	param, arg, specExpr, what := "objectPath string, ", "objectPath, ", "ebpf.LoadCollectionSpec(objectPath)", "the BPF object from objectPath"
 	if embedded {
 		param, arg, specExpr, what = "", "", "ebpf.LoadCollectionSpecFromReader(bytes.NewReader(_bpfBytes))", "the embedded BPF object"
@@ -225,7 +225,8 @@ func writeLoadFuncs(b *strings.Builder, embedded bool) {
 	fmt.Fprintf(b, "\treturn LoadWith(%snil)\n", arg)
 	fmt.Fprintf(b, "}\n\n")
 	fmt.Fprintf(b, "// LoadWith loads %s, calling configure (if non-nil) first to change its specs, such as a\n", what)
-	fmt.Fprintf(b, "// variable's value or a program's attach target.\n")
+	fmt.Fprintf(b, "// variable's value or a program's attach target. A program whose spec configure sets to nil is not\n")
+	fmt.Fprintf(b, "// loaded, as libbpf's bpf_program__set_autoload(prog, false) allows, and its Objects field stays nil.\n")
 	fmt.Fprintf(b, "func LoadWith(%sconfigure func(*Specs) error) (*Objects, error) {\n", param)
 	fmt.Fprintf(b, "\tif err := rlimit.RemoveMemlock(); err != nil {\n")
 	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"remove memlock limit: %%w\", err)\n")
@@ -242,12 +243,33 @@ func writeLoadFuncs(b *strings.Builder, embedded bool) {
 	fmt.Fprintf(b, "\t\tif err := configure(&specs); err != nil {\n")
 	fmt.Fprintf(b, "\t\t\treturn nil, fmt.Errorf(\"configure specs: %%w\", err)\n")
 	fmt.Fprintf(b, "\t\t}\n")
+	fmt.Fprintf(b, "\t\tfor name, prog := range map[string]*ebpf.ProgramSpec{\n")
+	for _, name := range info.Programs {
+		fmt.Fprintf(b, "\t\t\t%q: specs.%s,\n", name, ExportedName(name))
+	}
+	fmt.Fprintf(b, "\t\t} {\n")
+	fmt.Fprintf(b, "\t\t\tif prog == nil {\n")
+	fmt.Fprintf(b, "\t\t\t\tdelete(spec.Programs, name)\n")
+	fmt.Fprintf(b, "\t\t\t}\n")
+	fmt.Fprintf(b, "\t\t}\n")
 	fmt.Fprintf(b, "\t}\n")
-	fmt.Fprintf(b, "\tvar objs Objects\n")
-	fmt.Fprintf(b, "\tif err := spec.LoadAndAssign(&objs, nil); err != nil {\n")
-	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"load and assign: %%w\", err)\n")
+	fmt.Fprintf(b, "\tcoll, err := ebpf.NewCollection(spec)\n")
+	fmt.Fprintf(b, "\tif err != nil {\n")
+	fmt.Fprintf(b, "\t\treturn nil, fmt.Errorf(\"load collection: %%w\", err)\n")
 	fmt.Fprintf(b, "\t}\n")
-	fmt.Fprintf(b, "\treturn &objs, nil\n")
+	fmt.Fprintf(b, "\tdefer coll.Close()\n")
+	fmt.Fprintf(b, "\treturn &Objects{\n")
+	fmt.Fprintf(b, "\t\tPrograms: Programs{\n")
+	for _, name := range info.Programs {
+		fmt.Fprintf(b, "\t\t\t%s: coll.DetachProgram(%q),\n", ExportedName(name), name)
+	}
+	fmt.Fprintf(b, "\t\t},\n")
+	fmt.Fprintf(b, "\t\tMaps: Maps{\n")
+	for _, name := range info.Maps {
+		fmt.Fprintf(b, "\t\t\t%s: coll.DetachMap(%q),\n", ExportedName(name), name)
+	}
+	fmt.Fprintf(b, "\t\t},\n")
+	fmt.Fprintf(b, "\t}, nil\n")
 	fmt.Fprintf(b, "}\n\n")
 }
 

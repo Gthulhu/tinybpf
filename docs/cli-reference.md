@@ -120,8 +120,8 @@ Generates a Go source file containing:
 - Each BPF program as `*ebpf.Program` with `ebpf:"symbol_name"` tag
 - Each BPF map as `*ebpf.Map` with `ebpf:"symbol_name"` tag
 - `Specs` struct with embedded `ProgramSpecs`, `MapSpecs`, and `VariableSpecs`: each program as `*ebpf.ProgramSpec`, each map as `*ebpf.MapSpec`, and each global variable as `*ebpf.VariableSpec`
-- `Load(objectPath)` function using `CollectionSpec.LoadAndAssign()`
-- `LoadWith(objectPath, configure)`, which calls `configure` with the `Specs` before loading, to set a variable (see [Variables set by the loader](writing-go-for-ebpf.md#variables-set-by-the-loader)), retarget a program (`AttachTo`), or resize a map (`MaxEntries`), as libbpf's skeleton allows between open and load
+- `Load(objectPath)` function, which loads every program and map into `Objects`
+- `LoadWith(objectPath, configure)`, which calls `configure` with the `Specs` before loading, to set a variable (see [Variables set by the loader](writing-go-for-ebpf.md#variables-set-by-the-loader)), retarget a program (`AttachTo`), resize a map (`MaxEntries`), or skip loading a program by setting its spec to `nil`, as libbpf's skeleton allows between open and load with `bpf_program__set_autoload`; a skipped program's `Objects` field is `nil`
 - `Close()` methods for cleanup
 
 The generated code uses `cilium/ebpf` struct tags for type-safe loading. Attachment logic (e.g. `link.Kprobe`, `link.AttachXDP`) is not generated — write it yourself using the typed program references.
