@@ -240,9 +240,16 @@ func TestGenerate(t *testing.T) {
 // testBPFELF builds a minimal valid BPF ELF with the given program and map symbols.
 func testBPFELF(t *testing.T, progNames, mapNames []string) string {
 	t.Helper()
+	return testBPFELFWithStructOps(t, progNames, mapNames, nil)
+}
 
-	// String table: null + ".text" + ".maps" + ".symtab" + ".strtab" + ".shstrtab" + symbol names
-	shstrtab := "\x00.text\x00.maps\x00.symtab\x00.strtab\x00.shstrtab\x00"
+// testBPFELFWithStructOps writes a BPF ELF with program symbols in .text, map symbols in .maps, and struct_ops map
+// symbols in .struct_ops.link.
+func testBPFELFWithStructOps(t *testing.T, progNames, mapNames, structOpsNames []string) string {
+	t.Helper()
+
+	// String table: null + ".text" + ".maps" + ".symtab" + ".strtab" + ".shstrtab" + ".struct_ops.link"
+	shstrtab := "\x00.text\x00.maps\x00.symtab\x00.strtab\x00.shstrtab\x00.struct_ops.link\x00"
 	for len(shstrtab)%8 != 0 {
 		shstrtab += "\x00"
 	}
@@ -255,6 +262,10 @@ func testBPFELF(t *testing.T, progNames, mapNames []string) string {
 		symstrtab += name + "\x00"
 	}
 	for _, name := range mapNames {
+		symNameOffsets[name] = len(symstrtab)
+		symstrtab += name + "\x00"
+	}
+	for _, name := range structOpsNames {
 		symNameOffsets[name] = len(symstrtab)
 		symstrtab += name + "\x00"
 	}
@@ -297,13 +308,21 @@ func testBPFELF(t *testing.T, progNames, mapNames []string) string {
 		binary.LittleEndian.PutUint16(sym[6:8], mapsSectionIdx)
 		syms = append(syms, sym...)
 	}
+	structOpsSectionIdx := uint16(6) // .struct_ops.link is section 6
+	for _, name := range structOpsNames {
+		sym := make([]byte, 24)
+		binary.LittleEndian.PutUint32(sym[0:4], uint32(symNameOffsets[name]))
+		sym[4] = 0x11 // STT_OBJECT | STB_GLOBAL
+		binary.LittleEndian.PutUint16(sym[6:8], structOpsSectionIdx)
+		syms = append(syms, sym...)
+	}
 
 	off += uint64(len(syms))
 	shstrtabOff2 := off
 	off += uint64(len(shstrtab))
 	shOff := off
 
-	numSyms := 1 + len(progNames) + len(mapNames)
+	numSyms := 1 + len(progNames) + len(mapNames) + len(structOpsNames)
 	strtabIdx := uint32(3) // .strtab is section 3
 
 	makeSH := func(nameOff int, shType uint32, flags uint64, shOffset, size uint64, link, info uint32, entsize uint64) []byte {
@@ -321,11 +340,12 @@ func testBPFELF(t *testing.T, progNames, mapNames []string) string {
 	}
 
 	// Section name offsets in shstrtab
-	textNameOff := 1      // ".text"
-	mapsNameOff := 7      // ".maps"
-	symtabNameOff := 13   // ".symtab"
-	strtabNameOff := 21   // ".strtab"
-	shstrtabNameOff := 29 // ".shstrtab"
+	textNameOff := 1       // ".text"
+	mapsNameOff := 7       // ".maps"
+	symtabNameOff := 13    // ".symtab"
+	strtabNameOff := 21    // ".strtab"
+	shstrtabNameOff := 29  // ".shstrtab"
+	structOpsNameOff := 39 // ".struct_ops.link"
 
 	var sections []byte
 	sections = append(sections, makeSH(0, 0, 0, 0, 0, 0, 0, 0)...)                                                      // 0: null
@@ -334,6 +354,7 @@ func testBPFELF(t *testing.T, progNames, mapNames []string) string {
 	sections = append(sections, makeSH(strtabNameOff, 3, 0, symstrtabOff, uint64(len(symstrtab)), 0, 0, 0)...)          // 3: .strtab
 	sections = append(sections, makeSH(symtabNameOff, 2, 0, symtabOff, uint64(len(syms)), strtabIdx, uint32(1), 24)...) // 4: .symtab
 	sections = append(sections, makeSH(shstrtabNameOff, 3, 0, shstrtabOff2, uint64(len(shstrtab)), 0, 0, 0)...)         // 5: .shstrtab
+	sections = append(sections, makeSH(structOpsNameOff, 1, 3, mapDataOff, uint64(len(mapData)), 0, 0, 0)...)           // 6: .struct_ops.link (PROGBITS | WRITE | ALLOC)
 
 	_ = numSyms
 
@@ -348,7 +369,7 @@ func testBPFELF(t *testing.T, progNames, mapNames []string) string {
 	binary.LittleEndian.PutUint16(hdr[52:54], 64)   // e_ehsize
 	binary.LittleEndian.PutUint16(hdr[58:60], 64)   // e_shentsize
 	binary.LittleEndian.PutUint64(hdr[40:48], shOff)
-	binary.LittleEndian.PutUint16(hdr[60:62], 6) // e_shnum
+	binary.LittleEndian.PutUint16(hdr[60:62], 7) // e_shnum
 	binary.LittleEndian.PutUint16(hdr[62:64], 5) // e_shstrndx
 
 	var out []byte
@@ -407,7 +428,24 @@ func TestExtractELFInfo(t *testing.T) {
 				t.Helper()
 				return testBPFELF(t, nil, []string{"my_map"})
 			},
-			wantErr: "no BPF programs found",
+			wantErr: "no BPF programs or struct_ops maps found",
+		},
+		{
+			name: "struct_ops maps without programs",
+			setup: func(t *testing.T) string {
+				t.Helper()
+				return testBPFELFWithStructOps(t, nil, nil, []string{"minimalSched"})
+			},
+			wantMaps: []string{"minimalSched"},
+		},
+		{
+			name: "struct_ops maps with programs and maps",
+			setup: func(t *testing.T) string {
+				t.Helper()
+				return testBPFELFWithStructOps(t, []string{"enqueue"}, []string{"queue"}, []string{"ops"})
+			},
+			wantProgs: []string{"enqueue"},
+			wantMaps:  []string{"ops", "queue"},
 		},
 		{
 			name: "non-existent file",

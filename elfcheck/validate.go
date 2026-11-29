@@ -46,16 +46,17 @@ func validateClassAndMachine(f *elf.File) error {
 	return nil
 }
 
-// validateProgramSections checks that at least one executable PROGBITS section exists.
+// validateProgramSections checks that the object holds a program, in an executable PROGBITS section with code, or a
+// struct_ops map, which an object of struct_ops maps alone holds instead.
 func validateProgramSections(f *elf.File) error {
 	for _, s := range f.Sections {
-		if s.Type == elf.SHT_PROGBITS && (s.Flags&elf.SHF_EXECINSTR) != 0 {
+		if s.Type == elf.SHT_PROGBITS && s.Size > 0 && ((s.Flags&elf.SHF_EXECINSTR) != 0 || s.Name == ".struct_ops.link") {
 			return nil
 		}
 	}
 	return diag.Wrap(diag.StageValidate,
 		fmt.Errorf("missing executable program section"),
-		"verify input IR contains at least one BPF program function section")
+		"verify input IR contains at least one BPF program function section or a bpf.StructOps variable")
 }
 
 // validateMapsSection rejects a .maps section that is incorrectly marked executable.

@@ -41,13 +41,13 @@ func exportUserGlobalsModule(m *ir.Module) error {
 	return nil
 }
 
-// isUserVariable reports whether g is a main-package variable placed in a data section.
+// isUserVariable reports whether g is a main-package variable placed in a data or struct_ops section.
 func isUserVariable(g *ir.Global) bool {
 	if !strings.HasPrefix(g.Name, "main.") || strings.Contains(g.Linkage, "constant") ||
 		strings.Contains(g.Linkage, "unnamed_addr") || !strings.HasSuffix(g.Linkage, "global") {
 		return false
 	}
-	return g.Section == ".data" || g.Section == ".bss" || g.Section == ".rodata"
+	return g.Section == ".data" || g.Section == ".bss" || g.Section == ".rodata" || g.Section == structOpsSection
 }
 
 // assignDataSectionsModule assigns .data, .bss, or .rodata sections to globals that lack one.

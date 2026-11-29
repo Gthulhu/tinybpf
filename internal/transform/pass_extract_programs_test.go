@@ -196,6 +196,7 @@ func TestBuildProgramSet(t *testing.T) {
 	tests := []struct {
 		name     string
 		funcs    []*ir.Function
+		globals  []*ir.Global
 		programs []string
 		wantSet  map[string]bool
 		wantErr  bool
@@ -222,10 +223,16 @@ func TestBuildProgramSet(t *testing.T) {
 			funcs:   []*ir.Function{{Name: "runtime.run"}},
 			wantErr: true,
 		},
+		{
+			name:    "no programs with a struct_ops map",
+			funcs:   []*ir.Function{{Name: "runtime.run"}},
+			globals: []*ir.Global{{Name: "main.minimalSched", Section: structOpsSection}},
+			wantSet: map[string]bool{},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := &ir.Module{Functions: tt.funcs}
+			m := &ir.Module{Functions: tt.funcs, Globals: tt.globals}
 			got, err := buildProgramSet(m, tt.programs)
 			if tt.wantErr {
 				if err == nil {

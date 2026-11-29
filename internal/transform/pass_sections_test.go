@@ -176,6 +176,7 @@ func TestClassifyGlobalSectionFromAST(t *testing.T) {
 func TestExportUserGlobalsModule(t *testing.T) {
 	src := `@main.targUID = internal global i32 -1, align 4, !dbg !0
 @main.count = internal global i64 zeroinitializer, align 8
+@main.minimalSched = internal global [128 x i8] c"minimal", section ".struct_ops.link", align 1
 @"main$string" = internal unnamed_addr constant [3 x i8] c"hi\00", align 1
 @"other/pkg.var" = internal global i32 0, align 4
 
@@ -206,6 +207,7 @@ entry:
 	for _, want := range []string{
 		`@targUID = global i32 -1, section ".data"`,
 		`@count = global i64 zeroinitializer, section ".bss"`,
+		`@minimalSched = global [128 x i8] c"minimal", section ".struct_ops.link"`,
 		`load i32, ptr @targUID`,
 		`call i32 @main.targUIDHelper(ptr undef)`,
 		`name: "targUID", linkageName: "targUID"`,

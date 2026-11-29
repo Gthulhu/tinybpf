@@ -29,13 +29,13 @@ func ExtractELFInfo(path string) (*ELFInfo, error) {
 		return nil, fmt.Errorf("read symbols from %q: %w", path, err)
 	}
 
-	mapsSectionIdx := -1
+	// Map definitions in .maps and struct_ops maps in .struct_ops.link both become cilium/ebpf maps.
+	mapSections, structOpsSections := map[int]bool{}, map[int]bool{}
 	for i, s := range f.Sections {
-		if s.Name == ".maps" {
-			mapsSectionIdx = i
-			break
-		}
+		mapSections[i] = s.Name == ".maps" || s.Name == ".struct_ops.link"
+		structOpsSections[i] = s.Name == ".struct_ops.link"
 	}
+	structOps := 0
 
 	var info ELFInfo
 	for _, sym := range syms {
@@ -48,8 +48,11 @@ func ExtractELFInfo(path string) (*ELFInfo, error) {
 			info.Programs = append(info.Programs, sym.Name)
 		}
 
-		if mapsSectionIdx >= 0 && int(sym.Section) == mapsSectionIdx {
+		if mapSections[int(sym.Section)] && elf.ST_TYPE(sym.Info) == elf.STT_OBJECT {
 			info.Maps = append(info.Maps, sym.Name)
+			if structOpsSections[int(sym.Section)] {
+				structOps++
+			}
 		}
 
 		if isVariableSymbol(sym, sec) {
@@ -61,8 +64,10 @@ func ExtractELFInfo(path string) (*ELFInfo, error) {
 	slices.Sort(info.Maps)
 	slices.Sort(info.Variables)
 
-	if len(info.Programs) == 0 {
-		return nil, fmt.Errorf("no BPF programs found in %q", path)
+	// An object of struct_ops maps alone, such as a sched_ext scheduler with the kernel's default operations, has
+	// no programs.
+	if len(info.Programs) == 0 && structOps == 0 {
+		return nil, fmt.Errorf("no BPF programs or struct_ops maps found in %q", path)
 	}
 
 	return &info, nil

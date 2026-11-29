@@ -94,7 +94,7 @@ func buildProgramSet(m *ir.Module, programNames []string) (map[string]bool, erro
 			}
 		}
 	}
-	if len(programSet) == 0 {
+	if len(programSet) == 0 && !hasStructOps(m) {
 		names := make([]string, len(m.Functions))
 		for i, fn := range m.Functions {
 			names[i] = fn.Name

@@ -172,6 +172,24 @@ func buildELF(class byte, machine uint16, addCode bool, sym symMode) []byte {
 	return b.finalize(shstrtabNameOff)
 }
 
+// buildELFWithSection builds a BPF ELF whose only content section is name, with flags and size bytes.
+func buildELFWithSection(name string, flags uint64, size int) []byte {
+	b := newELFBuilder(elfClass64, machBPF)
+	nameOff := b.addStrtabEntry(name)
+	symtabNameOff := b.addStrtabEntry(".symtab")
+	symstrtabNameOff := b.addStrtabEntry(".strtab")
+	shstrtabNameOff := b.addStrtabEntry(".shstrtab")
+	b.padStrtab()
+
+	b.appendSH(0, 0, 0, 0, 0, 0, 0, 0) // null section
+	dataOff := b.appendData(make([]byte, size))
+	b.padData()
+	b.appendSH(nameOff, 1, flags, dataOff, uint64(size), 0, 0, 0)
+
+	b.addSymtab(symOne, symtabNameOff, symstrtabNameOff)
+	return b.finalize(shstrtabNameOff)
+}
+
 func buildELFWithMaps(class byte, machine uint16, addCode bool, sym symMode, mapsExec bool) []byte {
 	b := newELFBuilder(class, machine)
 
@@ -302,6 +320,30 @@ func TestValidate(t *testing.T) {
 			},
 			wantErr:  "executable program section",
 			wantHint: "BPF program function section",
+		},
+		{
+			name: "empty code section",
+			path: func(t *testing.T) string {
+				t.Helper()
+				return writeELF(t, "emptycode.o", buildELFWithSection(".text", 6, 0))
+			},
+			wantErr:  "executable program section",
+			wantHint: "bpf.StructOps variable",
+		},
+		{
+			name: "struct_ops map without programs",
+			path: func(t *testing.T) string {
+				t.Helper()
+				return writeELF(t, "structops.o", buildELFWithSection(".struct_ops.link", 3, 128))
+			},
+		},
+		{
+			name: "empty struct_ops section",
+			path: func(t *testing.T) string {
+				t.Helper()
+				return writeELF(t, "emptystructops.o", buildELFWithSection(".struct_ops.link", 3, 0))
+			},
+			wantErr: "executable program section",
 		},
 		{
 			name: "empty symbol table",
