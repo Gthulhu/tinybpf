@@ -229,6 +229,23 @@ type NamedMetadata struct {
 	Raw  string
 }
 
+// ParamList returns fn's parameters, each its type, attributes, and name.
+func (fn *Function) ParamList() []string {
+	return splitStructFields(fn.Params)
+}
+
+// AddAttribute adds a function attribute, such as alwaysinline, to fn's define line, after its other attributes.
+func (fn *Function) AddAttribute(attr string) {
+	at := sectionInsertPos(fn.Raw)
+	if tail := paramListEnd(fn.Raw); tail >= 0 {
+		if i := strings.Index(fn.Raw[tail:], ` section "`); i >= 0 && tail+i < at {
+			at = tail + i
+		}
+	}
+	fn.Raw = strings.TrimRight(fn.Raw[:at], " \t") + " " + attr + " " + strings.TrimLeft(fn.Raw[at:], " \t")
+	fn.Attrs = strings.TrimSpace(fn.Attrs + " " + attr)
+}
+
 // EnsureBlocks populates fn.Blocks from fn.BodyRaw when Blocks is empty.
 // This allows code that constructs a Function with only BodyRaw (e.g. tests)
 // to work with block-based transforms.

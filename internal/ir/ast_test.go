@@ -205,3 +205,68 @@ func TestEnsureBlocks(t *testing.T) {
 		})
 	}
 }
+
+func TestFunctionParamList(t *testing.T) {
+	tests := []struct {
+		name   string
+		define string
+		want   int
+	}{
+		{"none", "define void @f() {", 0},
+		{"scalars", "define i64 @f(i64 %a, ptr %b) {", 2},
+		{"attributes with parentheses", "define void @f(ptr dereferenceable_or_null(52) %d, ptr %context) {", 2},
+		{"aggregate", "define void @f({ i32, i1 } %a, [2 x i64] %b, ptr %c) {", 3},
+		{"six", "define void @f(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, ptr %context) {", 6},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := Parse(tt.define + "\nentry:\n  ret void\n}\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(m.Functions[0].ParamList()); got != tt.want {
+				t.Errorf("len(ParamList()) = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFunctionAddAttribute(t *testing.T) {
+	tests := []struct {
+		name   string
+		define string
+		want   string
+	}{
+		{
+			name:   "after the attribute group, before the section",
+			define: `define internal %main.event @main.newEvent(ptr %m, ptr %context) unnamed_addr #0 section ".text" !dbg !5 {`,
+			want:   `define internal %main.event @main.newEvent(ptr %m, ptr %context) unnamed_addr #0 alwaysinline section ".text" !dbg !5 {`,
+		},
+		{
+			name:   "without attributes",
+			define: `define internal void @f(ptr %a) {`,
+			want:   `define internal void @f(ptr %a) alwaysinline {`,
+		},
+		{
+			name:   "before metadata",
+			define: `define void @"main.(*T).m"(ptr %a) #1 !dbg !3 {`,
+			want:   `define void @"main.(*T).m"(ptr %a) #1 alwaysinline !dbg !3 {`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := Parse(tt.define + "\nentry:\n  ret void\n}\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			fn := m.Functions[0]
+			fn.AddAttribute("alwaysinline")
+			if out := Serialize(m); !strings.Contains(out, tt.want+"\n") {
+				t.Errorf("output does not contain %q:\n%s", tt.want, out)
+			}
+			if !strings.Contains(fn.Attrs, "alwaysinline") {
+				t.Errorf("Attrs = %q, want alwaysinline in it", fn.Attrs)
+			}
+		})
+	}
+}

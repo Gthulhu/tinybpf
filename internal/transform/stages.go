@@ -17,6 +17,7 @@ func buildModuleStages(opts Options) []moduleStage {
 		{"extract-programs", func(m *ir.Module) error {
 			return extractProgramsModule(m, opts.Programs, opts.Verbose, opts.Stdout)
 		}},
+		{"force-inline", forceInlineModule},
 		{"replace-alloc", replaceAllocModule},
 		{"rewrite-helpers", rewriteHelpersModule},
 		{"core", corePassModule},
