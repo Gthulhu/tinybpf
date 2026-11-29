@@ -146,11 +146,16 @@ fi
 # vng downloads the kernel from kernel.ubuntu.com; a network error there is retried, not reported as a test failure.
 # A guest that hangs is stopped after GUEST_TIMEOUT, well before the job's timeout, so its console is still printed.
 GUEST_TIMEOUT="${GUEST_TIMEOUT:-10m}"
+# vng passes the guest's command on the kernel command line, and a command line
+# longer than 2048 bytes panics the kernel at boot, so the arguments go in a file
+# the guest reads.
+ARGS_FILE="${BUILD_DIR}/inner-test.args"
+printf '%s\n' "${OBJ}" "${BPFTOOL}" "${TRACER}" "${CHECKS[@]}" > "${ARGS_FILE}"
 set +e
 for attempt in 1 2 3; do
   # The BPF LSM is active only when the lsm= boot parameter lists it; the lsm example needs it.
   timeout "${GUEST_TIMEOUT}" vng --verbose --run "${RESOLVED_KERNEL}" --append "lsm=lockdown,capability,yama,bpf" -- \
-    bash "${SCRIPT_DIR}/inner-test.sh" "${OBJ}" "${BPFTOOL}" "${TRACER}" "${CHECKS[@]}" \
+    bash "${SCRIPT_DIR}/inner-test.sh" --args-file "${ARGS_FILE}" \
     > "${LOG_DIR}/vng.log" 2>&1
   VNG_RC=$?
   if [[ ${VNG_RC} -eq 0 ]] || ! grep -q "requests.exceptions.ConnectionError" "${LOG_DIR}/vng.log"; then

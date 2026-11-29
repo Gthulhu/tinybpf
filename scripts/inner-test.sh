@@ -2,6 +2,11 @@
 # Guest-side BPF program load test, executed inside a virtme-ng VM.
 #
 # Usage: inner-test.sh <bpf-object> [bpftool-path] [tracer-path] [check ...]
+#        inner-test.sh --args-file <file>
+#
+# With --args-file, the arguments are read from the file, one per line, so the
+# guest's kernel command line, which carries the command, stays within its
+# 2048-byte limit however many checks there are.
 #
 # With a tracer (the bootstrap example's binary), also checks that the CO-RE
 # reads return real data for processes whose pid, parent pid, filename, and
@@ -23,6 +28,11 @@
 #   lsm:<binary>:<object>             with the lsm example running, bpf() must
 #                                     fail with EPERM, and work after it exits
 set -euo pipefail
+
+if [[ "${1:-}" == "--args-file" ]]; then
+  mapfile -t ARGS < "${2:?--args-file needs a file}"
+  set -- "${ARGS[@]}"
+fi
 
 OBJ="${1:?Usage: $0 <bpf-object> [bpftool-path] [tracer-path] [check ...]}"
 BPFTOOL="${2:-bpftool}"
