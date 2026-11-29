@@ -155,10 +155,12 @@ fi
 # Capture vng's exit code without letting set -e abort before the summary.
 # --verbose keeps the guest console in the log so boot failures are diagnosable.
 # vng downloads the kernel from kernel.ubuntu.com; a network error there is retried, not reported as a test failure.
+# A guest that hangs is stopped after GUEST_TIMEOUT, well before the job's timeout, so its console is still printed.
+GUEST_TIMEOUT="${GUEST_TIMEOUT:-10m}"
 set +e
 for attempt in 1 2 3; do
   # The BPF LSM is active only when the lsm= boot parameter lists it; the lsm example needs it.
-  vng --verbose --run "${RESOLVED_KERNEL}" --append "lsm=lockdown,capability,yama,bpf" -- \
+  timeout "${GUEST_TIMEOUT}" vng --verbose --run "${RESOLVED_KERNEL}" --append "lsm=lockdown,capability,yama,bpf" -- \
     bash "${SCRIPT_DIR}/inner-test.sh" "${OBJ}" "${BPFTOOL}" "${TRACER}" "${CHECKS[@]}" \
     > "${LOG_DIR}/vng.log" 2>&1
   VNG_RC=$?
@@ -178,7 +180,11 @@ echo "============================================="
 if [[ ${VNG_RC} -eq 0 ]]; then
   echo " PASS: CO-RE validated on kernel ${RESOLVED_KERNEL}"
 else
-  echo " FAIL: CO-RE validation failed on kernel ${RESOLVED_KERNEL} (vng exit ${VNG_RC})"
+  if [[ ${VNG_RC} -eq 124 ]]; then
+    echo " FAIL: the guest on kernel ${RESOLVED_KERNEL} did not finish within ${GUEST_TIMEOUT}"
+  else
+    echo " FAIL: CO-RE validation failed on kernel ${RESOLVED_KERNEL} (vng exit ${VNG_RC})"
+  fi
   echo " last 60 lines of ${LOG_DIR}/vng.log:"
   tail -n 60 "${LOG_DIR}/vng.log" | sed 's/^/   /'
   exit 1
