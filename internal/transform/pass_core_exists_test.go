@@ -196,9 +196,18 @@ func TestIRTypeSize(t *testing.T) {
 		{"ptr", 8, false},
 		{"[16 x i8]", 16, false},
 		{"[4 x i32]", 16, false},
-		{"float", 0, true},
+		{"i1", 1, false},
+		{"float", 4, false},
+		{"double", 8, false},
+		{"[4 x float]", 16, false},
+		{"{ ptr, ptr }", 16, false},
+		{"{ i8, i32 }", 8, false},
+		{"{ i64, i8 }", 16, false},
+		{"{ i32, [3 x i8] }", 8, false},
+		{"{ i8, { ptr, ptr } }", 24, false},
+		{"{ i8, half }", 0, true},
+		{"half", 0, true},
 		{"[bad]", 0, true},
-		{"[4 x float]", 0, true},
 		{"[abc x i8]", 0, true},
 	}
 	for _, tt := range tests {
@@ -226,7 +235,10 @@ func TestIRTypeAlign(t *testing.T) {
 		{"ptr", "ptr", 8},
 		{"array of i32", "[4 x i32]", 4},
 		{"array of i8", "[16 x i8]", 1},
-		{"unknown type", "float", 1},
+		{"float", "float", 4},
+		{"function value", "{ ptr, ptr }", 8},
+		{"struct of small fields", "{ i8, i16 }", 2},
+		{"unknown type", "half", 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

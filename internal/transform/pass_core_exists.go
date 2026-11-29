@@ -97,16 +97,29 @@ func fallbackTotalSize(offsets []int) int {
 func irTypeSize(t string) (int, error) {
 	t = strings.TrimSpace(t)
 	switch t {
-	case "i8":
+	case "i1", "i8":
 		return 1, nil
 	case "i16":
 		return 2, nil
-	case "i32":
+	case "i32", "float":
 		return 4, nil
-	case "i64":
+	case "i64", "double", "ptr":
 		return 8, nil
-	case "ptr":
-		return 8, nil
+	}
+	if strings.HasPrefix(t, "{") && strings.HasSuffix(t, "}") {
+		// A literal struct, such as TinyGo's { ptr, ptr } for a function value: its fields laid out with their
+		// alignments, and padded to a multiple of the largest.
+		fields := splitAggregate(t[1 : len(t)-1])
+		offsets, err := alignedFieldOffsets(fields)
+		if err != nil || len(fields) == 0 {
+			return 0, err
+		}
+		last, err := irTypeSize(fields[len(fields)-1])
+		if err != nil {
+			return 0, err
+		}
+		align := irTypeAlign(t)
+		return (offsets[len(fields)-1] + last + align - 1) / align * align, nil
 	}
 	if strings.HasPrefix(t, "[") {
 		inner := strings.TrimPrefix(t, "[")
@@ -133,14 +146,21 @@ func irTypeSize(t string) (int, error) {
 func irTypeAlign(t string) int {
 	t = strings.TrimSpace(t)
 	switch t {
-	case "i8":
+	case "i1", "i8":
 		return 1
 	case "i16":
 		return 2
-	case "i32":
+	case "i32", "float":
 		return 4
-	case "i64", "ptr":
+	case "i64", "double", "ptr":
 		return 8
+	}
+	if strings.HasPrefix(t, "{") && strings.HasSuffix(t, "}") {
+		align := 1
+		for _, f := range splitAggregate(t[1 : len(t)-1]) {
+			align = max(align, irTypeAlign(f))
+		}
+		return align
 	}
 	if strings.HasPrefix(t, "[") {
 		inner := strings.TrimPrefix(t, "[")
