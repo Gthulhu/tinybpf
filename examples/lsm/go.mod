@@ -1,4 +1,4 @@
-module github.com/kyleseneker/tinybpf/examples/lsm-file-open
+module github.com/kyleseneker/tinybpf/examples/lsm
 
 go 1.25.0
 

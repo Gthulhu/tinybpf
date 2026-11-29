@@ -122,7 +122,7 @@ examples/
   fentry/                  Port of libbpf-bootstrap's fentry: fentry/fexit pair + typed BTF arguments + direct CO-RE reads
   bootstrap/               Port of libbpf-bootstrap's bootstrap: sched tracepoints + ring buffer + CO-RE
   execsnoop/               Port of libbpf-tools execsnoop: tracepoint pair + per-pid hash map + perf output
-  lsm-file-open/           LSM security audit hook + ring buffer
+  lsm/                     Port of libbpf-bootstrap's lsm: deny bpf() + per-kernel program selection with LoadWith
   profile/                 Port of libbpf-bootstrap's profile: perf_event sampling + bpf_get_stack + symbolization
   cgroup-connect/          Cgroup connect4 + hash map policy
   xdp-filter/              XDP packet filter + hash map blocklist

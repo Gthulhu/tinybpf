@@ -139,7 +139,7 @@ See [Toolchain Install](docs/getting-started.md) for details.
 
 | Example | Hook type | What it demonstrates |
 |---------|-----------|---------------------|
-| [lsm-file-open](examples/lsm-file-open/) | LSM | File-open audit hook |
+| [lsm](examples/lsm/) | LSM | Port of libbpf-bootstrap's lsm: deny bpf(), earlier programs' verdict, program chosen per kernel |
 
 ### Kfuncs
 

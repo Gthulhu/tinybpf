@@ -84,3 +84,6 @@ jobs:
 
       - name: sockfilter smoke (protocol, addresses, and ports of a known UDP datagram)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/sockfilter/scripts/smoke.sh
+
+      - name: lsm smoke (bpf() fails with EPERM while it runs and works after)
+        run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/lsm/scripts/smoke.sh

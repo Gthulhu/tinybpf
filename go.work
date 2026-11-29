@@ -8,7 +8,7 @@ use (
 	./examples/fentry
 	./examples/kfunc-task
 	./examples/kprobe
-	./examples/lsm-file-open
+	./examples/lsm
 	./examples/profile
 	./examples/sockfilter
 	./examples/tc

@@ -2,7 +2,8 @@
   "build": {
     "output": "build/lsm.bpf.o",
     "programs": {
-      "lsm_file_open": "lsm/file_open"
+      "lsm_bpf": "lsm/bpf",
+      "lsm_bpf_kernel": "lsm/bpf"
     }
   }
 }

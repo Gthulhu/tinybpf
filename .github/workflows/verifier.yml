@@ -43,7 +43,7 @@ jobs:
             grep -E '^CONFIG_(BPF_LSM|BPF_SYSCALL|BPF_JIT|DEBUG_INFO_BTF|CGROUP_BPF|XDP_SOCKETS|NET_CLS_BPF)=' \
               /boot/config-$(uname -r) || true
           fi
-          # Active LSMs (lsm_file_open requires bpf to be in the active LSM chain).
+          # Active LSMs (the lsm example's programs attach only when bpf is in the active LSM chain).
           if [[ -r /sys/kernel/security/lsm ]]; then
             echo "active LSMs: $(cat /sys/kernel/security/lsm)"
           fi

@@ -17,12 +17,12 @@ type Objects struct {
 
 // Programs contains all BPF programs.
 type Programs struct {
-	LsmFileOpen *ebpf.Program `ebpf:"lsm_file_open"`
+	LsmBpf       *ebpf.Program `ebpf:"lsm_bpf"`
+	LsmBpfKernel *ebpf.Program `ebpf:"lsm_bpf_kernel"`
 }
 
 // Maps contains all BPF maps.
 type Maps struct {
-	Events *ebpf.Map `ebpf:"events"`
 }
 
 // Specs contains the specs of the BPF object's programs, maps, and variables, which LoadWith's
@@ -35,12 +35,12 @@ type Specs struct {
 
 // ProgramSpecs contains the specs of all BPF programs, such as their attach targets.
 type ProgramSpecs struct {
-	LsmFileOpen *ebpf.ProgramSpec `ebpf:"lsm_file_open"`
+	LsmBpf       *ebpf.ProgramSpec `ebpf:"lsm_bpf"`
+	LsmBpfKernel *ebpf.ProgramSpec `ebpf:"lsm_bpf_kernel"`
 }
 
 // MapSpecs contains the specs of all BPF maps, such as their sizes.
 type MapSpecs struct {
-	Events *ebpf.MapSpec `ebpf:"events"`
 }
 
 // VariableSpecs contains the global variables that can be set before loading.
@@ -72,7 +72,8 @@ func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error)
 			return nil, fmt.Errorf("configure specs: %w", err)
 		}
 		for name, prog := range map[string]*ebpf.ProgramSpec{
-			"lsm_file_open": specs.LsmFileOpen,
+			"lsm_bpf":        specs.LsmBpf,
+			"lsm_bpf_kernel": specs.LsmBpfKernel,
 		} {
 			if prog == nil {
 				delete(spec.Programs, name)
@@ -86,11 +87,10 @@ func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error)
 	defer coll.Close()
 	return &Objects{
 		Programs: Programs{
-			LsmFileOpen: coll.DetachProgram("lsm_file_open"),
+			LsmBpf:       coll.DetachProgram("lsm_bpf"),
+			LsmBpfKernel: coll.DetachProgram("lsm_bpf_kernel"),
 		},
-		Maps: Maps{
-			Events: coll.DetachMap("events"),
-		},
+		Maps: Maps{},
 	}, nil
 }
 
@@ -105,14 +105,14 @@ func (o *Objects) Close() {
 
 // Close releases all programs.
 func (p *Programs) Close() {
-	if p.LsmFileOpen != nil {
-		_ = p.LsmFileOpen.Close()
+	if p.LsmBpf != nil {
+		_ = p.LsmBpf.Close()
+	}
+	if p.LsmBpfKernel != nil {
+		_ = p.LsmBpfKernel.Close()
 	}
 }
 
 // Close releases all maps.
 func (m *Maps) Close() {
-	if m.Events != nil {
-		_ = m.Events.Close()
-	}
 }

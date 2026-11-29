@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EXAMPLE_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
 if [[ "$(uname -s)" != "Linux" ]]; then
-  echo "lsm-file-open requires Linux" >&2
+  echo "lsm requires Linux" >&2
   exit 1
 fi
 
@@ -17,4 +17,4 @@ if [[ "${EUID}" -ne 0 ]]; then
 fi
 
 cd "${EXAMPLE_DIR}"
-go run ./cmd/tracer --object ./build/lsm.bpf.o
+go run ./cmd/lsm --object ./build/lsm.bpf.o "$@"
