@@ -291,6 +291,17 @@ func findTypeEnd(s string) int {
 			return brEnd + 1
 		}
 	}
+	if s[0] == '{' {
+		brEnd := findMatchingBrace(s, '{', '}')
+		if brEnd >= 0 {
+			return brEnd + 1
+		}
+	}
+	if strings.HasPrefix(s, "<{") {
+		if brEnd := findMatchingBrace(s, '<', '>'); brEnd >= 0 {
+			return brEnd + 1
+		}
+	}
 	types := []string{"i8", "i16", "i32", "i64", "i128", "ptr", "void", "float", "double"}
 	for _, t := range types {
 		if strings.HasPrefix(s, t) && (len(s) == len(t) || !isIdentChar(s[len(t)])) {
@@ -306,11 +317,16 @@ func findMatchingBrace(s string, open, close byte) int {
 		return -1
 	}
 	depth := 0
+	quoted := false
 	for i := range len(s) {
-		switch s[i] {
-		case open:
+		switch c := s[i]; {
+		case c == '"':
+			// Strings such as c"a}b" can hold either brace; LLVM escapes a quote in one as \22.
+			quoted = !quoted
+		case quoted:
+		case c == open:
 			depth++
-		case close:
+		case c == close:
 			depth--
 			if depth == 0 {
 				return i

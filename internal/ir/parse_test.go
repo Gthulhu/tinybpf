@@ -750,6 +750,20 @@ func TestParseGlobalBody(t *testing.T) {
 			wantInit:    "zeroinitializer",
 		},
 		{
+			name:        "string with a brace and a comma in a struct",
+			input:       `internal global %main.ops { [4 x i8] c"a,}\00" }, section ".struct_ops.link"`,
+			wantLinkage: "internal global",
+			wantType:    "%main.ops",
+			wantInit:    `{ [4 x i8] c"a,}\00" }`,
+		},
+		{
+			name:        "literal struct type",
+			input:       "global { ptr, ptr } zeroinitializer, align 8",
+			wantLinkage: "global",
+			wantType:    "{ ptr, ptr }",
+			wantInit:    "zeroinitializer",
+		},
+		{
 			name:        "braces initializer",
 			input:       "global %main.bpfMapDef { i32 27, i32 0 }",
 			wantLinkage: "global",
@@ -883,6 +897,8 @@ func TestFindTypeEnd(t *testing.T) {
 		{"percent type at end", "%abc", 4},
 		{"quoted percent type", `%"github.com/kyleseneker/tinybpf/bpf.MapDef" { i32 1 }`, 44},
 		{"array type", "[4 x i32] rest", 9},
+		{"literal struct type", "{ ptr, [2 x i8] } { ptr null, [2 x i8] zeroinitializer }", 17},
+		{"packed struct type", "<{ i8, i32 }> zeroinitializer", 13},
 		{"unmatched bracket", "[4 x i32 rest", 0},
 		{"i8", "i8 val", 2},
 		{"i16", "i16 val", 3},
@@ -924,6 +940,7 @@ func TestFindMatchingBrace(t *testing.T) {
 		{"empty string", "", '{', '}', -1},
 		{"wrong opener", "x{ i32 }", '{', '}', -1},
 		{"deeply nested", "{a{b{c}}}", '{', '}', 8},
+		{"brace in a string", `{ [4 x i8] c"a}b\00", i32 1 }`, '{', '}', 28},
 	}
 
 	for _, tt := range tests {
