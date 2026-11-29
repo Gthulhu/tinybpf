@@ -7,8 +7,9 @@
 # the kprobe and fentry examples, which must report a known unlink, and the
 # profile example, which must sample and symbolize a busy Go function, the tc
 # example, which must report a loopback ping, the xdp example, which must count
-# loopback pings, the sockfilter example, which must report a known UDP
-# datagram, and the lsm example, which must deny bpf().
+# loopback pings, the cgroup_skb example, which must count the packets they
+# send, the sockfilter example, which must report a known UDP datagram, and the
+# lsm example, which must deny bpf().
 #
 # Usage: sudo ./scripts/kernel-matrix.sh <kernel-version>
 #
@@ -81,7 +82,7 @@ fi
 
 # --- 2. Build CO-RE example -------------------------------------------------
 echo ""
-echo "[2/4] Building the bootstrap, kprobe, fentry, profile, tc, xdp, sockfilter, and lsm examples..."
+echo "[2/4] Building the bootstrap, kprobe, fentry, profile, tc, xdp, cgroup_skb, sockfilter, and lsm examples..."
 EXAMPLE_DIR="${REPO_ROOT}/examples/bootstrap"
 OBJ="${BUILD_DIR}/bootstrap.bpf.o"
 
@@ -109,7 +110,7 @@ cp "${PROFILE_DIR}/build/profile.bpf.o" "${BUILD_DIR}/profile.bpf.o"
 CHECKS+=("profile:${BUILD_DIR}/profile:${BUILD_DIR}/profile.bpf.o:${BUILD_DIR}/burn")
 echo "  OK: built profile example"
 
-for name in tc xdp sockfilter lsm; do
+for name in tc xdp cgroup_skb sockfilter lsm; do
   (cd "${REPO_ROOT}/examples/${name}" && "${BIN}" build ./bpf) >> "${LOG_DIR}/pipeline.log" 2>&1
   cp "${REPO_ROOT}/examples/${name}/build/${name}.bpf.o" "${BUILD_DIR}/${name}.bpf.o"
   (cd "${REPO_ROOT}/examples/${name}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/${name}" "./cmd/${name}")

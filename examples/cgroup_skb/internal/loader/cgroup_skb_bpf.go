@@ -17,12 +17,12 @@ type Objects struct {
 
 // Programs contains all BPF programs.
 type Programs struct {
-	CheckConnect4 *ebpf.Program `ebpf:"check_connect4"`
+	CountEgressPackets *ebpf.Program `ebpf:"count_egress_packets"`
 }
 
 // Maps contains all BPF maps.
 type Maps struct {
-	BlockedAddrs *ebpf.Map `ebpf:"blocked_addrs"`
+	PktCount *ebpf.Map `ebpf:"pktCount"`
 }
 
 // Specs contains the specs of the BPF object's programs, maps, and variables, which LoadWith's
@@ -35,12 +35,12 @@ type Specs struct {
 
 // ProgramSpecs contains the specs of all BPF programs, such as their attach targets.
 type ProgramSpecs struct {
-	CheckConnect4 *ebpf.ProgramSpec `ebpf:"check_connect4"`
+	CountEgressPackets *ebpf.ProgramSpec `ebpf:"count_egress_packets"`
 }
 
 // MapSpecs contains the specs of all BPF maps, such as their sizes.
 type MapSpecs struct {
-	BlockedAddrs *ebpf.MapSpec `ebpf:"blocked_addrs"`
+	PktCount *ebpf.MapSpec `ebpf:"pktCount"`
 }
 
 // VariableSpecs contains the global variables that can be set before loading.
@@ -72,7 +72,7 @@ func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error)
 			return nil, fmt.Errorf("configure specs: %w", err)
 		}
 		for name, prog := range map[string]*ebpf.ProgramSpec{
-			"check_connect4": specs.CheckConnect4,
+			"count_egress_packets": specs.CountEgressPackets,
 		} {
 			if prog == nil {
 				delete(spec.Programs, name)
@@ -86,10 +86,10 @@ func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error)
 	defer coll.Close()
 	return &Objects{
 		Programs: Programs{
-			CheckConnect4: coll.DetachProgram("check_connect4"),
+			CountEgressPackets: coll.DetachProgram("count_egress_packets"),
 		},
 		Maps: Maps{
-			BlockedAddrs: coll.DetachMap("blocked_addrs"),
+			PktCount: coll.DetachMap("pktCount"),
 		},
 	}, nil
 }
@@ -105,14 +105,14 @@ func (o *Objects) Close() {
 
 // Close releases all programs.
 func (p *Programs) Close() {
-	if p.CheckConnect4 != nil {
-		_ = p.CheckConnect4.Close()
+	if p.CountEgressPackets != nil {
+		_ = p.CountEgressPackets.Close()
 	}
 }
 
 // Close releases all maps.
 func (m *Maps) Close() {
-	if m.BlockedAddrs != nil {
-		_ = m.BlockedAddrs.Close()
+	if m.PktCount != nil {
+		_ = m.PktCount.Close()
 	}
 }

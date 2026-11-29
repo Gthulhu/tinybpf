@@ -1,4 +1,4 @@
-module github.com/kyleseneker/tinybpf/examples/cgroup-connect
+module github.com/kyleseneker/tinybpf/examples/cgroup_skb
 
 go 1.25.0
 

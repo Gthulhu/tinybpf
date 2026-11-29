@@ -13,6 +13,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - `sockfilter` example, a port of libbpf-bootstrap's sockfilter: a socket filter on a raw packet socket that sends each unfragmented IPv4 packet's protocol, addresses, and ports through a ring buffer, writing every field of the record, which the C version does not. A CI smoke test checks the report of a UDP datagram between known loopback ports, on the runner's kernel and every longterm and stable kernel
 - `tc` example, a port of libbpf-bootstrap's tc: a TC program attached through a clsact qdisc and a direct-action cls_bpf filter, as libbpf's `bpf_tc_attach` does, which works on every supported kernel, and direct packet access to the Ethernet and IPv4 headers bounded by `data_end`. A CI smoke test pings the loopback address and checks the reported total length and TTL, on the runner's kernel and every longterm and stable kernel
 - `xdp` example, a port of cilium/ebpf's xdp: an XDP program attached through a BPF link that counts the packets from each IPv4 source address in an LRU hash map with atomic increments, reading the headers with direct packet access. A CI smoke test pings the loopback address and checks the count, on the runner's kernel and every longterm and stable kernel
+- `cgroup_skb` example, a port of cilium/ebpf's cgroup_skb: a cgroup SKB program attached to the cgroup v2 root's egress hook through a BPF link that counts sent packets in an array map with a 64-bit atomic increment. A CI smoke test checks that the count grows by at least the pings sent, on the runner's kernel and every longterm and stable kernel
 - `--program-type` accepts every program type libbpf names a section for, such as `cgroup_skb`, `tp_btf`, `raw_tp`, `tcx`, and the sleepable `.s` and `.multi` variants, and its error lists them in order
 - `bpf.Htons`, `bpf.Ntohs`, `bpf.Htonl`, and `bpf.Ntohl`, the byte order conversions of libbpf's `bpf_endian.h`
 - `profile` example, a port of libbpf-bootstrap's profile: a `perf_event` program on a sampling perf event per CPU, attached through a BPF link or, before Linux 5.15, the `PERF_EVENT_IOC_SET_BPF` ioctl; kernel and user stacks from `bpf_get_stack` in a ring buffer record; and symbolization from `/proc/kallsyms` and ELF symbol tables and DWARF data, with source lines and inlined functions. A CI smoke test checks that a busy Go program's function appears symbolized in its sampled user stack on the runner's kernel, and the kernel matrix checks it on every longterm and stable kernel, where kernels before 5.15 attach through the ioctl
@@ -44,6 +45,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 ### Removed
 - `rawtp-sched` example, replaced by `bootstrap`, which covers the same CO-RE reads and more
 - `xdp-filter` example, replaced by `xdp`
+- `cgroup-connect` example, replaced by `cgroup_skb`
 - `fentry-open` example, replaced by `fentry`
 - `percpu-counter` example, replaced by `profile`
 - `lsm-file-open` example, replaced by `lsm`

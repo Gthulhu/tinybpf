@@ -16,6 +16,8 @@
 #                                     length and TTL of a loopback ping
 #   xdp:<binary>:<object>             the xdp example must count the requests
 #                                     and replies of loopback pings
+#   cgroup_skb:<binary>:<object>      the cgroup_skb example's packet count must
+#                                     grow by at least the pings sent
 #   sockfilter:<binary>:<object>      the sockfilter example must report a UDP
 #                                     datagram between known loopback ports
 #   lsm:<binary>:<object>             with the lsm example running, bpf() must
@@ -171,6 +173,35 @@ check_xdp() {
   check "${log}" "^[[:space:]]+127\\.0\\.0\\.1 => ([6-9]|[1-9][0-9]+)$" "xdp: counted the requests and replies of 3 loopback pings"
 }
 
+# check_cgroup_skb runs the cgroup_skb example (binary:object) on the cgroup v2 root and checks that its packet count
+# grows by at least five pings' echo requests.
+check_cgroup_skb() {
+  local bin="${1%%:*}" obj="${1#*:}" log result before after
+  log="$(mktemp)"
+  result="$(mktemp)"
+  if ! awk '$3 == "cgroup2" { found = 1 } END { exit !found }' /proc/mounts; then
+    mount -t cgroup2 none /sys/fs/cgroup
+  fi
+  ip link set dev lo up 2>/dev/null || true
+  "${bin}" --object "${obj}" > "${log}" 2>&1 &
+  local bin_pid=$!
+  for _ in $(seq 1 100); do
+    grep -q "number of packets: " "${log}" && break
+    kill -0 "${bin_pid}" 2>/dev/null || break
+    sleep 0.1
+  done
+  before="$(grep -oE 'number of packets: [0-9]+' "${log}" | tail -1 | awk '{print $4}')"
+  ping -c 5 -i 0.2 -W 1 127.0.0.1 > /dev/null || true
+  sleep 1.5
+  after="$(grep -oE 'number of packets: [0-9]+' "${log}" | tail -1 | awk '{print $4}')"
+  kill "${bin_pid}" 2>/dev/null || true
+  wait "${bin_pid}" 2>/dev/null || true
+  echo "grew by $(( ${after:-0} - ${before:-0} )) (from ${before:-none} to ${after:-none})" > "${result}"
+  cat "${log}" >> "${result}"
+
+  check "${result}" "^grew by ([5-9]|[1-9][0-9]+) \\(from [0-9]+ " "cgroup_skb: counted the echo requests of 5 loopback pings"
+}
+
 # check_sockfilter runs the sockfilter example (binary:object) and checks its report of a UDP datagram between known
 # loopback ports.
 check_sockfilter() {
@@ -251,6 +282,7 @@ for spec in "${CHECKS[@]}"; do
     profile) check_profile "${spec#*:}" ;;
     tc) check_tc "${spec#*:}" ;;
     xdp) check_xdp "${spec#*:}" ;;
+    cgroup_skb) check_cgroup_skb "${spec#*:}" ;;
     sockfilter) check_sockfilter "${spec#*:}" ;;
     lsm) check_lsm "${spec#*:}" ;;
     *) echo "  guest: FAIL — unknown check ${spec}"; exit 1 ;;

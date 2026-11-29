@@ -1,0 +1,8 @@
+{
+  "build": {
+    "output": "build/cgroup_skb.bpf.o",
+    "programs": {
+      "count_egress_packets": "cgroup_skb/egress"
+    }
+  }
+}

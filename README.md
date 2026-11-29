@@ -130,7 +130,7 @@ See [Toolchain Install](docs/getting-started.md) for details.
 
 | Example | Hook type | What it demonstrates |
 |---------|-----------|---------------------|
-| [cgroup-connect](examples/cgroup-connect/) | Cgroup | Hash map policy lookup |
+| [cgroup_skb](examples/cgroup_skb/) | Cgroup SKB | Port of cilium/ebpf's cgroup_skb: egress packet count on the cgroup v2 root, array map, 64-bit atomic increment |
 | [xdp](examples/xdp/) | XDP | Port of cilium/ebpf's xdp: per-source packet counts in an LRU hash map, direct packet access, atomic increments |
 | [sockfilter](examples/sockfilter/) | Socket filter | Port of libbpf-bootstrap's sockfilter: raw packet socket, `bpf_skb_load_bytes`, ring buffer |
 | [tc](examples/tc/) | TC | Port of libbpf-bootstrap's tc: clsact qdisc and direct-action filter, direct packet access |

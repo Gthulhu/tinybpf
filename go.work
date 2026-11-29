@@ -3,7 +3,7 @@ go 1.26.0
 use (
 	.
 	./examples/bootstrap
-	./examples/cgroup-connect
+	./examples/cgroup_skb
 	./examples/execsnoop
 	./examples/fentry
 	./examples/kfunc-task
