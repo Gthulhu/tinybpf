@@ -39,21 +39,15 @@ var output = bpf.MapDef{
 	ValueSize: 4,
 }
 
-// bpfCoreFilename names the struct filename field this program reads.
-type bpfCoreFilename struct {
-	Name *byte
-}
-
 // bpfCoreLinuxBinprm names the struct linux_binprm field this program reads.
 type bpfCoreLinuxBinprm struct {
 	Filename *byte
 }
 
-// execveatCommonArgs is the fentry context for do_execveat_common(int fd, struct filename *filename, ...): one
-// 8-byte slot per argument.
-type execveatCommonArgs struct {
-	Fd       int64
-	Filename *bpfCoreFilename
+// bprmCheckArgs is the fentry context for security_bprm_check(struct linux_binprm *bprm): one 8-byte slot per
+// argument.
+type bprmCheckArgs struct {
+	Bprm *bpfCoreLinuxBinprm
 }
 
 // sysEnterExecve is the record of the syscalls/sys_enter_execve tracepoint, struct my_syscalls_enter_execve.
@@ -115,30 +109,30 @@ func kprobe_sys_execve(ctx unsafe.Pointer) int32 { //nolint:revive
 	return 0
 }
 
-// kprobe_do_execveat_common reports each exec from a kprobe on do_execveat_common, with the filename read from its
-// struct filename argument.
+// kprobe_bprm_check reports each exec from a kprobe on security_bprm_check, with the filename read through its
+// struct linux_binprm argument in pt_regs.
 //
-//export kprobe_do_execveat_common
-func kprobe_do_execveat_common(ctx unsafe.Pointer) int32 { //nolint:revive
-	filename := (*bpfCoreFilename)(unsafe.Pointer(uintptr((*bpf.PtRegs)(ctx).Parm2())))
+//export kprobe_bprm_check
+func kprobe_bprm_check(ctx unsafe.Pointer) int32 { //nolint:revive
+	bprm := (*bpfCoreLinuxBinprm)(unsafe.Pointer(uintptr((*bpf.PtRegs)(ctx).Parm1())))
 	data := newEvent("kprobe_exec")
-	var name *byte
-	bpf.ProbeReadKernel(unsafe.Pointer(&name), 8, unsafe.Pointer(&filename.Name))
-	bpf.ProbeReadKernelStr(unsafe.Pointer(&data.Path), pathLen, unsafe.Pointer(name))
-	bpf.Printk("kprobe_exec: filename->name: %s\x00", pathAddr(&data), 0, 0)
+	var filename *byte
+	bpf.ProbeReadKernel(unsafe.Pointer(&filename), 8, unsafe.Pointer(&bprm.Filename))
+	bpf.ProbeReadKernelStr(unsafe.Pointer(&data.Path), pathLen, unsafe.Pointer(filename))
+	bpf.Printk("kprobe_exec: bprm->filename: %s\x00", pathAddr(&data), 0, 0)
 	send(ctx, &data)
 	return 0
 }
 
-// fentry_execveat_common reports each exec from fentry on do_execveat_common, reading the filename directly through
-// its typed struct filename argument.
+// fentry_bprm_check reports each exec from fentry on security_bprm_check, reading the filename directly through its
+// typed struct linux_binprm argument.
 //
-//export fentry_execveat_common
-func fentry_execveat_common(ctx unsafe.Pointer) int32 { //nolint:revive
-	args := (*execveatCommonArgs)(ctx)
+//export fentry_bprm_check
+func fentry_bprm_check(ctx unsafe.Pointer) int32 { //nolint:revive
+	args := (*bprmCheckArgs)(ctx)
 	data := newEvent("fentry_exec")
-	bpf.ProbeReadKernelStr(unsafe.Pointer(&data.Path), pathLen, unsafe.Pointer(args.Filename.Name))
-	bpf.Printk("fentry_exec: filename->name: %s\x00", pathAddr(&data), 0, 0)
+	bpf.ProbeReadKernelStr(unsafe.Pointer(&data.Path), pathLen, unsafe.Pointer(args.Bprm.Filename))
+	bpf.Printk("fentry_exec: bprm->filename: %s\x00", pathAddr(&data), 0, 0)
 	send(ctx, &data)
 	return 0
 }

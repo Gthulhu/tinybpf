@@ -36,11 +36,11 @@ func LoadAndAttach(objectPath string) (*Loaded, error) {
 	}{
 		// A syscall kprobe: cilium/ebpf adds the architecture's prefix, as for __x64_sys_execve.
 		{"kprobe_sys_execve", func() (link.Link, error) { return link.Kprobe("sys_execve", objs.KprobeSysExecve, nil) }},
-		{"kprobe_do_execveat_common", func() (link.Link, error) {
-			return link.Kprobe("do_execveat_common", objs.KprobeDoExecveatCommon, nil)
+		{"kprobe_bprm_check", func() (link.Link, error) {
+			return link.Kprobe("security_bprm_check", objs.KprobeBprmCheck, nil)
 		}},
-		{"fentry_execveat_common", func() (link.Link, error) {
-			return link.AttachTracing(link.TracingOptions{Program: objs.FentryExecveatCommon})
+		{"fentry_bprm_check", func() (link.Link, error) {
+			return link.AttachTracing(link.TracingOptions{Program: objs.FentryBprmCheck})
 		}},
 		{"tp_sys_enter_execve", func() (link.Link, error) {
 			return link.Tracepoint("syscalls", "sys_enter_execve", objs.TpSysEnterExecve, nil)
@@ -67,7 +67,7 @@ func (l *Loaded) VerifierLogs() []string {
 	p := l.Objects.Programs
 	var logs []string
 	for _, prog := range []*ebpf.Program{
-		p.KprobeSysExecve, p.KprobeDoExecveatCommon, p.FentryExecveatCommon, p.TpSysEnterExecve, p.TpBtfExec, p.RawTpExec,
+		p.KprobeSysExecve, p.KprobeBprmCheck, p.FentryBprmCheck, p.TpSysEnterExecve, p.TpBtfExec, p.RawTpExec,
 	} {
 		logs = append(logs, prog.VerifierLog)
 	}

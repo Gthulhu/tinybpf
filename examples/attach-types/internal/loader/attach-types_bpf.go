@@ -17,12 +17,12 @@ type Objects struct {
 
 // Programs contains all BPF programs.
 type Programs struct {
-	FentryExecveatCommon   *ebpf.Program `ebpf:"fentry_execveat_common"`
-	KprobeDoExecveatCommon *ebpf.Program `ebpf:"kprobe_do_execveat_common"`
-	KprobeSysExecve        *ebpf.Program `ebpf:"kprobe_sys_execve"`
-	RawTpExec              *ebpf.Program `ebpf:"raw_tp_exec"`
-	TpBtfExec              *ebpf.Program `ebpf:"tp_btf_exec"`
-	TpSysEnterExecve       *ebpf.Program `ebpf:"tp_sys_enter_execve"`
+	FentryBprmCheck  *ebpf.Program `ebpf:"fentry_bprm_check"`
+	KprobeBprmCheck  *ebpf.Program `ebpf:"kprobe_bprm_check"`
+	KprobeSysExecve  *ebpf.Program `ebpf:"kprobe_sys_execve"`
+	RawTpExec        *ebpf.Program `ebpf:"raw_tp_exec"`
+	TpBtfExec        *ebpf.Program `ebpf:"tp_btf_exec"`
+	TpSysEnterExecve *ebpf.Program `ebpf:"tp_sys_enter_execve"`
 }
 
 // Maps contains all BPF maps.
@@ -40,12 +40,12 @@ type Specs struct {
 
 // ProgramSpecs contains the specs of all BPF programs, such as their attach targets.
 type ProgramSpecs struct {
-	FentryExecveatCommon   *ebpf.ProgramSpec `ebpf:"fentry_execveat_common"`
-	KprobeDoExecveatCommon *ebpf.ProgramSpec `ebpf:"kprobe_do_execveat_common"`
-	KprobeSysExecve        *ebpf.ProgramSpec `ebpf:"kprobe_sys_execve"`
-	RawTpExec              *ebpf.ProgramSpec `ebpf:"raw_tp_exec"`
-	TpBtfExec              *ebpf.ProgramSpec `ebpf:"tp_btf_exec"`
-	TpSysEnterExecve       *ebpf.ProgramSpec `ebpf:"tp_sys_enter_execve"`
+	FentryBprmCheck  *ebpf.ProgramSpec `ebpf:"fentry_bprm_check"`
+	KprobeBprmCheck  *ebpf.ProgramSpec `ebpf:"kprobe_bprm_check"`
+	KprobeSysExecve  *ebpf.ProgramSpec `ebpf:"kprobe_sys_execve"`
+	RawTpExec        *ebpf.ProgramSpec `ebpf:"raw_tp_exec"`
+	TpBtfExec        *ebpf.ProgramSpec `ebpf:"tp_btf_exec"`
+	TpSysEnterExecve *ebpf.ProgramSpec `ebpf:"tp_sys_enter_execve"`
 }
 
 // MapSpecs contains the specs of all BPF maps, such as their sizes.
@@ -88,12 +88,12 @@ func LoadWithOptions(objectPath string, configure func(*Specs) error, opts *ebpf
 			return nil, fmt.Errorf("configure specs: %w", err)
 		}
 		for name, prog := range map[string]*ebpf.ProgramSpec{
-			"fentry_execveat_common":    specs.FentryExecveatCommon,
-			"kprobe_do_execveat_common": specs.KprobeDoExecveatCommon,
-			"kprobe_sys_execve":         specs.KprobeSysExecve,
-			"raw_tp_exec":               specs.RawTpExec,
-			"tp_btf_exec":               specs.TpBtfExec,
-			"tp_sys_enter_execve":       specs.TpSysEnterExecve,
+			"fentry_bprm_check":   specs.FentryBprmCheck,
+			"kprobe_bprm_check":   specs.KprobeBprmCheck,
+			"kprobe_sys_execve":   specs.KprobeSysExecve,
+			"raw_tp_exec":         specs.RawTpExec,
+			"tp_btf_exec":         specs.TpBtfExec,
+			"tp_sys_enter_execve": specs.TpSysEnterExecve,
 		} {
 			if prog == nil {
 				delete(spec.Programs, name)
@@ -110,12 +110,12 @@ func LoadWithOptions(objectPath string, configure func(*Specs) error, opts *ebpf
 	defer coll.Close()
 	return &Objects{
 		Programs: Programs{
-			FentryExecveatCommon:   coll.DetachProgram("fentry_execveat_common"),
-			KprobeDoExecveatCommon: coll.DetachProgram("kprobe_do_execveat_common"),
-			KprobeSysExecve:        coll.DetachProgram("kprobe_sys_execve"),
-			RawTpExec:              coll.DetachProgram("raw_tp_exec"),
-			TpBtfExec:              coll.DetachProgram("tp_btf_exec"),
-			TpSysEnterExecve:       coll.DetachProgram("tp_sys_enter_execve"),
+			FentryBprmCheck:  coll.DetachProgram("fentry_bprm_check"),
+			KprobeBprmCheck:  coll.DetachProgram("kprobe_bprm_check"),
+			KprobeSysExecve:  coll.DetachProgram("kprobe_sys_execve"),
+			RawTpExec:        coll.DetachProgram("raw_tp_exec"),
+			TpBtfExec:        coll.DetachProgram("tp_btf_exec"),
+			TpSysEnterExecve: coll.DetachProgram("tp_sys_enter_execve"),
 		},
 		Maps: Maps{
 			Output: coll.DetachMap("output"),
@@ -134,11 +134,11 @@ func (o *Objects) Close() {
 
 // Close releases all programs.
 func (p *Programs) Close() {
-	if p.FentryExecveatCommon != nil {
-		_ = p.FentryExecveatCommon.Close()
+	if p.FentryBprmCheck != nil {
+		_ = p.FentryBprmCheck.Close()
 	}
-	if p.KprobeDoExecveatCommon != nil {
-		_ = p.KprobeDoExecveatCommon.Close()
+	if p.KprobeBprmCheck != nil {
+		_ = p.KprobeBprmCheck.Close()
 	}
 	if p.KprobeSysExecve != nil {
 		_ = p.KprobeSysExecve.Close()

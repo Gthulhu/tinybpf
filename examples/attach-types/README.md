@@ -7,10 +7,10 @@ graph LR
     subgraph Kernel
         A["execve()"] --> B["ksyscall/execve<br>kprobe_sys_execve"]
         A --> C["tp/syscalls/sys_enter_execve<br>tp_sys_enter_execve"]
-        A --> D["do_execveat_common"]
-        D --> E["kprobe/do_execveat_common<br>kprobe_do_execveat_common"]
-        D --> F["fentry/do_execveat_common<br>fentry_execveat_common"]
-        D --> G["sched_process_exec"]
+        A --> D["security_bprm_check"]
+        D --> E["kprobe/security_bprm_check<br>kprobe_bprm_check"]
+        D --> F["fentry/security_bprm_check<br>fentry_bprm_check"]
+        A --> G["sched_process_exec"]
         G --> H["tp_btf/sched_process_exec<br>tp_btf_exec"]
         G --> I["raw_tp/sched_process_exec<br>raw_tp_exec"]
         B & C & E & F & H & I --> J["output<br>perf event array"]
@@ -59,17 +59,19 @@ Each program fills in the same event, with the pid, uid, and command from helper
 | Program | Section | Path from |
 |---------|---------|-----------|
 | `kprobe_sys_execve` | `ksyscall/execve` | The system call's first argument. The kprobe is on `__x64_sys_execve` or `__arm64_sys_execve`, whose only argument points to the registers the system call was made with; `SyscallParm1` reads the argument from them with `bpf_probe_read_kernel` |
-| `kprobe_do_execveat_common` | `kprobe/do_execveat_common` | `filename->name`, from the second argument in `pt_regs`, read with `bpf_probe_read_kernel` through a CO-RE-relocated offset |
-| `fentry_execveat_common` | `fentry/do_execveat_common` | `filename->name`, read directly through the typed argument |
+| `kprobe_bprm_check` | `kprobe/security_bprm_check` | `bprm->filename`, from the first argument in `pt_regs`, read with `bpf_probe_read_kernel` through a CO-RE-relocated offset |
+| `fentry_bprm_check` | `fentry/security_bprm_check` | `bprm->filename`, read directly through the typed `struct linux_binprm *` argument |
 | `tp_sys_enter_execve` | `tp/syscalls/sys_enter_execve` | The `filename` field of the tracepoint's record |
 | `tp_btf_exec` | `tp_btf/sched_process_exec` | `bprm->filename`, read directly through the typed `struct linux_binprm *` argument |
 | `raw_tp_exec` | `raw_tp/sched_process_exec` | `bprm->filename`, through the untyped third argument, read with `bpf_probe_read_kernel` |
+
+`security_bprm_check` is the LSM hook the kernel calls for each binary handler an exec tries, so a script reports once for itself and once for its interpreter.
 
 The command loads the object with `LoadWithOptions` and cilium/ebpf's `LogLevelBranch`, the verifier's level 1, so each program's `VerifierLog` holds its log, and attaches each program with the cilium/ebpf call for its type. `link.Kprobe("sys_execve", ...)` adds the architecture's prefix, as libbpf does for `ksyscall`.
 
 ## Differences from the C version
 
-- The kprobe and fentry programs attach to `do_execveat_common`, the function the C version's `do_execve` called, rather than to `do_execve`. Linux 7.0 removed `do_execve`, and earlier kernels can inline it, as the C version's README notes on arm64, where it leaves both programs out.
+- The kprobe and fentry programs attach to `security_bprm_check` rather than `do_execve`, and read `bprm->filename` rather than `filename->name`. Linux 7.0 removed `do_execve`, and earlier kernels inline it, as the C version's README notes on arm64, where it leaves both programs out; they also inline the function it calls, `do_execveat_common`, or keep only a renamed copy of it. `security_bprm_check` is a global function with the same signature on every supported kernel.
 - The BTF-enabled and raw tracepoint programs report the path, from their `struct linux_binprm` argument, and the command, which the C version's report neither. Its BTF-enabled tracepoint reads its context as the tracepoint's record, which it is not, and leaves those reads commented out with a TODO.
 - The messages are names that fit the event's 12-byte field with its NUL, such as `kprobe_exec` and `fentry_exec`. The C version copies `fentry_execve` into it without its NUL, and prints past the field.
 - The `bpf.Printk` lines print the path the program read rather than the user-space pointer, which `bpf_trace_printk` cannot read with `%s`.
