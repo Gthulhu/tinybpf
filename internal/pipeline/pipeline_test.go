@@ -3,6 +3,7 @@ package pipeline
 import (
 	"bytes"
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -947,14 +948,22 @@ func TestInjectBTF(t *testing.T) {
 }
 
 func TestRunCache(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	cacheHome := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cacheHome)
 	env := newPipelineEnv(t)
+	// The post-opt passes give the unused atomic add monotonic ordering; the cache must hold opt's output from before.
+	atomicIR := strings.Replace(testIR, "  ret i32 0", "  %0 = atomicrmw add ptr %ctx, i32 1 seq_cst, align 4\n  ret i32 0", 1)
+	if err := os.WriteFile(env.Input, []byte(atomicIR), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	workDir := filepath.Join(env.Dir, "work")
 
 	run := func() string {
 		t.Helper()
 		cfg := env.cfg()
 		cfg.Cache = true
 		cfg.Verbose = true
+		cfg.TempDir = workDir
 		if _, err := Run(context.Background(), cfg); err != nil {
 			t.Fatalf("pipeline failed: %v", err)
 		}
@@ -978,8 +987,21 @@ func TestRunCache(t *testing.T) {
 	if _, err := os.Stat(env.Output); err != nil {
 		t.Fatalf("cached run produced no output: %v", err)
 	}
+	if optimized, err := os.ReadFile(filepath.Join(workDir, "03-optimized.ll")); err != nil {
+		t.Fatal(err)
+	} else if !strings.Contains(string(optimized), "monotonic") {
+		t.Errorf("cached run skipped the post-opt passes:\n%s", optimized)
+	}
+	filepath.WalkDir(cacheHome, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if data, _ := os.ReadFile(path); bytes.Contains(data, []byte("monotonic")) {
+				t.Errorf("cache entry %s holds post-opt output", path)
+			}
+		}
+		return nil
+	})
 
-	if err := os.WriteFile(env.Input, []byte(testIR+"\n; changed\n"), 0o600); err != nil {
+	if err := os.WriteFile(env.Input, []byte(atomicIR+"\n; changed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	third := run()

@@ -224,8 +224,17 @@ func (rc *runContext) finalizeAndValidate() error {
 	return elfcheck.Validate(rc.cfg.Output)
 }
 
-// runOptStage runs the opt pass with optional custom passes.
+// runOptStage runs the opt pass with optional custom passes, then tinybpf's post-opt passes. The cache holds opt's
+// output from before the post-opt passes, so a cached entry stays valid when they change.
 func (rc *runContext) runOptStage() error {
+	if err := rc.runOpt(); err != nil {
+		return err
+	}
+	return scrubAbortFromOptimized(rc.artifacts.OptimizedLL, rc.cfg.Stdout)
+}
+
+// runOpt runs the opt pass with optional custom passes, or copies its cached output.
+func (rc *runContext) runOpt() error {
 	optArgs := llvm.BuildOptArgs(rc.artifacts.TransformedLL, rc.artifacts.OptimizedLL, rc.cfg.PassPipeline, rc.cfg.OptProfile)
 	if len(rc.cfg.CustomPasses) > 0 {
 		validated, vErr := llvm.AppendCustomPasses(optArgs, rc.cfg.CustomPasses)
@@ -252,11 +261,8 @@ func (rc *runContext) runOptStage() error {
 		}
 	}
 
-	if err := runStage(rc.ctx, rc.cfg, diag.StageOpt, rc.tools.Opt, optArgs,
-		"try a less aggressive --pass-pipeline or inspect linked IR"); err != nil {
-		return err
-	}
-	return scrubAbortFromOptimized(rc.artifacts.OptimizedLL, rc.cfg.Stdout)
+	return runStage(rc.ctx, rc.cfg, diag.StageOpt, rc.tools.Opt, optArgs,
+		"try a less aggressive --pass-pipeline or inspect linked IR")
 }
 
 // runCodegenAndFinalize runs llc code generation, copies the output, and
