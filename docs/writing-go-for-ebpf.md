@@ -18,6 +18,7 @@ Only a subset of Go is compatible with the BPF sandbox.
 - Control flow: `if`/`else`, `for` with bounded iterations
 - `unsafe.Sizeof`, `unsafe.Offsetof`
 - Constants and `const` blocks
+- Atomic adds with `sync/atomic` (`atomic.AddUint32`, `atomic.AddUint64`, and the signed forms)
 
 ### Unsupported
 
@@ -298,11 +299,12 @@ var counters = bpf.MapDef{Type: bpf.MapTypeArray, KeySize: 4, ValueSize: 8, MaxE
 func incrementCounter(idx uint32) {
     valPtr := bpf.MapLookupElem(unsafe.Pointer(&counters), unsafe.Pointer(&idx))
     if valPtr != nil {
-        val := (*uint64)(valPtr)
-        *val++
+        atomic.AddUint64((*uint64)(valPtr), 1)
     }
 }
 ```
+
+A program runs on every CPU at once, so update shared values with `sync/atomic`, as C programs use `__sync_fetch_and_add`. When its result is unused, an atomic add compiles to BPF's atomic add, which every supported kernel accepts; using the result needs the fetching atomic add of Linux 5.12.
 
 ### Pinned maps
 

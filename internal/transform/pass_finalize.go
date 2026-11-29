@@ -48,10 +48,12 @@ func stripAbortCallsModule(m *ir.Module, w io.Writer) {
 	}
 }
 
-// PostOptScrub runs the two post-opt cleanup passes on m: strip @abort and
-// @llvm.trap calls, then replace unreachable terminators with default returns.
-// It is exported for use by package pipeline after the opt stage.
+// PostOptScrub runs the post-opt passes on m: relax atomic adds whose results
+// opt left unused, strip @abort and @llvm.trap calls, then replace unreachable
+// terminators with default returns. It is exported for use by package pipeline
+// after the opt stage.
 func PostOptScrub(m *ir.Module, w io.Writer) error {
+	relaxUnusedAtomicAddsModule(m)
 	stripAbortCallsModule(m, w)
 	return rewriteUnreachableModule(m, w)
 }
