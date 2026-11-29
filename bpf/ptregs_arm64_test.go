@@ -27,6 +27,13 @@ func TestPtRegs(t *testing.T) {
 		{"size of user_pt_regs", uint64(unsafe.Sizeof(r)), 272},
 		{"offset of sp", uint64(unsafe.Offsetof(r.Sp)), 248},
 		{"offset of pc", uint64(unsafe.Offsetof(r.Pc)), 256},
+		// The system call argument registers in struct pt_regs (arch/arm64/include/asm/ptrace.h), as in libbpf's
+		// bpf_tracing.h.
+		{"syscall argument 1 is orig_x0", uint64(syscallArg1Off), 272},
+		{"syscall argument 2 is x1", uint64(syscallArg2Off), 8},
+		{"syscall argument 3 is x2", uint64(syscallArg3Off), 16},
+		{"syscall argument 4 is x3", uint64(syscallArg4Off), 24},
+		{"syscall argument 5 is x4", uint64(syscallArg5Off), 32},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -29,6 +29,12 @@ func TestPtRegs(t *testing.T) {
 		{"offset of si", uint64(unsafe.Offsetof(r.Si)), 104},
 		{"offset of di", uint64(unsafe.Offsetof(r.Di)), 112},
 		{"offset of sp", uint64(unsafe.Offsetof(r.Sp)), 152},
+		// The system call argument registers, as in libbpf's bpf_tracing.h.
+		{"syscall argument 1 is di", uint64(syscallArg1Off), 112},
+		{"syscall argument 2 is si", uint64(syscallArg2Off), 104},
+		{"syscall argument 3 is dx", uint64(syscallArg3Off), 96},
+		{"syscall argument 4 is r10", uint64(syscallArg4Off), 56},
+		{"syscall argument 5 is r8", uint64(syscallArg5Off), 72},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -268,6 +268,8 @@ func do_unlinkat_exit(ctx unsafe.Pointer) int32 {
 
 `Parm1` through `Parm5` return a C function's arguments and `Ret` its return value; the registers are also fields, such as `Di` and `Si` on amd64 and `Regs[0]` onward on arm64. A kprobe and a kretprobe on the same function can share one object; see [`examples/kprobe`](../examples/kprobe/).
 
+A kprobe on a system call's function, such as `__x64_sys_execve`, which a `ksyscall/execve` section names and cilium/ebpf's `link.Kprobe("sys_execve", ...)` attaches to, sees that function's registers, whose only argument is a pointer to the registers the system call was made with. `SyscallParm1` through `SyscallParm5` read the system call's arguments through that pointer, as libbpf's `BPF_KPROBE_SYSCALL` does, with `bpf_probe_read_kernel` and the system call's own registers (R10 for the fourth argument on amd64, `orig_x0` for the first on arm64); see [`examples/attach-types`](../examples/attach-types/).
+
 A uprobe on a Go function sees Go's register ABI instead: `GoArg1` through `GoArg5` return its integer arguments (RAX, RBX, RCX, RDI, RSI on amd64; X0 onward on arm64, as in C), and `GoResult` its first result. Do not put uretprobes on Go functions: the kernel replaces the return address on the goroutine stack, and the Go runtime's stack unwinding fails on it. Attach a uprobe at each of the function's return instructions instead, where `GoResult` holds the result; see [`examples/uprobe`](../examples/uprobe/).
 
 ### Printing to the trace pipe
