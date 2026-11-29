@@ -9,6 +9,51 @@ import (
 	"github.com/kyleseneker/tinybpf/internal/ir"
 )
 
+func TestReplaceAllocModule(t *testing.T) {
+	tests := []struct {
+		name       string
+		call       string
+		wantAlloca string
+		wantMemset string
+	}{
+		{
+			name:       "keeps the call's alignment",
+			call:       "  %v = call align 8 ptr @runtime.alloc(i64 8, ptr null, ptr undef)",
+			wantAlloca: "  %v = alloca [8 x i8], align 8",
+			wantMemset: "call void @llvm.memset.p0.i64(ptr align 8 %v, i8 0, i64 8, i1 false)",
+		},
+		{
+			name:       "keeps a smaller alignment",
+			call:       "  %v = call align 4 dereferenceable(16) ptr @runtime.alloc(i64 16, ptr null, ptr undef)",
+			wantAlloca: "  %v = alloca [16 x i8], align 4",
+			wantMemset: "call void @llvm.memset.p0.i64(ptr align 4 %v, i8 0, i64 16, i1 false)",
+		},
+		{
+			name:       "defaults to the largest access size",
+			call:       "  %v = call ptr @runtime.alloc(i64 8, ptr null, ptr undef)",
+			wantAlloca: "  %v = alloca [8 x i8], align 8",
+			wantMemset: "call void @llvm.memset.p0.i64(ptr align 8 %v, i8 0, i64 8, i1 false)",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := ir.Parse("define void @f() {\nentry:\n" + tt.call + "\n  ret void\n}\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := replaceAllocModule(m); err != nil {
+				t.Fatal(err)
+			}
+			out := ir.Serialize(m)
+			for _, want := range []string{tt.wantAlloca + "\n", tt.wantMemset} {
+				if !strings.Contains(out, want) {
+					t.Errorf("output does not contain %q:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
+
 func TestReplaceAllocMultiError(t *testing.T) {
 	tests := []struct {
 		name      string

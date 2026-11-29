@@ -2,7 +2,9 @@ package transform
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/kyleseneker/tinybpf/diag"
@@ -15,7 +17,15 @@ type allocSite struct {
 	instIdx  int
 	varName  string
 	size     string
+	align    int
 }
+
+// defaultAllocAlign is the alignment of an alloca whose runtime.alloc call gives none: BPF's largest access size, as
+// the verifier rejects misaligned stack accesses.
+const defaultAllocAlign = 8
+
+// reRetAlign matches the alignment attribute of a call's return value, such as "align 8 ptr".
+var reRetAlign = regexp.MustCompile(`\balign (\d+)\b`)
 
 // replaceAllocModule converts runtime.alloc calls to stack allocas zeroed by memset.
 func replaceAllocModule(m *ir.Module) error {
@@ -81,11 +91,16 @@ func tryParseAllocSite(inst *ir.Instruction, bi, ii int) (*allocSite, error) {
 	if len(parts) < 2 || parts[0] != "i64" || inst.SSAName == "" {
 		return nil, allocErr()
 	}
-	return &allocSite{blockIdx: bi, instIdx: ii, varName: inst.SSAName, size: parts[1]}, nil
+	align := defaultAllocAlign
+	if m := reRetAlign.FindStringSubmatch(inst.Call.RetType); m != nil {
+		align, _ = strconv.Atoi(m[1])
+	}
+	return &allocSite{blockIdx: bi, instIdx: ii, varName: inst.SSAName, size: parts[1], align: align}, nil
 }
 
 // applyAllocReplacements rewrites alloc call sites to memset calls and inserts
-// alloca instructions at the top of the entry block.
+// alloca instructions at the top of the entry block, with the alignment each
+// call gives its result.
 func applyAllocReplacements(fn *ir.Function, sites []allocSite) {
 	fn.Modified = true
 	for _, a := range sites {
@@ -93,7 +108,7 @@ func applyAllocReplacements(fn *ir.Function, sites []allocSite) {
 		inst.SSAName = ""
 		inst.Call.Callee = "@" + memsetIntrinsicName
 		inst.Call.RetType = "void"
-		inst.Call.Args = fmt.Sprintf("ptr align 4 %s, i8 0, i64 %s, i1 false", a.varName, a.size)
+		inst.Call.Args = fmt.Sprintf("ptr align %d %s, i8 0, i64 %s, i1 false", a.align, a.varName, a.size)
 		inst.Modified = true
 	}
 
@@ -103,8 +118,8 @@ func applyAllocReplacements(fn *ir.Function, sites []allocSite) {
 		newInsts[j] = &ir.Instruction{
 			SSAName:  a.varName,
 			Kind:     ir.InstAlloca,
-			Alloca:   &ir.AllocaInst{Type: fmt.Sprintf("[%s x i8]", a.size), Align: 4},
-			Raw:      fmt.Sprintf("  %s = alloca [%s x i8], align 4", a.varName, a.size),
+			Alloca:   &ir.AllocaInst{Type: fmt.Sprintf("[%s x i8]", a.size), Align: a.align},
+			Raw:      fmt.Sprintf("  %s = alloca [%s x i8], align %d", a.varName, a.size, a.align),
 			Modified: true,
 		}
 	}
