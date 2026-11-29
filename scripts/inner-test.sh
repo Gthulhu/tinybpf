@@ -35,6 +35,9 @@
 #                                     example's scheduler must be enabled while
 #                                     it runs and disabled after; elsewhere it
 #                                     must report that the kernel lacks it
+#   sched_ext_counter:<binary>:<object>
+#                                     the same, and the scheduler's running
+#                                     operation must count tasks with a pid
 set -euo pipefail
 
 if [[ "${1:-}" == "--args-file" ]]; then
@@ -322,16 +325,17 @@ check_lsm() {
   check "${errnos}" "^after exiting: (0|2)$" "lsm: bpf() works after it exits"
 }
 
-# check_sched_ext runs the sched_ext example (binary:object). Where the kernel has sched_ext (6.12+), its scheduler
-# must be enabled, by name, while it runs and disabled after; elsewhere it must fail to find the kernel's struct
-# sched_ext_ops.
+# check_sched_ext runs a sched_ext example (binary:object) whose scheduler is named $2 (sched_ext's minimal by
+# default). Where the kernel has sched_ext (6.12+), the scheduler must be enabled, by name, while it runs and
+# disabled after; elsewhere the example must fail to find the kernel's struct sched_ext_ops. With $3, the example's
+# output must also match it.
 check_sched_ext() {
-  local bin="${1%%:*}" obj="${1#*:}" log result scx=/sys/kernel/sched_ext
+  local bin="${1%%:*}" obj="${1#*:}" name="${2:-minimal}" output="${3:-}" log result scx=/sys/kernel/sched_ext
   log="$(mktemp)"
   result="$(mktemp)"
   if [[ ! -r "${scx}/state" ]]; then
     "${bin}" --object "${obj}" > "${log}" 2>&1 || true
-    check "${log}" "bpf_struct_ops_sched_ext_ops\" doesn't exist in kernel" "sched_ext: reports that the kernel has no sched_ext"
+    check "${log}" "bpf_struct_ops_sched_ext_ops\" doesn't exist in kernel" "${name}: reports that the kernel has no sched_ext"
     return
   fi
   "${bin}" --object "${obj}" > "${log}" 2>&1 &
@@ -342,6 +346,7 @@ check_sched_ext() {
     sleep 0.1
   done
   echo "while running: $(cat "${scx}/state") $(cat "${scx}/root/ops" 2>/dev/null)" >> "${result}"
+  [[ -n "${output}" ]] && sleep 2.5
   kill "${bin_pid}" 2>/dev/null || true
   wait "${bin_pid}" 2>/dev/null || true
   for _ in $(seq 1 50); do
@@ -351,8 +356,11 @@ check_sched_ext() {
   echo "after exiting: $(cat "${scx}/state")" >> "${result}"
   cat "${log}" >> "${result}"
 
-  check "${result}" "^while running: enabled minimal$" "sched_ext: the scheduler is enabled while it runs"
-  check "${result}" "^after exiting: disabled$" "sched_ext: the scheduler is disabled after it exits"
+  check "${result}" "^while running: enabled ${name}$" "${name}: the scheduler is enabled while it runs"
+  check "${result}" "^after exiting: disabled$" "${name}: the scheduler is disabled after it exits"
+  if [[ -n "${output}" ]]; then
+    check "${result}" "${output}" "${name}: the scheduler's operation ran"
+  fi
 }
 
 # bpf_errno prints the errno of a bpf(BPF_PROG_GET_NEXT_ID) call, or 0 when it succeeds.
@@ -396,6 +404,7 @@ for spec in "${CHECKS[@]}"; do
     sockfilter) check_sockfilter "${spec#*:}" ;;
     lsm) check_lsm "${spec#*:}" ;;
     sched_ext) check_sched_ext "${spec#*:}" ;;
+    sched_ext_counter) check_sched_ext "${spec#*:}" counting '^tasks started running: [1-9][0-9]* \(last pid [1-9][0-9]*\)$' ;;
     *) echo "  guest: FAIL — unknown check ${spec}"; exit 1 ;;
   esac
 done

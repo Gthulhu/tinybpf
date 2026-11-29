@@ -10,8 +10,9 @@
 # example, which must report a loopback ping, the xdp example, which must count
 # loopback pings, the cgroup_skb example, which must count the packets they
 # send, the sockfilter example, which must report a known UDP datagram, the lsm
-# example, which must deny bpf(), and the sched_ext example, which must enable
-# its scheduler where the kernel has sched_ext.
+# example, which must deny bpf(), and the sched_ext and sched_ext_counter
+# examples, which must enable their schedulers where the kernel has sched_ext,
+# and whose counter must count running tasks.
 #
 # Usage: sudo ./scripts/kernel-matrix.sh <kernel-version>
 #
@@ -84,7 +85,7 @@ fi
 
 # --- 2. Build CO-RE example -------------------------------------------------
 echo ""
-echo "[2/4] Building the bootstrap, kprobe, fentry, profile, minimal, attach-types, tc, xdp, cgroup_skb, sockfilter, lsm, and sched_ext examples..."
+echo "[2/4] Building the bootstrap, kprobe, fentry, profile, minimal, attach-types, tc, xdp, cgroup_skb, sockfilter, lsm, sched_ext, and sched_ext_counter examples..."
 EXAMPLE_DIR="${REPO_ROOT}/examples/bootstrap"
 OBJ="${BUILD_DIR}/bootstrap.bpf.o"
 
@@ -112,7 +113,7 @@ cp "${PROFILE_DIR}/build/profile.bpf.o" "${BUILD_DIR}/profile.bpf.o"
 CHECKS+=("profile:${BUILD_DIR}/profile:${BUILD_DIR}/profile.bpf.o:${BUILD_DIR}/burn")
 echo "  OK: built profile example"
 
-for name in minimal attach-types tc xdp cgroup_skb sockfilter lsm sched_ext; do
+for name in minimal attach-types tc xdp cgroup_skb sockfilter lsm sched_ext sched_ext_counter; do
   (cd "${REPO_ROOT}/examples/${name}" && "${BIN}" build ./bpf) >> "${LOG_DIR}/pipeline.log" 2>&1
   cp "${REPO_ROOT}/examples/${name}/build/${name}.bpf.o" "${BUILD_DIR}/${name}.bpf.o"
   (cd "${REPO_ROOT}/examples/${name}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/${name}" "./cmd/${name}")

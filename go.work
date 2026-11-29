@@ -12,6 +12,7 @@ use (
 	./examples/lsm
 	./examples/profile
 	./examples/sched_ext
+	./examples/sched_ext_counter
 	./examples/sockfilter
 	./examples/tc
 	./examples/minimal

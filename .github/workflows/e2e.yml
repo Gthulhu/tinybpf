@@ -100,5 +100,8 @@ jobs:
       - name: sched_ext smoke (a struct_ops scheduler is enabled while it runs and disabled after)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/sched_ext/scripts/smoke.sh
 
+      - name: sched_ext_counter smoke (a struct_ops scheduler's Go running operation counts tasks)
+        run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/sched_ext_counter/scripts/smoke.sh
+
       - name: lsm smoke (bpf() fails with EPERM while it runs and works after)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/lsm/scripts/smoke.sh

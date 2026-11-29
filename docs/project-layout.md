@@ -124,6 +124,7 @@ examples/
   bootstrap/               Port of libbpf-bootstrap's bootstrap: sched tracepoints + ring buffer + CO-RE
   execsnoop/               Port of libbpf-tools execsnoop: tracepoint pair + per-pid hash map + perf output
   sched_ext/               Port of cilium/ebpf's sched_ext: struct_ops map with the kernel's default operations
+  sched_ext_counter/       sched_ext scheduler with a Go running operation: struct_ops program + CO-RE + atomic counts
   lsm/                     Port of libbpf-bootstrap's lsm: deny bpf() + per-kernel program selection with LoadWith
   profile/                 Port of libbpf-bootstrap's profile: perf_event sampling + bpf_get_stack + symbolization
   cgroup_skb/              Port of cilium/ebpf's cgroup_skb: cgroup egress hook through a BPF link + array map + atomic count
