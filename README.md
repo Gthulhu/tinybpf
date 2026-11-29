@@ -124,6 +124,7 @@ See [Toolchain Install](docs/getting-started.md) for details.
 | [fentry](examples/fentry/) | Fentry pair | Port of libbpf-bootstrap's fentry: fentry and fexit on one function, typed BTF arguments, direct CO-RE reads |
 | [bootstrap](examples/bootstrap/) | Tracepoint pair | Port of libbpf-bootstrap's bootstrap: process lifetimes, ring buffer, CO-RE, loader-set variable |
 | [execsnoop](examples/execsnoop/) | Tracepoint pair | Port of libbpf-tools execsnoop: per-pid map state, argv capture, CO-RE pointer read |
+| [attach-types](examples/attach-types/) | Syscall kprobe, kprobe, fentry, tracepoint, BTF tracepoint, raw tracepoint | Port of learning-ebpf's chapter 7 hello: one exec through six attach types, typed and untyped arguments, verifier logs |
 | [profile](examples/profile/) | Perf event | Port of libbpf-bootstrap's profile: per-CPU sampling, kernel and user stacks, symbolization |
 
 ### Networking and policy

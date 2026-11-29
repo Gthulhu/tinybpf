@@ -120,6 +120,7 @@ examples/
   kprobe/                  Port of libbpf-bootstrap's kprobe: kprobe/kretprobe pair + per-arch pt_regs + bpf_printk
   uprobe/                  Port of libbpf-bootstrap's uprobe: uprobes on Go functions + Go register ABI + return-instruction probes
   fentry/                  Port of libbpf-bootstrap's fentry: fentry/fexit pair + typed BTF arguments + direct CO-RE reads
+  attach-types/            Port of learning-ebpf's chapter 7 hello: one exec through ksyscall, kprobe, fentry, tp, tp_btf, raw_tp
   bootstrap/               Port of libbpf-bootstrap's bootstrap: sched tracepoints + ring buffer + CO-RE
   execsnoop/               Port of libbpf-tools execsnoop: tracepoint pair + per-pid hash map + perf output
   lsm/                     Port of libbpf-bootstrap's lsm: deny bpf() + per-kernel program selection with LoadWith

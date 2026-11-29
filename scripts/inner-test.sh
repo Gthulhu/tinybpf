@@ -17,6 +17,8 @@
 #                                     unlink in the trace pipe
 #   profile:<binary>:<object>:<burn>  the profile example must sample the burn
 #                                     command and symbolize its busy function
+#   attach-types:<binary>:<object>    each of the attach-types example's six
+#                                     programs must report a known exec
 #   tc:<binary>:<object>              the tc example must report the total
 #                                     length and TTL of a loopback ping
 #   xdp:<binary>:<object>             the xdp example must count the requests
@@ -136,6 +138,31 @@ check_profile() {
 
   check "${log}" "^COMM: burn \\(pid=${burn_pid}\\)" "profile: sampled burn (pid ${burn_pid})"
   check "${log}" " main\\.burnCPU @ 0x" "profile: symbolized main.burnCPU in a user stack"
+}
+
+# check_attach_types runs the attach-types example (binary:object) and checks that each of its six programs reports
+# an exec of /bin/true whose pid is known.
+check_attach_types() {
+  local bin="${1%%:*}" obj="${1#*:}" log pid_file pid msg
+  log="$(mktemp)"
+  pid_file="$(mktemp)"
+  "${bin}" --object "${obj}" > "${log}" 2>&1 &
+  local bin_pid=$!
+  for _ in $(seq 1 100); do
+    [[ "$(grep -c '^processed [0-9]* insns' "${log}")" -ge 6 ]] && break
+    kill -0 "${bin_pid}" 2>/dev/null || break
+    sleep 0.1
+  done
+  # Some 7.0 kernels run sys_enter tracepoint programs only on CPU 0 (LP#2170225).
+  taskset -c 0 sh -c 'echo $$ > "$1"; exec /bin/true' sh "${pid_file}"
+  pid="$(cat "${pid_file}")"
+  sleep 1
+  kill "${bin_pid}" 2>/dev/null || true
+  wait "${bin_pid}" 2>/dev/null || true
+
+  for msg in sys_execve kprobe_exec fentry_exec tp_execve tp_btf_exec raw_tp_exec; do
+    check "${log}" "^${pid} +0 +[^ ]+ +/bin/true +${msg}$" "attach-types: ${msg} reported a known exec"
+  done
 }
 
 # check_tc runs the tc example (binary:object) and checks the trace pipe for a loopback ping's total length and TTL.
@@ -290,6 +317,7 @@ for spec in "${CHECKS[@]}"; do
   case "${spec%%:*}" in
     unlink) check_unlink_tracer "${spec#*:}" ;;
     profile) check_profile "${spec#*:}" ;;
+    attach-types) check_attach_types "${spec#*:}" ;;
     tc) check_tc "${spec#*:}" ;;
     xdp) check_xdp "${spec#*:}" ;;
     cgroup_skb) check_cgroup_skb "${spec#*:}" ;;

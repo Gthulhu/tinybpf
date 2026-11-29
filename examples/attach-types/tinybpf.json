@@ -1,0 +1,13 @@
+{
+  "build": {
+    "output": "build/attach-types.bpf.o",
+    "programs": {
+      "kprobe_sys_execve": "ksyscall/execve",
+      "kprobe_do_execveat_common": "kprobe/do_execveat_common",
+      "fentry_execveat_common": "fentry/do_execveat_common",
+      "tp_sys_enter_execve": "tp/syscalls/sys_enter_execve",
+      "tp_btf_exec": "tp_btf/sched_process_exec",
+      "raw_tp_exec": "raw_tp/sched_process_exec"
+    }
+  }
+}

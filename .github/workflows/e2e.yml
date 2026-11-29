@@ -79,6 +79,9 @@ jobs:
       - name: profile smoke (a busy Go function, symbolized, in sampled user stacks)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/profile/scripts/smoke.sh
 
+      - name: attach-types smoke (six attach types each report a known exec)
+        run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/attach-types/scripts/smoke.sh
+
       - name: tc smoke (total length and TTL of loopback pings)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/tc/scripts/smoke.sh
 
