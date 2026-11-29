@@ -73,14 +73,15 @@ programs and checks that the pid, parent pid, filename, and exit code they read
 through CO-RE match processes with known values. It also runs the `kprobe` and
 `fentry` examples, which must report the pid, filename, and result of a known
 unlink, the `profile` example, which must sample a busy Go program and
-symbolize its function, the `attach-types` example, each of whose six programs
+symbolize its function, the `minimal` example, which must print only for its
+own pid, the `attach-types` example, each of whose six programs
 must report a known exec, the `tc` example, which must report a loopback ping,
 the `xdp` example, which must count loopback pings, the `cgroup_skb` example,
 which must count the packets they send, the `sockfilter` example, which must
 report a known UDP datagram, and the `lsm` example, which must deny `bpf()`
 (the guest boots with the BPF LSM active). The other examples are
 verifier-loaded only on the GitHub runner's kernel, so per-kernel coverage
-beyond these ten is untested.
+beyond these eleven is untested.
 
 CO-RE requires `CONFIG_DEBUG_INFO_BTF=y` (default on most distros since 5.4).
 The same kernel-BTF requirement applies to kfuncs -- see the

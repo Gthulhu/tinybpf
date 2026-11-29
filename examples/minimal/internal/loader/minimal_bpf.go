@@ -17,12 +17,11 @@ type Objects struct {
 
 // Programs contains all BPF programs.
 type Programs struct {
-	HandleConnect *ebpf.Program `ebpf:"handle_connect"`
+	HandleTp *ebpf.Program `ebpf:"handle_tp"`
 }
 
 // Maps contains all BPF maps.
 type Maps struct {
-	Events *ebpf.Map `ebpf:"events"`
 }
 
 // Specs contains the specs of the BPF object's programs, maps, and variables, which LoadWith's
@@ -35,16 +34,16 @@ type Specs struct {
 
 // ProgramSpecs contains the specs of all BPF programs, such as their attach targets.
 type ProgramSpecs struct {
-	HandleConnect *ebpf.ProgramSpec `ebpf:"handle_connect"`
+	HandleTp *ebpf.ProgramSpec `ebpf:"handle_tp"`
 }
 
 // MapSpecs contains the specs of all BPF maps, such as their sizes.
 type MapSpecs struct {
-	Events *ebpf.MapSpec `ebpf:"events"`
 }
 
 // VariableSpecs contains the global variables that can be set before loading.
 type VariableSpecs struct {
+	MyPid *ebpf.VariableSpec `ebpf:"myPid"`
 }
 
 // Load loads the BPF object from objectPath and returns populated Objects.
@@ -78,7 +77,7 @@ func LoadWithOptions(objectPath string, configure func(*Specs) error, opts *ebpf
 			return nil, fmt.Errorf("configure specs: %w", err)
 		}
 		for name, prog := range map[string]*ebpf.ProgramSpec{
-			"handle_connect": specs.HandleConnect,
+			"handle_tp": specs.HandleTp,
 		} {
 			if prog == nil {
 				delete(spec.Programs, name)
@@ -95,11 +94,9 @@ func LoadWithOptions(objectPath string, configure func(*Specs) error, opts *ebpf
 	defer coll.Close()
 	return &Objects{
 		Programs: Programs{
-			HandleConnect: coll.DetachProgram("handle_connect"),
+			HandleTp: coll.DetachProgram("handle_tp"),
 		},
-		Maps: Maps{
-			Events: coll.DetachMap("events"),
-		},
+		Maps: Maps{},
 	}, nil
 }
 
@@ -114,14 +111,11 @@ func (o *Objects) Close() {
 
 // Close releases all programs.
 func (p *Programs) Close() {
-	if p.HandleConnect != nil {
-		_ = p.HandleConnect.Close()
+	if p.HandleTp != nil {
+		_ = p.HandleTp.Close()
 	}
 }
 
 // Close releases all maps.
 func (m *Maps) Close() {
-	if m.Events != nil {
-		_ = m.Events.Close()
-	}
 }

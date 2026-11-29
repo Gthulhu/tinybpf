@@ -57,7 +57,7 @@ doctor: build
 
 example:
 ifndef NAME
-	$(error NAME is required. Usage: make example NAME=tracepoint-connect)
+	$(error NAME is required. Usage: make example NAME=minimal)
 endif
 	@echo "[1/3] build tinybpf"
 	@CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -trimpath -o $(BIN) ./cmd/tinybpf

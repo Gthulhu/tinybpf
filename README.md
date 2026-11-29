@@ -118,7 +118,7 @@ See [Toolchain Install](docs/getting-started.md) for details.
 
 | Example | Hook type | What it demonstrates |
 |---------|-----------|---------------------|
-| [tracepoint-connect](examples/tracepoint-connect/) | Tracepoint | Ring buffer event delivery |
+| [minimal](examples/minimal/) | Tracepoint | Port of libbpf-bootstrap's minimal, the place to start: a tracepoint on `write()`, a variable the loader sets, `bpf_printk` |
 | [kprobe](examples/kprobe/) | Kprobe pair | Port of libbpf-bootstrap's kprobe: kprobe and kretprobe on one function, per-architecture `pt_regs`, `bpf_printk` |
 | [uprobe](examples/uprobe/) | Uprobe | Port of libbpf-bootstrap's uprobe: uprobes on Go functions, Go's register ABI, return probes at each return instruction |
 | [fentry](examples/fentry/) | Fentry pair | Port of libbpf-bootstrap's fentry: fentry and fexit on one function, typed BTF arguments, direct CO-RE reads |
@@ -151,8 +151,8 @@ See [Toolchain Install](docs/getting-started.md) for details.
 Build and run any example:
 
 ```bash
-make example NAME=tracepoint-connect
-sudo ./examples/tracepoint-connect/scripts/run.sh
+make example NAME=minimal
+sudo ./examples/minimal/scripts/run.sh
 ```
 
 Each example has its own README with attach/run details.

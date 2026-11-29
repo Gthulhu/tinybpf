@@ -1,4 +1,4 @@
-module github.com/kyleseneker/tinybpf/examples/tracepoint-connect
+module github.com/kyleseneker/tinybpf/examples/minimal
 
 go 1.25.0
 

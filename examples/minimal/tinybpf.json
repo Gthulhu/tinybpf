@@ -1,0 +1,8 @@
+{
+  "build": {
+    "output": "build/minimal.bpf.o",
+    "programs": {
+      "handle_tp": "tp/syscalls/sys_enter_write"
+    }
+  }
+}

@@ -13,7 +13,7 @@ use (
 	./examples/profile
 	./examples/sockfilter
 	./examples/tc
-	./examples/tracepoint-connect
+	./examples/minimal
 	./examples/uprobe
 	./examples/xdp
 )

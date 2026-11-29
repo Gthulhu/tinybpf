@@ -116,7 +116,7 @@ internal/
 
 ```
 examples/
-  tracepoint-connect/      Tracepoint + ring buffer + cilium/ebpf loader
+  minimal/                 Port of libbpf-bootstrap's minimal: write() tracepoint + loader-set variable + bpf_printk
   kprobe/                  Port of libbpf-bootstrap's kprobe: kprobe/kretprobe pair + per-arch pt_regs + bpf_printk
   uprobe/                  Port of libbpf-bootstrap's uprobe: uprobes on Go functions + Go register ABI + return-instruction probes
   fentry/                  Port of libbpf-bootstrap's fentry: fentry/fexit pair + typed BTF arguments + direct CO-RE reads

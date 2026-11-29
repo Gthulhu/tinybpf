@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # End-to-end Linux validation for tinybpf.
 #
-# Runs the full lifecycle: TinyGo compile -> tinybpf -> ELF validate ->
-# bpftool prog load (verifier) -> tracepoint attach -> traffic -> event capture.
+# Runs the full lifecycle on the minimal example: TinyGo compile -> tinybpf link
+# -> ELF validate -> bpftool prog load (verifier) -> tracepoint attach -> trace
+# pipe output.
 #
 # Usage: sudo ./scripts/e2e.sh [--skip-attach]
 #
-# --skip-attach  Stop after verifier load (skip tracepoint attach and event capture).
-#                Useful in CI where network traffic generation may be unreliable.
+# --skip-attach  Stop after verifier load (skip tracepoint attach and output capture).
 set -euo pipefail
 
 SKIP_ATTACH=false
@@ -75,10 +75,10 @@ fi
 
 # --- Step 2: TinyGo compile ---
 echo ""
-echo "[2/7] Compiling tracepoint-connect with TinyGo..."
-IR_FILE="${BUILD_DIR}/connect.ll"
+echo "[2/7] Compiling minimal with TinyGo..."
+IR_FILE="${BUILD_DIR}/minimal.ll"
 (
-  cd "${REPO_ROOT}/examples/tracepoint-connect" && \
+  cd "${REPO_ROOT}/examples/minimal" && \
   tinygo build \
     -gc=none \
     -scheduler=none \
@@ -97,11 +97,11 @@ fi
 # --- Step 3: tinybpf full pipeline ---
 echo ""
 echo "[3/7] Running tinybpf pipeline..."
-OBJ="${BUILD_DIR}/connect.bpf.o"
+OBJ="${BUILD_DIR}/minimal.bpf.o"
 "${BIN}" link \
   --input "${IR_FILE}" \
   --output "${OBJ}" \
-  --section handle_connect=tracepoint/syscalls/sys_enter_connect \
+  --section handle_tp=tp/syscalls/sys_enter_write \
   --keep-temp \
   --tmpdir "${BUILD_DIR}/intermediates" \
   --verbose 2>&1 | tee "${LOG_DIR}/pipeline.log"
@@ -135,20 +135,21 @@ fi
 
 readelf -SW "${OBJ}" > "${LOG_DIR}/readelf-sections.log" 2>&1
 echo "  sections:"
-grep -E 'tracepoint|\.maps|\.text' "${LOG_DIR}/readelf-sections.log" | while read -r line; do
+grep -E 'tp/|\.bss|\.text' "${LOG_DIR}/readelf-sections.log" | while read -r line; do
   echo "    ${line}"
 done
 
-if grep -q "tracepoint/syscalls/sys_enter_connect" "${LOG_DIR}/readelf-sections.log"; then
-  pass "tracepoint/syscalls/sys_enter_connect section present"
+if grep -q "tp/syscalls/sys_enter_write" "${LOG_DIR}/readelf-sections.log"; then
+  pass "tp/syscalls/sys_enter_write section present"
 else
-  fail "tracepoint/syscalls/sys_enter_connect section missing"
+  fail "tp/syscalls/sys_enter_write section missing"
 fi
 
-if grep -q "\.maps" "${LOG_DIR}/readelf-sections.log"; then
-  pass ".maps section present"
+# The loader-set variable myPid, which starts at zero.
+if grep -q "\.bss" "${LOG_DIR}/readelf-sections.log"; then
+  pass ".bss section present"
 else
-  fail ".maps section missing"
+  fail ".bss section missing"
 fi
 
 # --- Step 5: bpftool prog load (verifier) ---
@@ -186,54 +187,54 @@ else
   rm -f "${PIN_PATH}_verbose" 2>/dev/null || true
 fi
 
-# --- Step 6: Attach tracepoint and capture events ---
+# --- Step 6: Attach tracepoint and capture trace pipe output ---
 echo ""
 if [[ "${SKIP_ATTACH}" == "true" ]]; then
   echo "[6/7] Skipping tracepoint attach (--skip-attach)"
   skip "tracepoint attach (--skip-attach)"
-  skip "event capture (--skip-attach)"
+  skip "trace pipe output (--skip-attach)"
 elif [[ $LOAD_RC -ne 0 ]] 2>/dev/null; then
   echo "[6/7] Skipping tracepoint attach (load failed)"
   skip "tracepoint attach (load failed)"
-  skip "event capture (load failed)"
+  skip "trace pipe output (load failed)"
 else
-  echo "[6/7] Running tracer with tracepoint attach..."
-  TRACER_LOG="${LOG_DIR}/tracer.log"
+  echo "[6/7] Running minimal with tracepoint attach..."
+  MINIMAL_LOG="${LOG_DIR}/minimal.log"
+  TRACE_LOG="${LOG_DIR}/trace_pipe.log"
+  TRACE_PIPE=/sys/kernel/tracing/trace_pipe
+  [[ -r "${TRACE_PIPE}" ]] || TRACE_PIPE=/sys/kernel/debug/tracing/trace_pipe
 
-  # Build first and wait for the attach message: `go run` compiles inside the
-  # timeout, and on a cold runner that outlasted a fixed sleep, so the traffic
-  # below was sent before the tracepoint was attached.
-  TRACER_BIN="${BUILD_DIR}/tracer"
-  (cd "${REPO_ROOT}/examples/tracepoint-connect" && go build -o "${TRACER_BIN}" ./cmd/tracer)
-  timeout 30 "${TRACER_BIN}" --object "${OBJ}" > "${TRACER_LOG}" 2>&1 &
-  TRACER_PID=$!
+  MINIMAL_BIN="${BUILD_DIR}/minimal"
+  (cd "${REPO_ROOT}/examples/minimal" && go build -o "${MINIMAL_BIN}" ./cmd/minimal)
+  cat "${TRACE_PIPE}" > "${TRACE_LOG}" &
+  CAT_PID=$!
+  # Pinned to CPU 0: some stable 7.0 kernels only run syscall entry tracepoint
+  # programs there (see docs/troubleshooting.md). minimal writes every second.
+  taskset -c 0 "${MINIMAL_BIN}" --object "${OBJ}" > "${MINIMAL_LOG}" 2>&1 &
+  MINIMAL_PID=$!
 
   for _ in $(seq 1 100); do
-    grep -q "attached" "${TRACER_LOG}" 2>/dev/null && break
-    kill -0 "${TRACER_PID}" 2>/dev/null || break
+    grep -q "Successfully started" "${MINIMAL_LOG}" 2>/dev/null && break
+    kill -0 "${MINIMAL_PID}" 2>/dev/null || break
     sleep 0.1
   done
-
-  # Generate outbound IPv4 TCP traffic, pinned to CPU 0: some stable 7.0 kernels
-  # only run syscall entry tracepoint programs there (see docs/troubleshooting.md).
-  taskset -c 0 curl -4 -m 5 -sS http://example.com > /dev/null 2>&1 || true
-  taskset -c 0 curl -4 -m 5 -sS http://one.one.one.one > /dev/null 2>&1 || true
-
-  sleep 2
-  kill "${TRACER_PID}" 2>/dev/null || true
-  wait "${TRACER_PID}" 2>/dev/null || true
-
-  echo "  tracer log:"
-  head -20 "${TRACER_LOG}" | while read -r line; do echo "    ${line}"; done
-
-  if grep -q "dst=" "${TRACER_LOG}"; then
-    pass "connection events captured from ring buffer"
-    EVENT_COUNT=$(grep -c "dst=" "${TRACER_LOG}" || echo 0)
-    echo "  events: ${EVENT_COUNT}"
+  if grep -q "Successfully started" "${MINIMAL_LOG}"; then
+    pass "tracepoint attached"
   else
-    fail "no connection events observed"
-    echo "  full log:"
-    cat "${TRACER_LOG}" | while read -r line; do echo "    ${line}"; done
+    fail "minimal did not attach"
+  fi
+
+  sleep 3
+  kill "${MINIMAL_PID}" "${CAT_PID}" 2>/dev/null || true
+  wait "${MINIMAL_PID}" "${CAT_PID}" 2>/dev/null || true
+
+  if grep -q "BPF triggered from PID ${MINIMAL_PID}\.$" "${TRACE_LOG}"; then
+    pass "trace pipe output for minimal's pid"
+    echo "  lines: $(grep -c "BPF triggered from PID ${MINIMAL_PID}\.$" "${TRACE_LOG}")"
+  else
+    fail "no trace pipe output for minimal's pid ${MINIMAL_PID}"
+    echo "  minimal log:"
+    while read -r line; do echo "    ${line}"; done < "${MINIMAL_LOG}"
   fi
 fi
 

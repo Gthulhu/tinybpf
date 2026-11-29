@@ -55,7 +55,7 @@ jobs:
       - name: Build tinybpf
         run: go build -o tinybpf ./cmd/tinybpf
 
-      - name: Run E2E (full attach + events)
+      - name: Run E2E (full attach + trace pipe output)
         run: sudo -E env "PATH=$PATH" ./scripts/e2e.sh
 
       - name: scaffold smoke (a tinybpf init project builds, generates, and reports a known exec)
@@ -78,6 +78,9 @@ jobs:
 
       - name: profile smoke (a busy Go function, symbolized, in sampled user stacks)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/profile/scripts/smoke.sh
+
+      - name: minimal smoke (a write() tracepoint prints only for the loader's pid)
+        run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/minimal/scripts/smoke.sh
 
       - name: attach-types smoke (six attach types each report a known exec)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/attach-types/scripts/smoke.sh

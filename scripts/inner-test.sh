@@ -17,6 +17,8 @@
 #                                     unlink in the trace pipe
 #   profile:<binary>:<object>:<burn>  the profile example must sample the burn
 #                                     command and symbolize its busy function
+#   minimal:<binary>:<object>         the minimal example must print to the trace
+#                                     pipe for its own pid and no other
 #   attach-types:<binary>:<object>    each of the attach-types example's six
 #                                     programs must report a known exec
 #   tc:<binary>:<object>              the tc example must report the total
@@ -138,6 +140,38 @@ check_profile() {
 
   check "${log}" "^COMM: burn \\(pid=${burn_pid}\\)" "profile: sampled burn (pid ${burn_pid})"
   check "${log}" " main\\.burnCPU @ 0x" "profile: symbolized main.burnCPU in a user stack"
+}
+
+# check_minimal runs the minimal example (binary:object) and checks the trace pipe for its lines, which must name its
+# pid and no other.
+check_minimal() {
+  local bin="${1%%:*}" obj="${1#*:}" log trace result
+  log="$(mktemp)"
+  trace="$(mktemp)"
+  result="$(mktemp)"
+  cat "${TRACE_PIPE}" > "${trace}" &
+  local cat_pid=$!
+  # Some 7.0 kernels run sys_enter tracepoint programs only on CPU 0 (LP#2170225).
+  taskset -c 0 "${bin}" --object "${obj}" > "${log}" 2>&1 &
+  local bin_pid=$!
+  for _ in $(seq 1 100); do
+    grep -q "Successfully started" "${log}" && break
+    kill -0 "${bin_pid}" 2>/dev/null || break
+    sleep 0.1
+  done
+  sleep 3
+  kill "${bin_pid}" "${cat_pid}" 2>/dev/null || true
+  wait "${bin_pid}" "${cat_pid}" 2>/dev/null || true
+  grep "BPF triggered from PID" "${trace}" | sed "s/.*BPF triggered from PID \([0-9]*\)\./pid \1/" | sort | uniq -c > "${result}"
+  cat "${log}" >> "${result}"
+
+  check "${result}" "^ *[0-9]+ pid ${bin_pid}$" "minimal: printed for its own pid"
+  if grep -E "^ *[0-9]+ pid " "${result}" | grep -vq " pid ${bin_pid}$"; then
+    echo "  guest: FAIL — minimal: printed for another pid; output:"
+    sed 's/^/    guest-event: /' "${result}" | tail -20
+    exit 1
+  fi
+  echo "  guest: PASS — minimal: printed for no other pid"
 }
 
 # check_attach_types runs the attach-types example (binary:object) and checks that each of its six programs reports
@@ -317,6 +351,7 @@ for spec in "${CHECKS[@]}"; do
   case "${spec%%:*}" in
     unlink) check_unlink_tracer "${spec#*:}" ;;
     profile) check_profile "${spec#*:}" ;;
+    minimal) check_minimal "${spec#*:}" ;;
     attach-types) check_attach_types "${spec#*:}" ;;
     tc) check_tc "${spec#*:}" ;;
     xdp) check_xdp "${spec#*:}" ;;
