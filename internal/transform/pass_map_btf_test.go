@@ -187,7 +187,9 @@ func TestRewriteMapForBTFModule_PerMapStructs(t *testing.T) {
 	}
 	for _, want := range []string{
 		`@main.counts = global { ptr, ptr, ptr, ptr, ptr } zeroinitializer`,
-		`%main.bpfMapDef = type { ptr, ptr, ptr, ptr, ptr }`,
+		// TinyGo gives every struct of six (or five) uint32 fields this type, such as an XDP program's xdp_md, so
+		// its fields must keep their offsets.
+		`%main.bpfMapDef = type { i32, i32, i32, i32, i32 }`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
@@ -536,7 +538,7 @@ func TestRewriteMapForBTFModule(t *testing.T) {
 			},
 			want: []string{
 				`@main.events = global { ptr, ptr, ptr, ptr, ptr } zeroinitializer`,
-				`%main.bpfMapDef = type { ptr, ptr, ptr, ptr, ptr }`,
+				`%main.bpfMapDef = type { i32, i32, i32, i32, i32 }`,
 				"count: 27",
 				"count: 4096",
 			},
@@ -554,9 +556,33 @@ func TestRewriteMapForBTFModule(t *testing.T) {
 			},
 			want: []string{
 				`@main.events = global { ptr, ptr, ptr, ptr, ptr, ptr } zeroinitializer`,
-				`%"github.com/kyleseneker/tinybpf/bpf.MapDef" = type { ptr, ptr, ptr, ptr, ptr, ptr }`,
+				`%"github.com/kyleseneker/tinybpf/bpf.MapDef" = type { i32, i32, i32, i32, i32, i32 }`,
 				"count: 27",
 				"count: 4096",
+			},
+		},
+		{
+			// TinyGo gives a struct of six uint32 fields, such as XDP's xdp_md, the MapDef type.
+			name: "struct sharing the MapDef type keeps its field offsets",
+			src: []string{
+				`%"github.com/kyleseneker/tinybpf/bpf.MapDef" = type { i32, i32, i32, i32, i32, i32 }`,
+				`@main.events = global %"github.com/kyleseneker/tinybpf/bpf.MapDef" { i32 27, i32 0, i32 0, i32 4096, i32 0, i32 0 }, align 4, !dbg !0`,
+				`define i32 @xdp_prog(ptr %ctx) {`,
+				`entry:`,
+				`  %0 = getelementptr inbounds %"github.com/kyleseneker/tinybpf/bpf.MapDef", ptr %ctx, i32 0, i32 1`,
+				`  %1 = load i32, ptr %0, align 4`,
+				`  ret i32 %1`,
+				`}`,
+				`!0 = !DIGlobalVariableExpression(var: !1, expr: !DIExpression())`,
+				`!1 = distinct !DIGlobalVariable(name: "main.events", scope: !9, file: !9, type: !2, isLocal: false, isDefinition: true)`,
+				`!2 = !DIDerivedType(tag: DW_TAG_typedef, name: "github.com/kyleseneker/tinybpf/bpf.MapDef", baseType: !5)`,
+				`!5 = !DICompositeType(tag: DW_TAG_structure_type, size: 192, elements: !{})`,
+				`!9 = !DIFile(filename: "x.go", directory: "/")`,
+			},
+			want: []string{
+				`@main.events = global { ptr, ptr, ptr, ptr, ptr, ptr } zeroinitializer`,
+				`%"github.com/kyleseneker/tinybpf/bpf.MapDef" = type { i32, i32, i32, i32, i32, i32 }`,
+				`  %0 = getelementptr inbounds %"github.com/kyleseneker/tinybpf/bpf.MapDef", ptr %ctx, i32 0, i32 1`,
 			},
 		},
 	}

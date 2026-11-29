@@ -173,7 +173,6 @@ func rewriteMapForBTFModule(m *ir.Module) error {
 		}
 		rewriteMapGlobalInModule(m, md.entryIdx, md.name, ptrFields)
 	}
-	rewriteMapTypeDefInModule(m, ptrFields, fieldCount)
 
 	return diag.WrapErrors(diag.StageTransform, "map-btf", errs,
 		"map globals must carry TinyGo debug info (!dbg -> DIGlobalVariableExpression -> DIGlobalVariable)")
@@ -323,20 +322,6 @@ func rewriteMapGlobalInModule(m *ir.Module, entryIdx int, name, ptrFields string
 		e.Global.Initializer = "zeroinitializer"
 		if e.Global.Align == 4 {
 			e.Global.Align = 8
-		}
-	}
-}
-
-// rewriteMapTypeDefInModule replaces i32 fields with ptr fields in the bpfMapDef type definition.
-func rewriteMapTypeDefInModule(m *ir.Module, ptrFields string, fieldCount int) {
-	origI32Fields := strings.TrimSuffix(strings.Repeat("i32, ", fieldCount), ", ")
-	for i := range m.Entries {
-		e := &m.Entries[i]
-		if e.Removed || e.Kind != ir.TopTypeDef {
-			continue
-		}
-		if isMapDefRef(e.Raw) && strings.Contains(e.Raw, "= type {") {
-			e.Raw = strings.Replace(e.Raw, "{ "+origI32Fields+" }", "{ "+ptrFields+" }", 1)
 		}
 	}
 }
