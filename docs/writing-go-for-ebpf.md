@@ -93,9 +93,9 @@ var counts = bpf.MapDef{Type: bpf.MapTypeHash, KeySize: 4, ValueSize: 8, MaxEntr
 | `bpf.MapTypeArray` | Fixed-size integer-indexed array |
 | `bpf.MapTypeProgArray` | Tail call program array |
 | `bpf.MapTypePerfEventArray` | Per-CPU perf event output |
-| `bpf.MapTypePercpuHash`, `bpf.MapTypePercpuArray` | Per-CPU hash map and array |
-| `bpf.MapTypeLruHash` | LRU hash map |
-| `bpf.MapTypeLpmTrie` | Longest prefix match (IP routing) |
+| `bpf.MapTypePerCPUHash`, `bpf.MapTypePerCPUArray` | Per-CPU hash map and array |
+| `bpf.MapTypeLRUHash` | LRU hash map |
+| `bpf.MapTypeLPMTrie` | Longest prefix match (IP routing) |
 | `bpf.MapTypeArrayOfMaps`, `bpf.MapTypeHashOfMaps` | Maps of inner maps |
 | `bpf.MapTypeRingbuf` | Lock-free ring buffer |
 

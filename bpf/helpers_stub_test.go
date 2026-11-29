@@ -208,7 +208,7 @@ func TestHelperStubs(t *testing.T) {
 		{"SkbSetTstamp", func() { SkbSetTstamp(nil, 0, 0) }},
 		{"ImaFileHash", func() { ImaFileHash(nil, nil, 0) }},
 		{"KptrXchg", func() { KptrXchg(nil, nil) }},
-		{"MapLookupPercpuElem", func() { MapLookupPercpuElem(nil, nil, 0) }},
+		{"MapLookupPerCPUElem", func() { MapLookupPerCPUElem(nil, nil, 0) }},
 		{"SkcToMptcpSock", func() { SkcToMptcpSock(nil) }},
 		{"DynptrFromMem", func() { DynptrFromMem(nil, 0, 0, nil) }},
 		{"RingbufReserveDynptr", func() { RingbufReserveDynptr(nil, 0, 0, nil) }},

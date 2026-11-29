@@ -769,12 +769,12 @@ func RedirectNeigh(ifindex uint32, params unsafe.Pointer, plen int32, flags uint
 // PerCPUPtr is the bpf_per_cpu_ptr helper.
 //
 // Take a pointer to a percpu ksym, percpu_ptr, and return a pointer to the percpu kernel variable on cpu.
-func PerCPUPtr(percpuPtr unsafe.Pointer, cPU uint32) unsafe.Pointer
+func PerCPUPtr(perCPUPtr unsafe.Pointer, cPU uint32) unsafe.Pointer
 
 // ThisCPUPtr is the bpf_this_cpu_ptr helper.
 //
 // Take a pointer to a percpu ksym, percpu_ptr, and return a pointer to the percpu kernel variable on this cpu.
-func ThisCPUPtr(percpuPtr unsafe.Pointer) unsafe.Pointer
+func ThisCPUPtr(perCPUPtr unsafe.Pointer) unsafe.Pointer
 
 // RedirectPeer is the bpf_redirect_peer helper.
 //
@@ -976,10 +976,10 @@ func ImaFileHash(file unsafe.Pointer, dst unsafe.Pointer, size uint32) int64
 // Exchange kptr at pointer dst with ptr, and return the old value.
 func KptrXchg(dst unsafe.Pointer, ptr unsafe.Pointer) unsafe.Pointer
 
-// MapLookupPercpuElem is the bpf_map_lookup_percpu_elem helper.
+// MapLookupPerCPUElem is the bpf_map_lookup_percpu_elem helper.
 //
 // Perform a lookup in percpu map for an entry associated to key on cpu.
-func MapLookupPercpuElem(m unsafe.Pointer, key unsafe.Pointer, cPU uint32) unsafe.Pointer
+func MapLookupPerCPUElem(m unsafe.Pointer, key unsafe.Pointer, cPU uint32) unsafe.Pointer
 
 // SkcToMptcpSock is the bpf_skc_to_mptcp_sock helper.
 //

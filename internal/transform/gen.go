@@ -248,11 +248,18 @@ func goType(cType string) (string, error) {
 
 // initialisms are the words Go spells in capitals in identifiers.
 var initialisms = map[string]bool{
-	"cpu": true, "gid": true, "id": true, "ip": true, "tcp": true, "udp": true, "uid": true, "xdp": true,
+	"cpu": true, "gid": true, "id": true, "ip": true, "lpm": true, "lru": true, "tcp": true, "udp": true, "uid": true,
+	"xdp": true,
 }
+
+// compounds are the kernel's run-together words that contain an initialism, with their Go spelling.
+var compounds = map[string]string{"cpumap": "CPUMap", "percpu": "PerCPU"}
 
 // goWord capitalizes a snake_case word for a Go identifier, spelling initialisms in capitals: "tcp6" becomes "TCP6".
 func goWord(w string) string {
+	if c, ok := compounds[w]; ok {
+		return c
+	}
 	letters := strings.TrimRight(w, "0123456789")
 	if initialisms[letters] {
 		return strings.ToUpper(letters) + w[len(letters):]
