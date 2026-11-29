@@ -131,7 +131,7 @@ See [Toolchain Install](docs/getting-started.md) for details.
 | Example | Hook type | What it demonstrates |
 |---------|-----------|---------------------|
 | [cgroup-connect](examples/cgroup-connect/) | Cgroup | Hash map policy lookup |
-| [xdp-filter](examples/xdp-filter/) | XDP | Source-IP packet drop |
+| [xdp](examples/xdp/) | XDP | Port of cilium/ebpf's xdp: per-source packet counts in an LRU hash map, direct packet access, atomic increments |
 | [sockfilter](examples/sockfilter/) | Socket filter | Port of libbpf-bootstrap's sockfilter: raw packet socket, `bpf_skb_load_bytes`, ring buffer |
 | [tc](examples/tc/) | TC | Port of libbpf-bootstrap's tc: clsact qdisc and direct-action filter, direct packet access |
 

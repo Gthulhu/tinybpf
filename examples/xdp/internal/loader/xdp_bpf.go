@@ -17,12 +17,12 @@ type Objects struct {
 
 // Programs contains all BPF programs.
 type Programs struct {
-	XdpFilter *ebpf.Program `ebpf:"xdp_filter"`
+	XdpProgFunc *ebpf.Program `ebpf:"xdp_prog_func"`
 }
 
 // Maps contains all BPF maps.
 type Maps struct {
-	Blocklist *ebpf.Map `ebpf:"blocklist"`
+	XdpStatsMap *ebpf.Map `ebpf:"xdpStatsMap"`
 }
 
 // Specs contains the specs of the BPF object's programs, maps, and variables, which LoadWith's
@@ -35,12 +35,12 @@ type Specs struct {
 
 // ProgramSpecs contains the specs of all BPF programs, such as their attach targets.
 type ProgramSpecs struct {
-	XdpFilter *ebpf.ProgramSpec `ebpf:"xdp_filter"`
+	XdpProgFunc *ebpf.ProgramSpec `ebpf:"xdp_prog_func"`
 }
 
 // MapSpecs contains the specs of all BPF maps, such as their sizes.
 type MapSpecs struct {
-	Blocklist *ebpf.MapSpec `ebpf:"blocklist"`
+	XdpStatsMap *ebpf.MapSpec `ebpf:"xdpStatsMap"`
 }
 
 // VariableSpecs contains the global variables that can be set before loading.
@@ -72,7 +72,7 @@ func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error)
 			return nil, fmt.Errorf("configure specs: %w", err)
 		}
 		for name, prog := range map[string]*ebpf.ProgramSpec{
-			"xdp_filter": specs.XdpFilter,
+			"xdp_prog_func": specs.XdpProgFunc,
 		} {
 			if prog == nil {
 				delete(spec.Programs, name)
@@ -86,10 +86,10 @@ func LoadWith(objectPath string, configure func(*Specs) error) (*Objects, error)
 	defer coll.Close()
 	return &Objects{
 		Programs: Programs{
-			XdpFilter: coll.DetachProgram("xdp_filter"),
+			XdpProgFunc: coll.DetachProgram("xdp_prog_func"),
 		},
 		Maps: Maps{
-			Blocklist: coll.DetachMap("blocklist"),
+			XdpStatsMap: coll.DetachMap("xdpStatsMap"),
 		},
 	}, nil
 }
@@ -105,14 +105,14 @@ func (o *Objects) Close() {
 
 // Close releases all programs.
 func (p *Programs) Close() {
-	if p.XdpFilter != nil {
-		_ = p.XdpFilter.Close()
+	if p.XdpProgFunc != nil {
+		_ = p.XdpProgFunc.Close()
 	}
 }
 
 // Close releases all maps.
 func (m *Maps) Close() {
-	if m.Blocklist != nil {
-		_ = m.Blocklist.Close()
+	if m.XdpStatsMap != nil {
+		_ = m.XdpStatsMap.Close()
 	}
 }

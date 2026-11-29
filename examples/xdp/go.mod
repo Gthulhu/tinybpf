@@ -1,4 +1,4 @@
-module github.com/kyleseneker/tinybpf/examples/xdp-filter
+module github.com/kyleseneker/tinybpf/examples/xdp
 
 go 1.25.0
 

@@ -14,6 +14,8 @@
 #                                     command and symbolize its busy function
 #   tc:<binary>:<object>              the tc example must report the total
 #                                     length and TTL of a loopback ping
+#   xdp:<binary>:<object>             the xdp example must count the requests
+#                                     and replies of loopback pings
 #   sockfilter:<binary>:<object>      the sockfilter example must report a UDP
 #                                     datagram between known loopback ports
 #   lsm:<binary>:<object>             with the lsm example running, bpf() must
@@ -148,6 +150,27 @@ check_tc() {
   check "${trace}" "Got IP packet: tot_len: 84, ttl: 64$" "tc: total length and TTL of a loopback ping"
 }
 
+# check_xdp runs the xdp example (binary:object) on lo and checks that it counts the requests and replies of three
+# loopback pings.
+check_xdp() {
+  local bin="${1%%:*}" obj="${1#*:}" log
+  log="$(mktemp)"
+  ip link set dev lo up 2>/dev/null || true
+  "${bin}" --object "${obj}" lo > "${log}" 2>&1 &
+  local bin_pid=$!
+  for _ in $(seq 1 100); do
+    grep -q "Attached XDP program" "${log}" && break
+    kill -0 "${bin_pid}" 2>/dev/null || break
+    sleep 0.1
+  done
+  ping -c 3 -i 0.2 -W 1 127.0.0.1 > /dev/null || true
+  sleep 1.5
+  kill "${bin_pid}" 2>/dev/null || true
+  wait "${bin_pid}" 2>/dev/null || true
+
+  check "${log}" "^[[:space:]]+127\\.0\\.0\\.1 => ([6-9]|[1-9][0-9]+)$" "xdp: counted the requests and replies of 3 loopback pings"
+}
+
 # check_sockfilter runs the sockfilter example (binary:object) and checks its report of a UDP datagram between known
 # loopback ports.
 check_sockfilter() {
@@ -227,6 +250,7 @@ for spec in "${CHECKS[@]}"; do
     unlink) check_unlink_tracer "${spec#*:}" ;;
     profile) check_profile "${spec#*:}" ;;
     tc) check_tc "${spec#*:}" ;;
+    xdp) check_xdp "${spec#*:}" ;;
     sockfilter) check_sockfilter "${spec#*:}" ;;
     lsm) check_lsm "${spec#*:}" ;;
     *) echo "  guest: FAIL — unknown check ${spec}"; exit 1 ;;

@@ -82,6 +82,9 @@ jobs:
       - name: tc smoke (total length and TTL of loopback pings)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/tc/scripts/smoke.sh
 
+      - name: xdp smoke (per-source packet counts of loopback pings)
+        run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/xdp/scripts/smoke.sh
+
       - name: sockfilter smoke (protocol, addresses, and ports of a known UDP datagram)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/sockfilter/scripts/smoke.sh
 

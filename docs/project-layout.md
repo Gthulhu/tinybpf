@@ -125,7 +125,7 @@ examples/
   lsm/                     Port of libbpf-bootstrap's lsm: deny bpf() + per-kernel program selection with LoadWith
   profile/                 Port of libbpf-bootstrap's profile: perf_event sampling + bpf_get_stack + symbolization
   cgroup-connect/          Cgroup connect4 + hash map policy
-  xdp-filter/              XDP packet filter + hash map blocklist
+  xdp/                     Port of cilium/ebpf's xdp: XDP through a BPF link + LRU hash map + atomic counts
   sockfilter/              Port of libbpf-bootstrap's sockfilter: socket filter on a raw packet socket + ring buffer
   tc/                      Port of libbpf-bootstrap's tc: clsact + cls_bpf attach + direct packet access
   kfunc-task/              Fentry + BTF-resolved kfunc calls (bpf_task_from_pid)

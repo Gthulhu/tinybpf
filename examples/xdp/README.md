@@ -1,0 +1,60 @@
+# xdp
+
+Attaches an XDP program to a network interface that counts the packets from each IPv4 source address in an LRU hash map, and prints the map every second. A port of [xdp](https://github.com/cilium/ebpf/tree/main/examples/xdp) from cilium/ebpf's examples.
+
+```mermaid
+graph LR
+    subgraph Kernel
+        A["Incoming packet"] --> B["xdp_prog_func<br>XDP hook"]
+        B --> C["xdpStatsMap<br>LRU hash: source IPv4 -> count"]
+        B --> D["XDP_PASS"]
+    end
+    subgraph Userspace
+        C --> E["xdp<br>prints the map every second"]
+    end
+```
+
+**Concepts:** an XDP program attached through a BPF link, direct packet access to the Ethernet and IPv4 headers bounded by `data_end`, an LRU hash map, atomic increments with `sync/atomic`
+
+## Prerequisites
+
+- Linux 5.10+
+- Root or `CAP_BPF` + `CAP_NET_ADMIN`
+- [Toolchain requirements](../../docs/getting-started.md#prerequisites)
+
+## Build and run
+
+```bash
+./scripts/build.sh
+sudo ./scripts/run.sh lo
+# in another terminal:
+ping -c 3 127.0.0.1
+```
+
+```
+2026/11/28 19:40:02 Attached XDP program to iface "lo" (index 1)
+2026/11/28 19:40:02 Press Ctrl-C to exit and remove the program
+2026/11/28 19:40:05 Map contents:
+	127.0.0.1 => 6
+```
+
+Each ping counts twice on `lo`: the echo request and the echo reply both come from 127.0.0.1. `scripts/smoke.sh` (run in CI) pings the loopback address and checks the count, and that the program is detached after the command exits.
+
+## How it works
+
+`xdp_prog_func` runs for each packet the interface receives, before the kernel allocates a socket buffer for it. Its context is `struct xdp_md`, whose `data` and `data_end` bound the packet. The program reads the Ethernet header, returns early unless the packet is IPv4, then reads the source address from the IPv4 header, after checking that each header lies within the packet, as the verifier requires.
+
+The first packet from an address adds it to the map with a count of 1. Later packets increment the count with `atomic.AddUint32`, since the program runs on several CPUs at once. The map is an LRU hash with 16 entries, so the kernel evicts the least recently used address when a seventeenth arrives. Every packet is passed on with `XDP_PASS`; returning `bpf.XDPDrop` instead drops it.
+
+The command attaches the program through a BPF link, in native mode when the interface's driver supports XDP and in generic mode otherwise, as for `lo`. Closing the link on exit detaches it.
+
+## Differences from the C version
+
+- The command takes the object's path with `--object`, before the interface name.
+- `atomic.AddUint32` replaces `__sync_fetch_and_add`. tinybpf compiles it to BPF's non-fetching atomic add when its result is unused, which every supported kernel accepts.
+
+See [Troubleshooting](../../docs/troubleshooting.md) for general guidance.
+
+## License
+
+This example is a port of cilium/ebpf's xdp, licensed MIT; see [LICENSE](LICENSE). The scripts are MIT, like the rest of tinybpf.

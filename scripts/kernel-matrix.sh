@@ -5,9 +5,10 @@
 # checks that the verifier accepts it and that its CO-RE reads return the
 # real pid, parent pid, filename, and exit code of known processes. Also runs
 # the kprobe and fentry examples, which must report a known unlink, and the
-# profile example, which must sample and symbolize a busy Go function, and the
-# tc example, which must report a loopback ping, the sockfilter example, which
-# must report a known UDP datagram, and the lsm example, which must deny bpf().
+# profile example, which must sample and symbolize a busy Go function, the tc
+# example, which must report a loopback ping, the xdp example, which must count
+# loopback pings, the sockfilter example, which must report a known UDP
+# datagram, and the lsm example, which must deny bpf().
 #
 # Usage: sudo ./scripts/kernel-matrix.sh <kernel-version>
 #
@@ -80,7 +81,7 @@ fi
 
 # --- 2. Build CO-RE example -------------------------------------------------
 echo ""
-echo "[2/4] Building the bootstrap, kprobe, fentry, profile, tc, sockfilter, and lsm examples..."
+echo "[2/4] Building the bootstrap, kprobe, fentry, profile, tc, xdp, sockfilter, and lsm examples..."
 EXAMPLE_DIR="${REPO_ROOT}/examples/bootstrap"
 OBJ="${BUILD_DIR}/bootstrap.bpf.o"
 
@@ -108,26 +109,13 @@ cp "${PROFILE_DIR}/build/profile.bpf.o" "${BUILD_DIR}/profile.bpf.o"
 CHECKS+=("profile:${BUILD_DIR}/profile:${BUILD_DIR}/profile.bpf.o:${BUILD_DIR}/burn")
 echo "  OK: built profile example"
 
-TC_DIR="${REPO_ROOT}/examples/tc"
-(cd "${TC_DIR}" && "${BIN}" build ./bpf) >> "${LOG_DIR}/pipeline.log" 2>&1
-cp "${TC_DIR}/build/tc.bpf.o" "${BUILD_DIR}/tc.bpf.o"
-(cd "${TC_DIR}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/tc" ./cmd/tc)
-CHECKS+=("tc:${BUILD_DIR}/tc:${BUILD_DIR}/tc.bpf.o")
-echo "  OK: built tc example"
-
-SOCKFILTER_DIR="${REPO_ROOT}/examples/sockfilter"
-(cd "${SOCKFILTER_DIR}" && "${BIN}" build ./bpf) >> "${LOG_DIR}/pipeline.log" 2>&1
-cp "${SOCKFILTER_DIR}/build/sockfilter.bpf.o" "${BUILD_DIR}/sockfilter.bpf.o"
-(cd "${SOCKFILTER_DIR}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/sockfilter" ./cmd/sockfilter)
-CHECKS+=("sockfilter:${BUILD_DIR}/sockfilter:${BUILD_DIR}/sockfilter.bpf.o")
-echo "  OK: built sockfilter example"
-
-LSM_DIR="${REPO_ROOT}/examples/lsm"
-(cd "${LSM_DIR}" && "${BIN}" build ./bpf) >> "${LOG_DIR}/pipeline.log" 2>&1
-cp "${LSM_DIR}/build/lsm.bpf.o" "${BUILD_DIR}/lsm.bpf.o"
-(cd "${LSM_DIR}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/lsm" ./cmd/lsm)
-CHECKS+=("lsm:${BUILD_DIR}/lsm:${BUILD_DIR}/lsm.bpf.o")
-echo "  OK: built lsm example"
+for name in tc xdp sockfilter lsm; do
+  (cd "${REPO_ROOT}/examples/${name}" && "${BIN}" build ./bpf) >> "${LOG_DIR}/pipeline.log" 2>&1
+  cp "${REPO_ROOT}/examples/${name}/build/${name}.bpf.o" "${BUILD_DIR}/${name}.bpf.o"
+  (cd "${REPO_ROOT}/examples/${name}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/${name}" "./cmd/${name}")
+  CHECKS+=("${name}:${BUILD_DIR}/${name}:${BUILD_DIR}/${name}.bpf.o")
+  echo "  OK: built ${name} example"
+done
 
 # --- 3. Boot kernel and load program ----------------------------------------
 echo ""

@@ -19,7 +19,7 @@ else
   echo "[1/2] using tinybpf -> ${TINYBPF_BIN}"
 fi
 
-echo "[2/2] tinybpf build -> ${BUILD_DIR}/filter.bpf.o"
+echo "[2/2] tinybpf build -> ${BUILD_DIR}/xdp.bpf.o"
 (
   cd "${EXAMPLE_DIR}" && \
   "${TINYBPF_BIN}" build \
@@ -28,4 +28,4 @@ echo "[2/2] tinybpf build -> ${BUILD_DIR}/filter.bpf.o"
     ./bpf
 )
 
-echo "built object: ${BUILD_DIR}/filter.bpf.o"
+echo "built object: ${BUILD_DIR}/xdp.bpf.o"

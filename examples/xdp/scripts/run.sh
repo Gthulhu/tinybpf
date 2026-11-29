@@ -5,7 +5,11 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EXAMPLE_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
 if [[ "$(uname -s)" != "Linux" ]]; then
-  echo "xdp-filter requires Linux" >&2
+  echo "xdp requires Linux" >&2
+  exit 1
+fi
+if [[ $# -lt 1 ]]; then
+  echo "usage: $0 <interface>" >&2
   exit 1
 fi
 
@@ -16,13 +20,5 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 1
 fi
 
-IFACE="${IFACE:-lo}"
-BLOCK_IP="${BLOCK_IP:-}"
-
-ARGS=(--object ./build/filter.bpf.o --iface "${IFACE}")
-if [[ -n "${BLOCK_IP}" ]]; then
-  ARGS+=(--block "${BLOCK_IP}")
-fi
-
 cd "${EXAMPLE_DIR}"
-go run ./cmd/loader "${ARGS[@]}"
+go run ./cmd/xdp --object ./build/xdp.bpf.o "$@"

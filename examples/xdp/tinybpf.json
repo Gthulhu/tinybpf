@@ -1,0 +1,8 @@
+{
+  "build": {
+    "output": "build/xdp.bpf.o",
+    "programs": {
+      "xdp_prog_func": "xdp"
+    }
+  }
+}

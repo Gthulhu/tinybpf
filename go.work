@@ -14,5 +14,5 @@ use (
 	./examples/tc
 	./examples/tracepoint-connect
 	./examples/uprobe
-	./examples/xdp-filter
+	./examples/xdp
 )
