@@ -147,11 +147,19 @@ fi
 
 # Capture vng's exit code without letting set -e abort before the summary.
 # --verbose keeps the guest console in the log so boot failures are diagnosable.
+# vng downloads the kernel from kernel.ubuntu.com; a network error there is retried, not reported as a test failure.
 set +e
-vng --verbose --run "${RESOLVED_KERNEL}" -- \
-  bash "${SCRIPT_DIR}/inner-test.sh" "${OBJ}" "${BPFTOOL}" "${TRACER}" "${CHECKS[@]}" \
-  > "${LOG_DIR}/vng.log" 2>&1
-VNG_RC=$?
+for attempt in 1 2 3; do
+  vng --verbose --run "${RESOLVED_KERNEL}" -- \
+    bash "${SCRIPT_DIR}/inner-test.sh" "${OBJ}" "${BPFTOOL}" "${TRACER}" "${CHECKS[@]}" \
+    > "${LOG_DIR}/vng.log" 2>&1
+  VNG_RC=$?
+  if [[ ${VNG_RC} -eq 0 ]] || ! grep -q "requests.exceptions.ConnectionError" "${LOG_DIR}/vng.log"; then
+    break
+  fi
+  echo "  kernel download failed (attempt ${attempt}); retrying"
+  sleep $((attempt * 10))
+done
 set -e
 grep -E '^  guest:|^    guest-event:|^[0-9]+: |^libbpf:|^\s+(loaded_at|xlated|btf_id)' "${LOG_DIR}/vng.log" || true
 
