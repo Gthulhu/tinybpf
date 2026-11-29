@@ -17,8 +17,8 @@ deprecation periods or backports.
 - **LLVM:** from the major version TinyGo bundles through the newest stable
   release. LLVM older than TinyGo's bundled version cannot read its IR.
 - **Kernels:** every [kernel.org](https://kernel.org/category/releases.html)
-  longterm series that is not end-of-life, plus the kernel GitHub's runners
-  boot.
+  longterm and stable series that is not end-of-life, plus the kernel GitHub's
+  runners boot.
 - **Loaders:** current cilium/ebpf, libbpf, and bpftool. Objects tinybpf
   produces must load with all three.
 - **tinybpf itself:** 0.x. The CLI, config schema, Go API, and generated code
@@ -65,9 +65,10 @@ if system LLVM is older. The full allowed-tool basename list lives in
 
 ## Kernels
 
-The weekly `kernel-matrix` job reads the longterm series from kernel.org on
-each run (5.10, 5.15, 6.1, 6.6, 6.12, and 6.18 as of November 2026), boots the
-newest point release of each, and runs the `bootstrap` example: it loads the
+The weekly `kernel-matrix` job reads the longterm and stable series from
+kernel.org on each run (longterm 5.10, 5.15, 6.1, 6.6, 6.12, and 6.18 and
+stable 7.2 and 7.3 as of November 2026), boots the newest point release of
+each, and runs the `bootstrap` example: it loads the
 programs and checks that the pid, parent pid, filename, and exit code they read
 through CO-RE match processes with known values. It also runs the `kprobe` and
 `fentry` examples, which must report the pid, filename, and result of a known

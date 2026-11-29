@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       kernels:
-        description: 'JSON list of kernels to test instead of the kernel.org longterm list; series like "5.10" resolve to their newest point release'
+        description: 'JSON list of kernels to test instead of the kernel.org longterm and stable series; series like "5.10" resolve to their newest point release'
         required: false
         default: ""
   schedule:
@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Per the support policy, test every kernel.org longterm series that is not
-  # end-of-life, so the list follows kernel.org without manual edits. Each
+  # Per the support policy, test every kernel.org longterm and stable series
+  # that is not end-of-life, so the list follows kernel.org without manual edits. Each
   # series resolves to its newest point release with an Ubuntu mainline build
   # (what virtme-ng downloads): a bare "v5.10" would boot 5.10.0, the original
   # release without years of stable fixes.
@@ -42,7 +42,7 @@ jobs:
           else:
               rel = json.loads(fetch("https://www.kernel.org/releases.json"))["releases"]
               series = [".".join(r["version"].split(".")[:2])
-                        for r in rel if r["moniker"] == "longterm" and not r["iseol"]]
+                        for r in rel if r["moniker"] in ("longterm", "stable") and not r["iseol"]]
 
           listing = fetch("https://kernel.ubuntu.com/mainline/")
           kernels = []

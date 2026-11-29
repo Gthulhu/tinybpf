@@ -15,7 +15,7 @@
 #   TINYBPF_BIN  Path to a pre-built tinybpf binary (skips rebuild).
 #
 # Any Ubuntu mainline build virtme-ng can fetch (e.g. 6.12.119; a bare 6.12 boots 6.12.0).
-# CI runs the newest point release of every kernel.org longterm series.
+# CI runs the newest point release of every kernel.org longterm and stable series.
 # Requires: virtme-ng, qemu-system-x86_64, Go, TinyGo, LLVM tools
 set -euo pipefail
 
