@@ -142,6 +142,12 @@ See [Toolchain Install](docs/getting-started.md) for details.
 |---------|-----------|---------------------|
 | [lsm](examples/lsm/) | LSM | Port of libbpf-bootstrap's lsm: deny bpf(), earlier programs' verdict, program chosen per kernel |
 
+### Scheduling
+
+| Example | Hook type | What it demonstrates |
+|---------|-----------|---------------------|
+| [sched_ext](examples/sched_ext/) | struct_ops | Port of cilium/ebpf's sched_ext: a struct_ops map declared with `bpf.StructOps` and attached through a link, an object with no programs |
+
 ### Kfuncs
 
 | Example | Hook type | What it demonstrates |

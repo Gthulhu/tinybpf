@@ -31,6 +31,10 @@
 #                                     datagram between known loopback ports
 #   lsm:<binary>:<object>             with the lsm example running, bpf() must
 #                                     fail with EPERM, and work after it exits
+#   sched_ext:<binary>:<object>       where the kernel has sched_ext, the
+#                                     example's scheduler must be enabled while
+#                                     it runs and disabled after; elsewhere it
+#                                     must report that the kernel lacks it
 set -euo pipefail
 
 if [[ "${1:-}" == "--args-file" ]]; then
@@ -318,6 +322,39 @@ check_lsm() {
   check "${errnos}" "^after exiting: (0|2)$" "lsm: bpf() works after it exits"
 }
 
+# check_sched_ext runs the sched_ext example (binary:object). Where the kernel has sched_ext (6.12+), its scheduler
+# must be enabled, by name, while it runs and disabled after; elsewhere it must fail to find the kernel's struct
+# sched_ext_ops.
+check_sched_ext() {
+  local bin="${1%%:*}" obj="${1#*:}" log result scx=/sys/kernel/sched_ext
+  log="$(mktemp)"
+  result="$(mktemp)"
+  if [[ ! -r "${scx}/state" ]]; then
+    "${bin}" --object "${obj}" > "${log}" 2>&1 || true
+    check "${log}" "bpf_struct_ops_sched_ext_ops\" doesn't exist in kernel" "sched_ext: reports that the kernel has no sched_ext"
+    return
+  fi
+  "${bin}" --object "${obj}" > "${log}" 2>&1 &
+  local bin_pid=$!
+  for _ in $(seq 1 100); do
+    [[ "$(cat "${scx}/state")" == "enabled" ]] && break
+    kill -0 "${bin_pid}" 2>/dev/null || break
+    sleep 0.1
+  done
+  echo "while running: $(cat "${scx}/state") $(cat "${scx}/root/ops" 2>/dev/null)" >> "${result}"
+  kill "${bin_pid}" 2>/dev/null || true
+  wait "${bin_pid}" 2>/dev/null || true
+  for _ in $(seq 1 50); do
+    [[ "$(cat "${scx}/state")" == "disabled" ]] && break
+    sleep 0.1
+  done
+  echo "after exiting: $(cat "${scx}/state")" >> "${result}"
+  cat "${log}" >> "${result}"
+
+  check "${result}" "^while running: enabled minimal$" "sched_ext: the scheduler is enabled while it runs"
+  check "${result}" "^after exiting: disabled$" "sched_ext: the scheduler is disabled after it exits"
+}
+
 # bpf_errno prints the errno of a bpf(BPF_PROG_GET_NEXT_ID) call, or 0 when it succeeds.
 bpf_errno() {
   python3 -c 'import ctypes, platform
@@ -358,6 +395,7 @@ for spec in "${CHECKS[@]}"; do
     cgroup_skb) check_cgroup_skb "${spec#*:}" ;;
     sockfilter) check_sockfilter "${spec#*:}" ;;
     lsm) check_lsm "${spec#*:}" ;;
+    sched_ext) check_sched_ext "${spec#*:}" ;;
     *) echo "  guest: FAIL — unknown check ${spec}"; exit 1 ;;
   esac
 done

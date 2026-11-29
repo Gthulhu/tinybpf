@@ -11,6 +11,7 @@ use (
 	./examples/kprobe
 	./examples/lsm
 	./examples/profile
+	./examples/sched_ext
 	./examples/sockfilter
 	./examples/tc
 	./examples/minimal

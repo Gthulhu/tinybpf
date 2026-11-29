@@ -57,7 +57,22 @@ for dir in "${REPO_ROOT}"/examples/*/; do
     continue
   fi
 
-  if ! $BUILD_ONLY; then
+  if ! $BUILD_ONLY && readelf -SW "${obj}" | grep -q ' \.struct_ops\.link '; then
+    # A struct_ops object: bpftool registers its maps with the kernel through libbpf, loading any programs, and pins
+    # a link for each; removing the links unregisters them.
+    links="${bpffs}/tinybpf_${name}_links"
+    sudo rm -rf "${links}" && sudo mkdir -p "${links}"
+    if ! log=$(sudo bpftool struct_ops register "${obj}" "${links}" 2>&1); then
+      echo "  FAIL: kernel rejected ${name}"
+      echo "${log}"
+      failures+=("${name} (struct_ops register)")
+      sudo rm -rf "${links}"
+      endgroup
+      continue
+    fi
+    echo "${log}" | sed 's/^/    /'
+    sudo rm -rf "${links}"
+  elif ! $BUILD_ONLY; then
     pin="${bpffs}/tinybpf_${name}"
     sudo rm -f "${pin}" 2>/dev/null || true
     # bpftool infers the program type from the libbpf-style section name.
