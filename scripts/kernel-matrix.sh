@@ -6,8 +6,8 @@
 # real pid, parent pid, filename, and exit code of known processes. Also runs
 # the kprobe and fentry examples, which must report a known unlink, and the
 # profile example, which must sample and symbolize a busy Go function, and the
-# tc example, which must report a loopback ping, and the sockfilter example,
-# which must report a known UDP datagram.
+# tc example, which must report a loopback ping, the sockfilter example, which
+# must report a known UDP datagram, and the lsm example, which must deny bpf().
 #
 # Usage: sudo ./scripts/kernel-matrix.sh <kernel-version>
 #
@@ -80,7 +80,7 @@ fi
 
 # --- 2. Build CO-RE example -------------------------------------------------
 echo ""
-echo "[2/4] Building the bootstrap, kprobe, fentry, profile, tc, and sockfilter examples..."
+echo "[2/4] Building the bootstrap, kprobe, fentry, profile, tc, sockfilter, and lsm examples..."
 EXAMPLE_DIR="${REPO_ROOT}/examples/bootstrap"
 OBJ="${BUILD_DIR}/bootstrap.bpf.o"
 
@@ -122,6 +122,13 @@ cp "${SOCKFILTER_DIR}/build/sockfilter.bpf.o" "${BUILD_DIR}/sockfilter.bpf.o"
 CHECKS+=("sockfilter:${BUILD_DIR}/sockfilter:${BUILD_DIR}/sockfilter.bpf.o")
 echo "  OK: built sockfilter example"
 
+LSM_DIR="${REPO_ROOT}/examples/lsm"
+(cd "${LSM_DIR}" && "${BIN}" build ./bpf) >> "${LOG_DIR}/pipeline.log" 2>&1
+cp "${LSM_DIR}/build/lsm.bpf.o" "${BUILD_DIR}/lsm.bpf.o"
+(cd "${LSM_DIR}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/lsm" ./cmd/lsm)
+CHECKS+=("lsm:${BUILD_DIR}/lsm:${BUILD_DIR}/lsm.bpf.o")
+echo "  OK: built lsm example"
+
 # --- 3. Boot kernel and load program ----------------------------------------
 echo ""
 echo "[3/4] Booting kernel ${KERNEL_VERSION} via virtme-ng..."
@@ -150,7 +157,8 @@ fi
 # vng downloads the kernel from kernel.ubuntu.com; a network error there is retried, not reported as a test failure.
 set +e
 for attempt in 1 2 3; do
-  vng --verbose --run "${RESOLVED_KERNEL}" -- \
+  # The BPF LSM is active only when the lsm= boot parameter lists it; the lsm example needs it.
+  vng --verbose --run "${RESOLVED_KERNEL}" --append "lsm=lockdown,capability,yama,bpf" -- \
     bash "${SCRIPT_DIR}/inner-test.sh" "${OBJ}" "${BPFTOOL}" "${TRACER}" "${CHECKS[@]}" \
     > "${LOG_DIR}/vng.log" 2>&1
   VNG_RC=$?

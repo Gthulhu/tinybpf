@@ -16,6 +16,8 @@
 #                                     length and TTL of a loopback ping
 #   sockfilter:<binary>:<object>      the sockfilter example must report a UDP
 #                                     datagram between known loopback ports
+#   lsm:<binary>:<object>             with the lsm example running, bpf() must
+#                                     fail with EPERM, and work after it exits
 set -euo pipefail
 
 OBJ="${1:?Usage: $0 <bpf-object> [bpftool-path] [tracer-path] [check ...]}"
@@ -169,6 +171,37 @@ s.sendto(b"tinybpf", ("127.0.0.1", 40002))'
   check "${log}" "^interface: lo.protocol: UDP.127\\.0\\.0\\.1:40001\\(src\\) -> 127\\.0\\.0\\.1:40002\\(dst\\)$" "sockfilter: a UDP datagram between loopback ports"
 }
 
+# check_lsm runs the lsm example (binary:object) and checks that bpf() fails with EPERM while it runs and works after.
+check_lsm() {
+  local bin="${1%%:*}" obj="${1#*:}" log errnos
+  log="$(mktemp)"
+  errnos="$(mktemp)"
+  "${bin}" --object "${obj}" > "${log}" 2>&1 &
+  local bin_pid=$!
+  for _ in $(seq 1 100); do
+    grep -q "Successfully started" "${log}" && break
+    kill -0 "${bin_pid}" 2>/dev/null || break
+    sleep 0.1
+  done
+  echo "while running: $(bpf_errno)" >> "${errnos}"
+  kill "${bin_pid}" 2>/dev/null || true
+  wait "${bin_pid}" 2>/dev/null || true
+  echo "after exiting: $(bpf_errno)" >> "${errnos}"
+  cat "${log}" >> "${errnos}"
+
+  check "${errnos}" "^while running: 1$" "lsm: bpf() fails with EPERM while it runs"
+  check "${errnos}" "^after exiting: (0|2)$" "lsm: bpf() works after it exits"
+}
+
+# bpf_errno prints the errno of a bpf(BPF_PROG_GET_NEXT_ID) call, or 0 when it succeeds.
+bpf_errno() {
+  python3 -c 'import ctypes, platform
+nr = {"x86_64": 321, "aarch64": 280}[platform.machine()]
+libc = ctypes.CDLL(None, use_errno=True)
+attr = ctypes.create_string_buffer(128)
+print(0 if libc.syscall(nr, 11, attr, 128) >= 0 else ctypes.get_errno())'
+}
+
 # check fails the test unless the file matches the pattern.
 check() {
   if grep -Eq "$2" "$1"; then
@@ -195,6 +228,7 @@ for spec in "${CHECKS[@]}"; do
     profile) check_profile "${spec#*:}" ;;
     tc) check_tc "${spec#*:}" ;;
     sockfilter) check_sockfilter "${spec#*:}" ;;
+    lsm) check_lsm "${spec#*:}" ;;
     *) echo "  guest: FAIL — unknown check ${spec}"; exit 1 ;;
   esac
 done

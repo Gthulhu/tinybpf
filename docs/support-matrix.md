@@ -73,9 +73,10 @@ through CO-RE match processes with known values. It also runs the `kprobe` and
 `fentry` examples, which must report the pid, filename, and result of a known
 unlink, the `profile` example, which must sample a busy Go program and
 symbolize its function, the `tc` example, which must report a loopback ping,
-and the `sockfilter` example, which must report a known UDP datagram. The
-other examples are verifier-loaded only on the GitHub runner's kernel, so
-per-kernel coverage beyond these six is untested.
+the `sockfilter` example, which must report a known UDP datagram, and the
+`lsm` example, which must deny `bpf()` (the guest boots with the BPF LSM
+active). The other examples are verifier-loaded only on the GitHub runner's
+kernel, so per-kernel coverage beyond these seven is untested.
 
 CO-RE requires `CONFIG_DEBUG_INFO_BTF=y` (default on most distros since 5.4).
 The same kernel-BTF requirement applies to kfuncs -- see the
