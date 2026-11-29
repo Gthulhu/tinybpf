@@ -71,18 +71,31 @@ func assignDataSectionsModule(m *ir.Module) {
 	}
 }
 
-// classifyGlobalSectionFromAST returns the ELF section name for a global based on its linkage.
+// classifyGlobalSectionFromAST returns the ELF section name for a global based on its linkage and initializer, as
+// llc places globals without a section: constants in .rodata, then zero-initialized globals, such as TinyGo's
+// `global i32 0` for a Go variable without a value, in .bss, and the rest in .data.
 func classifyGlobalSectionFromAST(g *ir.Global) string {
-	if g.Initializer == "zeroinitializer" {
-		return ".bss"
-	}
 	if strings.Contains(g.Linkage, "constant") {
 		return ".rodata"
+	}
+	if isZeroInitializer(g.Initializer) {
+		return ".bss"
 	}
 	if strings.Contains(g.Linkage, "global") || g.Initializer != "" {
 		return ".data"
 	}
 	return ""
+}
+
+// zeroInitializers are the initializers of a zero value of a scalar type, or of any type.
+var zeroInitializers = map[string]bool{
+	"zeroinitializer": true, "0": true, "null": true, "false": true, "undef": true, "poison": true,
+	"0.0": true, "0.000000e+00": true,
+}
+
+// isZeroInitializer reports whether a global's initializer is a zero value, which llc places in .bss.
+func isZeroInitializer(init string) bool {
+	return zeroInitializers[strings.TrimSpace(init)]
 }
 
 // assignProgramSectionsModule adds ELF section attributes to function definitions and map globals.

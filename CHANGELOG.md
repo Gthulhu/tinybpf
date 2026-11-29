@@ -26,6 +26,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - `execsnoop` example, a port of libbpf-tools execsnoop: paired execve tracepoints, per-pid state in a hash map, argv capture, a CO-RE parent pid read, and in-kernel filters set by the loader. A CI smoke test checks the reported pid, parent pid, and argv, and the in-kernel uid filter
 
 ### Changed
+- Package-level variables without a value, such as a loader-set `var myPid int32`, go in `.bss` rather than `.data`, where clang puts C's `int my_pid = 0;`: zero-valued globals are placed as llc places them, and constants go in `.rodata` even when zero
 - The support policy covers kernel.org's stable kernels as well as its longterm ones, and the kernel matrix tests both, so changes in new kernels show up when they ship rather than when GitHub's runners move to them
 - ELF validation, which runs at the end of every build and in `tinybpf verify`, checks every name in `.BTF` against the BTF name rules of every supported kernel (no dots before Linux 6.4, at most 127 bytes before 6.1), so an object the kernel would reject at load fails the build instead. bpftool and libbpf drop BTF the kernel rejects with a warning, so loading with them did not catch it; cilium/ebpf fails
 
