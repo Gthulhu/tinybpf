@@ -14,6 +14,8 @@
 #                                     command and symbolize its busy function
 #   tc:<binary>:<object>              the tc example must report the total
 #                                     length and TTL of a loopback ping
+#   sockfilter:<binary>:<object>      the sockfilter example must report a UDP
+#                                     datagram between known loopback ports
 set -euo pipefail
 
 OBJ="${1:?Usage: $0 <bpf-object> [bpftool-path] [tracer-path] [check ...]}"
@@ -144,6 +146,29 @@ check_tc() {
   check "${trace}" "Got IP packet: tot_len: 84, ttl: 64$" "tc: total length and TTL of a loopback ping"
 }
 
+# check_sockfilter runs the sockfilter example (binary:object) and checks its report of a UDP datagram between known
+# loopback ports.
+check_sockfilter() {
+  local bin="${1%%:*}" obj="${1#*:}" log
+  log="$(mktemp)"
+  ip link set dev lo up 2>/dev/null || true
+  "${bin}" --object "${obj}" -i lo > "${log}" 2>&1 &
+  local bin_pid=$!
+  for _ in $(seq 1 50); do
+    kill -0 "${bin_pid}" 2>/dev/null || break
+    python3 -c 'import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.bind(("127.0.0.1", 40001))
+s.sendto(b"tinybpf", ("127.0.0.1", 40002))'
+    grep -q "UDP.127.0.0.1:40001(src) -> 127.0.0.1:40002(dst)" "${log}" && break
+    sleep 0.1
+  done
+  kill "${bin_pid}" 2>/dev/null || true
+  wait "${bin_pid}" 2>/dev/null || true
+
+  check "${log}" "^interface: lo.protocol: UDP.127\\.0\\.0\\.1:40001\\(src\\) -> 127\\.0\\.0\\.1:40002\\(dst\\)$" "sockfilter: a UDP datagram between loopback ports"
+}
+
 # check fails the test unless the file matches the pattern.
 check() {
   if grep -Eq "$2" "$1"; then
@@ -169,6 +194,7 @@ for spec in "${CHECKS[@]}"; do
     unlink) check_unlink_tracer "${spec#*:}" ;;
     profile) check_profile "${spec#*:}" ;;
     tc) check_tc "${spec#*:}" ;;
+    sockfilter) check_sockfilter "${spec#*:}" ;;
     *) echo "  guest: FAIL — unknown check ${spec}"; exit 1 ;;
   esac
 done

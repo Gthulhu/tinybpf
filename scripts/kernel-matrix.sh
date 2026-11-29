@@ -6,7 +6,8 @@
 # real pid, parent pid, filename, and exit code of known processes. Also runs
 # the kprobe and fentry examples, which must report a known unlink, and the
 # profile example, which must sample and symbolize a busy Go function, and the
-# tc example, which must report a loopback ping.
+# tc example, which must report a loopback ping, and the sockfilter example,
+# which must report a known UDP datagram.
 #
 # Usage: sudo ./scripts/kernel-matrix.sh <kernel-version>
 #
@@ -79,7 +80,7 @@ fi
 
 # --- 2. Build CO-RE example -------------------------------------------------
 echo ""
-echo "[2/4] Building the bootstrap, kprobe, fentry, profile, and tc examples..."
+echo "[2/4] Building the bootstrap, kprobe, fentry, profile, tc, and sockfilter examples..."
 EXAMPLE_DIR="${REPO_ROOT}/examples/bootstrap"
 OBJ="${BUILD_DIR}/bootstrap.bpf.o"
 
@@ -113,6 +114,13 @@ cp "${TC_DIR}/build/tc.bpf.o" "${BUILD_DIR}/tc.bpf.o"
 (cd "${TC_DIR}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/tc" ./cmd/tc)
 CHECKS+=("tc:${BUILD_DIR}/tc:${BUILD_DIR}/tc.bpf.o")
 echo "  OK: built tc example"
+
+SOCKFILTER_DIR="${REPO_ROOT}/examples/sockfilter"
+(cd "${SOCKFILTER_DIR}" && "${BIN}" build ./bpf) >> "${LOG_DIR}/pipeline.log" 2>&1
+cp "${SOCKFILTER_DIR}/build/sockfilter.bpf.o" "${BUILD_DIR}/sockfilter.bpf.o"
+(cd "${SOCKFILTER_DIR}" && CGO_ENABLED=0 go build -o "${BUILD_DIR}/sockfilter" ./cmd/sockfilter)
+CHECKS+=("sockfilter:${BUILD_DIR}/sockfilter:${BUILD_DIR}/sockfilter.bpf.o")
+echo "  OK: built sockfilter example"
 
 # --- 3. Boot kernel and load program ----------------------------------------
 echo ""
