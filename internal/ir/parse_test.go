@@ -1240,6 +1240,14 @@ func TestExtractDefineRetType(t *testing.T) {
 		{"linkonce_odr", "define linkonce_odr i32 @f() {", "i32"},
 		{"weak_odr", "define weak_odr void @f() {", "void"},
 		{"available_externally", "define available_externally i64 @f() {", "i64"},
+		{"named struct", "define internal %main.event @main.newEvent(ptr %m) {", "%main.event"},
+		{"literal struct", "define internal noundef { i32, i1 } @f(ptr %c) {", "{ i32, i1 }"},
+		{"nested struct", "define internal { ptr, { i64, i64 } } @f() {", "{ ptr, { i64, i64 } }"},
+		{"packed struct", "define <{ i8, i32 }> @f() {", "<{ i8, i32 }>"},
+		{"array", "define [2 x i64] @f() {", "[2 x i64]"},
+		{"calling convention", "define internal fastcc i64 @f() {", "i64"},
+		{"align", "define internal align 8 ptr @f() {", "ptr"},
+		{"attributes with arguments", "define dereferenceable(16) range(i32 0, 5) i32 @f() {", "i32"},
 	}
 
 	for _, tt := range tests {

@@ -162,6 +162,9 @@ func leadingWhitespace(line string) string {
 
 // defaultRetForType returns a ret instruction for the given LLVM return type.
 func defaultRetForType(retType string) string {
+	if isAggregateType(retType) {
+		return "ret " + retType + " zeroinitializer"
+	}
 	switch retType {
 	case "", "void":
 		return "ret void"

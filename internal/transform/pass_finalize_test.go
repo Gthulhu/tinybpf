@@ -631,6 +631,20 @@ func TestRewriteUnreachableModule(t *testing.T) {
 			wantDiag: true,
 		},
 		{
+			name:     "aggregate return replaces unreachable",
+			retType:  "{ i32, i1 }",
+			body:     "entry:\n  unreachable",
+			wantRet:  "ret { i32, i1 } zeroinitializer",
+			wantDiag: true,
+		},
+		{
+			name:     "named struct return replaces unreachable",
+			retType:  "%main.event",
+			body:     "entry:\n  unreachable",
+			wantRet:  "ret %main.event zeroinitializer",
+			wantDiag: true,
+		},
+		{
 			name:     "no unreachable is no-op",
 			retType:  "i32",
 			body:     "entry:\n  ret i32 0",

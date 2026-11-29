@@ -569,19 +569,57 @@ func extractDefineRetType(line string) string {
 	if atIdx < 0 {
 		return ""
 	}
-	before := strings.TrimSpace(line[len("define "):atIdx])
-	tokens := strings.Fields(before)
-	for _, t := range tokens {
-		switch t {
-		case "noundef", "internal", "hidden", "external", "private",
-			"linkonce_odr", "weak_odr", "available_externally",
-			"dso_local", "local_unnamed_addr":
-			continue
-		default:
-			return t
+	rest := strings.TrimSpace(line[len("define "):atIdx])
+	for rest != "" {
+		tok := rest[:balancedEnd(rest, 0, ' ')]
+		name, _, _ := strings.Cut(tok, "(")
+		if !definePrefixes[name] {
+			break
+		}
+		rest = strings.TrimSpace(rest[len(tok):])
+		if name == "align" || name == "cc" {
+			_, rest, _ = strings.Cut(rest, " ")
+			rest = strings.TrimSpace(rest)
 		}
 	}
-	return ""
+	if rest == "" {
+		return ""
+	}
+	if strings.ContainsRune("{[<", rune(rest[0])) {
+		return rest[:balancedEnd(rest, 0, 0)]
+	}
+	return strings.Fields(rest)[0]
+}
+
+// definePrefixes are the keywords and return attributes that can come before a define's return type.
+var definePrefixes = map[string]bool{
+	"private": true, "internal": true, "available_externally": true, "linkonce": true, "weak": true, "common": true,
+	"appending": true, "extern_weak": true, "linkonce_odr": true, "weak_odr": true, "external": true,
+	"dso_local": true, "dso_preemptable": true, "default": true, "hidden": true, "protected": true,
+	"dllimport": true, "dllexport": true, "local_unnamed_addr": true,
+	"ccc": true, "fastcc": true, "coldcc": true, "cc": true,
+	"noundef": true, "zeroext": true, "signext": true, "inreg": true, "noalias": true, "nonnull": true,
+	"dereferenceable": true, "dereferenceable_or_null": true, "align": true, "range": true, "nofpclass": true,
+}
+
+// balancedEnd returns the end of the text in s that starts at i and runs to stop (or the end of s) outside any
+// brackets, or, with stop 0, to the end of the bracketed group that starts at i.
+func balancedEnd(s string, i int, stop byte) int {
+	depth := 0
+	for j := i; j < len(s); j++ {
+		switch c := s[j]; {
+		case c == '(' || c == '[' || c == '{' || c == '<':
+			depth++
+		case c == ')' || c == ']' || c == '}' || c == '>':
+			depth--
+			if depth == 0 && stop == 0 {
+				return j + 1
+			}
+		case c == stop && depth == 0:
+			return j
+		}
+	}
+	return len(s)
 }
 
 // findCloseParen returns the index of the closing ')' matching s[openIdx], or -1.
