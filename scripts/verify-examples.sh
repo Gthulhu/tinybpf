@@ -36,13 +36,23 @@ if ! $BUILD_ONLY && ! mountpoint -q "${bpffs}"; then
 fi
 
 passed=0
+skipped=()
 failures=()
 
 for dir in "${REPO_ROOT}"/examples/*/; do
   name="$(basename "$dir")"
   group "${name}"
 
-  if ! "${dir}scripts/build.sh"; then
+  "${dir}scripts/build.sh"
+  status=$?
+  if (( status == 77 )); then
+    # The example cannot be built on this host, such as one that needs a sched_ext kernel's BTF.
+    echo "  SKIP: ${name}"
+    skipped+=("${name}")
+    endgroup
+    continue
+  fi
+  if (( status != 0 )); then
     echo "  FAIL: build"
     failures+=("${name} (build)")
     endgroup
@@ -57,7 +67,15 @@ for dir in "${REPO_ROOT}"/examples/*/; do
     continue
   fi
 
-  if ! $BUILD_ONLY && readelf -SW "${obj}" | grep -q ' \.struct_ops\.link '; then
+  if ! $BUILD_ONLY && [[ -x "${dir}scripts/verify.sh" ]]; then
+    # The example checks its object itself, such as one that only runs with its own userspace.
+    if ! "${dir}scripts/verify.sh"; then
+      echo "  FAIL: ${name}'s verify.sh"
+      failures+=("${name} (verify)")
+      endgroup
+      continue
+    fi
+  elif ! $BUILD_ONLY && readelf -SW "${obj}" | grep -q ' \.struct_ops\.link '; then
     # A struct_ops object: bpftool registers its maps with the kernel through libbpf, loading any programs, and pins
     # a link for each; removing the links unregisters them.
     links="${bpffs}/tinybpf_${name}_links"
@@ -96,7 +114,7 @@ echo ""
 echo "============================================="
 mode="built, validated, and verifier-loaded"
 $BUILD_ONLY && mode="built and validated"
-echo " ${passed} examples ${mode}; ${#failures[@]} failed"
+echo " ${passed} examples ${mode}; ${#skipped[@]} skipped; ${#failures[@]} failed"
 echo " Host: $(uname -sr) $(uname -m)"
 echo "============================================="
 if (( ${#failures[@]} > 0 )); then
