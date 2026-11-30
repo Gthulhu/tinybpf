@@ -524,6 +524,35 @@ kfunc that the kernel BTF the object is built with lacks is declared from its
 Go parameter and result types; a loader treats it as missing on a kernel whose
 prototype differs.
 
+### Kernel variables
+
+A `//go:extern` directive declares a variable the loader resolves against the kernel, as C's `__kconfig` and
+`__ksym` externs are. One named `CONFIG_` or `LINUX_` is a Kconfig option, which reads as its value and 0 when the
+kernel lacks it; any other is a variable of the kernel's, such as a per-CPU one whose address `bpf.PerCPUPtr` takes,
+whose address is nil when the kernel lacks it, which `bpf.KsymExists` checks:
+
+```go
+//go:extern CONFIG_PREEMPT_RCU
+var CONFIG_PREEMPT_RCU bool
+
+//go:extern sd_llc_id
+var sd_llc_id int32 // DECLARE_PER_CPU(int, sd_llc_id)
+
+func llcID(cpu uint32) int32 {
+    if !bpf.KsymExists(&sd_llc_id) {
+        return -2 // -ENOENT
+    }
+    p := bpf.PerCPUPtr(unsafe.Pointer(&sd_llc_id), cpu)
+    if p == nil {
+        return -22 // -EINVAL
+    }
+    return *(*int32)(p)
+}
+```
+
+Each is weak, as C's `__weak`, and declared as a bool, an integer, or an array of bytes. libbpf loads both kinds;
+cilium/ebpf v0.22 loads neither weak Kconfig options nor typed kernel variables.
+
 ### Build requirements for kfuncs
 
 - **No flag needed.** `llc` emits `.BTF` from TinyGo's debug info, but TinyGo

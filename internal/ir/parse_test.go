@@ -729,6 +729,18 @@ func TestParseGlobalBody(t *testing.T) {
 			wantInit:    "",
 		},
 		{
+			name:        "external declaration",
+			input:       "external global i1, align 1",
+			wantLinkage: "external global",
+			wantType:    "i1",
+		},
+		{
+			name:        "weak external declaration of a struct",
+			input:       `extern_weak global { i32, i64 }, section ".ksyms", align 8`,
+			wantLinkage: "extern_weak global",
+			wantType:    "{ i32, i64 }",
+		},
+		{
 			name:        "zeroinitializer before type",
 			input:       "global zeroinitializer",
 			wantLinkage: "global",

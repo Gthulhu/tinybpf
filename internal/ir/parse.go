@@ -197,6 +197,11 @@ func parseGlobal(line, trimmed string) *Global {
 func parseGlobalBody(rest string) (linkage, typeName, init string) {
 	linkage, rest = consumeLinkage(rest)
 
+	// A declaration of a global defined elsewhere, such as a //go:extern variable, has a type and no initializer.
+	if strings.HasPrefix(linkage, "external ") || strings.HasPrefix(linkage, "extern_weak ") {
+		return linkage, strings.TrimSpace(rest[:topLevelComma(rest)]), ""
+	}
+
 	if strings.HasPrefix(rest, "zeroinitializer") {
 		return linkage, "", "zeroinitializer"
 	}
@@ -239,7 +244,8 @@ func parseGlobalBody(rest string) (linkage, typeName, init string) {
 
 // linkageQualifiers are tokens that may appear before "global" or "constant" in a linkage prefix.
 var linkageQualifiers = map[string]bool{
-	"private": true, "internal": true, "external": true,
+	"extern_weak": true,
+	"private":     true, "internal": true, "external": true,
 	"linkonce_odr": true, "weak_odr": true, "available_externally": true,
 	"unnamed_addr": true, "local_unnamed_addr": true,
 }
@@ -760,4 +766,22 @@ func splitStructFields(body string) []string {
 		fields = append(fields, f)
 	}
 	return fields
+}
+
+// topLevelComma returns the index of the first comma of s outside brackets, or len(s).
+func topLevelComma(s string) int {
+	depth := 0
+	for i := range len(s) {
+		switch s[i] {
+		case '{', '[', '<', '(':
+			depth++
+		case '}', ']', '>', ')':
+			depth--
+		case ',':
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return len(s)
 }
