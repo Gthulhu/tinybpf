@@ -81,7 +81,7 @@ func buildProgramSet(m *ir.Module, programNames []string) (map[string]bool, erro
 		}
 		// The struct-ops pass made the functions a struct_ops variable holds programs; the config does not list them.
 		for _, fn := range m.Functions {
-			if strings.HasPrefix(fn.Section, "struct_ops/") {
+			if strings.HasPrefix(fn.Section, "struct_ops/") || strings.HasPrefix(fn.Section, sleepableStructOpsSection+"/") {
 				programSet[fn.Name] = true
 			}
 		}

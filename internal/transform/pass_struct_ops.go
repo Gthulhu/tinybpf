@@ -14,6 +14,10 @@ import (
 // SEC(".struct_ops.link") places them; cilium/ebpf loads no other kind.
 const structOpsSection = ".struct_ops.link"
 
+// sleepableStructOpsSection is the section prefix of sleepable struct_ops programs, which may call kfuncs that sleep,
+// such as sched_ext's scx_bpf_create_dsq from ops.init.
+const sleepableStructOpsSection = "struct_ops.s"
+
 // structOpsCallee is the function a program's main calls to declare a struct_ops map.
 var structOpsCallee = ir.QuoteIdent(bpfPackage + ".StructOps")
 
@@ -208,7 +212,9 @@ func isFuncFree(members []*ir.MetadataNode, metaByID map[int]*ir.MetadataNode) b
 }
 
 // makeStructOpsProgram makes fn a struct_ops program, in section struct_ops/<name>, with the global linkage and the
-// one context argument of a BPF program, and returns its name: fn's without the main. prefix.
+// one context argument of a BPF program, and returns its name: fn's without the main. prefix. A function a
+// //go:section directive places in struct_ops.s, or in a section under it, is a sleepable program, in
+// struct_ops.s/<name>, as C's BPF_STRUCT_OPS_SLEEPABLE declares one.
 func makeStructOpsProgram(fn *ir.Function, metaByID map[int]*ir.MetadataNode) (string, error) {
 	name := strings.TrimPrefix(fn.Name, "main.")
 	if !reIdentifier.MatchString(name) {
@@ -235,7 +241,11 @@ func makeStructOpsProgram(fn *ir.Function, metaByID map[int]*ir.MetadataNode) (s
 		return "", fmt.Errorf("%s takes %d arguments; a struct_ops program takes its context", fn.Name, len(fn.ParamList()))
 	}
 	fn.Name = name
-	fn.Section = "struct_ops/" + name
+	if fn.Section == sleepableStructOpsSection || strings.HasPrefix(fn.Section, sleepableStructOpsSection+"/") {
+		fn.Section = sleepableStructOpsSection + "/" + name
+	} else {
+		fn.Section = "struct_ops/" + name
+	}
 	fn.Modified = true
 	if sp := subprogram(fn, metaByID); sp != nil {
 		sp.SetString("name", name)

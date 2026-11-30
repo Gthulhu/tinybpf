@@ -420,6 +420,17 @@ var countingSched = bpfCoreSchedExtOps{Running: countRunning, Name: [128]byte{'c
 
 tinybpf makes each function a struct_ops program, in section `struct_ops/<name>` with the `main.` prefix dropped, and the member a pointer to it, as a C variable holds `.running = (void *)count_running`. The loader loads the program for the operation of the member's name. Its context holds the operation's arguments as an fentry program's does, and it returns the operation's result, or 0 for an operation without one. See [`examples/sched_ext_counter`](../examples/sched_ext_counter/).
 
+An operation that may sleep, such as sched_ext's `init`, which creates dispatch queues with
+`scx_bpf_create_dsq`, is a sleepable program, as C's `BPF_STRUCT_OPS_SLEEPABLE` declares one. Place its function in
+`struct_ops.s` with a `//go:section` directive, and tinybpf puts it in section `struct_ops.s/<name>`:
+
+```go
+//go:section struct_ops.s
+func schedInit(ctx unsafe.Pointer) int32 {
+    return int32(bpfKfuncScxBpfCreateDsq(sharedDSQ, -1))
+}
+```
+
 ## kfuncs (kernel functions)
 
 Modern kernel extensions beyond the 211-helper set use **kfuncs** -- kernel functions resolved via BTF at load time. tinybpf provides basic kfunc support through a naming convention.
