@@ -25,6 +25,10 @@ bpf/                       For BPF programs: helpers, map definitions, register 
   mapdef.go                MapDef and the flag and action constants
   printk.go                Printk, the bpf_printk equivalent
   ptregs_<arch>.go         PtRegs for amd64 and arm64, with C and Go argument accessors
+  syscall.go               PtRegs.SyscallParm1-5, a system call's arguments in a syscall kprobe (bpf_tracing.h's BPF_KSYSCALL)
+  endian*.go               Htons, Ntohs, Htonl, and Ntohl (bpf_endian.h)
+  structops.go             StructOps, which declares a struct_ops map (C's SEC(".struct_ops.link"))
+  *_stub.go                Panicking bodies for standard Go builds (vet, gopls, and tests)
 
 config/                    Project config loading (tinybpf.json), validation, and merge
   config.go                Config struct, file parsing, field defaults
@@ -56,7 +60,7 @@ internal/
     normalize.go           Input normalization (.a expansion, .o bitcode extraction)
     progtype.go            BPF program type validation and section name mapping
     btf.go                 Kfunc BTF augmentation (resolves kfunc externs against kernel vmlinux BTF)
-    abort_scrub.go         Post-opt scrub of TinyGo abort/trap intrinsics from the codegen ELF
+    abort_scrub.go         Post-opt passes on the optimized IR: TinyGo abort and trap paths, unused atomic adds
 ```
 
 ### IR processing
@@ -71,11 +75,14 @@ internal/
     serialize.go           Serializes AST back to IR text (round-trip safe)
     testdata/              IR fixture files for parser/serializer tests
 
-  transform/               TinyGo IR -> BPF IR rewriting (8 passes)
-    transform.go           Transform interface and pipeline runner
+  transform/               TinyGo IR -> BPF IR rewriting (10 passes)
+    transform.go           Run, which parses the IR, runs the passes, and writes the result
     stages.go              Pass registration and sequencing
     pass_module_rewrite.go BPF target retarget and attribute stripping
+    pass_atomics.go        Atomics: system scope, loads and stores lowered to volatile, unused adds relaxed (post-opt)
+    pass_struct_ops.go     struct_ops maps and the Go functions in them, which become struct_ops programs
     pass_extract_programs.go Program filtering and runtime removal
+    pass_force_inline.go   Inlining of functions a BPF call can't express (aggregate return or parameter, >5 parameters)
     pass_replace_alloc.go  malloc -> alloca + memset rewrite
     pass_rewrite_helpers.go BPF helper inttoptr injection
     pass_core.go           CO-RE pass entry point and shared helpers

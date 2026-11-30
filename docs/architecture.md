@@ -8,7 +8,7 @@
 graph TD
     A[".ll / .bc / .o / .a"] --> B["Normalize<br>expand archives, extract bitcode"]
     B --> C["llvm-link<br>merge into single IR module"]
-    C --> D["IR Transform<br>8-pass AST rewrite"]
+    C --> D["IR Transform<br>10-pass AST rewrite"]
     D --> E["opt<br>apply optimization pass pipeline"]
     E --> F["llc -march=bpf<br>BPF code generation"]
     F --> G{"--btf and no .BTF?"}
@@ -141,5 +141,5 @@ TinyGo-output drift the user needs to know about.
   inputs; ELF validation runs against that final mutated output.
 - **Inspectable intermediates.** `--keep-temp`, `--tmpdir`, and `--dump-ir`
   preserve every stage output plus a numbered dump after each transform pass.
-- **Enriched diagnostics.** Transform errors include IR line numbers and
-  source snippets around the failing line.
+- **Diagnostics.** Errors name the pipeline stage that failed, the command
+  and its stderr when an LLVM tool failed, and, where one applies, a hint.
