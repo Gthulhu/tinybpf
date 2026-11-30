@@ -31,6 +31,11 @@ type Request struct {
 	// EnableBTF injects BTF type information via pahole.
 	EnableBTF bool
 
+	// KernelBTF is the path of the kernel BTF, a raw BTF file such as /sys/kernel/btf/vmlinux or an ELF vmlinux
+	// with a .BTF section, that the object's kfunc declarations are copied from. Set it to build for a kernel
+	// other than the host's, such as one with sched_ext when the host's has none. Defaults to the host's BTF.
+	KernelBTF string
+
 	// ProgramType constrains section validation to a specific BPF program
 	// type (e.g. "kprobe", "xdp", "tracepoint").
 	ProgramType string

@@ -112,6 +112,7 @@ func requestToPipelineConfig(req Request, inputs []string) pipeline.Config {
 		Timeout:      req.Timeout,
 		TempDir:      req.TempDir,
 		EnableBTF:    req.EnableBTF,
+		KernelBTF:    req.KernelBTF,
 		Programs:     req.Programs,
 		Sections:     req.Sections,
 		Tools:        req.Toolchain.ToolOverrides,

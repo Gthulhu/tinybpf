@@ -20,6 +20,9 @@ func checkFullConfig(t *testing.T, cfg *Config) {
 	if cfg.Build.BTF == nil || !*cfg.Build.BTF {
 		t.Error("btf should be true")
 	}
+	if cfg.Build.KernelBTF != "btf/vmlinux" {
+		t.Errorf("kernel_btf = %q, want %q", cfg.Build.KernelBTF, "btf/vmlinux")
+	}
 	if cfg.Build.Timeout != "60s" {
 		t.Errorf("timeout = %q, want %q", cfg.Build.Timeout, "60s")
 	}
@@ -56,6 +59,7 @@ func TestLoad(t *testing.T) {
 					"cpu": "v2",
 					"opt_profile": "aggressive",
 					"btf": true,
+					"kernel_btf": "btf/vmlinux",
 					"timeout": "60s",
 					"programs": {"probe_connect": "kprobe/sys_connect"},
 					"custom_passes": ["inline", "dce"]

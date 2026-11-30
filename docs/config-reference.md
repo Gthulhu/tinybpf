@@ -45,6 +45,7 @@ All fields are optional.
 | CPU | `cpu` | string | `"v3"` | BPF CPU version for `llc -mcpu` |
 | Optimization profile | `opt_profile` | string | `"default"` | Named optimization profile |
 | BTF | `btf` | bool (optional) | `false` | Generate `.BTF` with `pahole` when `llc` did not emit one. Omit to inherit CLI default. |
+| Kernel BTF | `kernel_btf` | string | host's `/sys/kernel/btf/vmlinux` | Kernel BTF that kfunc declarations are copied from, a raw BTF file or a vmlinux ELF, to build for another kernel than the host's |
 | Cache | `cache` | bool (optional) | `true` | Enable content-addressed build cache. Omit to inherit CLI default. |
 | Timeout | `timeout` | string | `"30s"` | Per-stage timeout (Go duration format) |
 | Programs | `programs` | map[string]string | | Program function name to ELF section mapping |
@@ -140,6 +141,7 @@ CLI flags always override config file values. For each field, the config value i
 | `build.cpu` | `--cpu` | Flag wins if set |
 | `build.opt_profile` | `--opt-profile` | Flag wins if set |
 | `build.btf` | `--btf` | Flag wins if set |
+| `build.kernel_btf` | `--kernel-btf` | Flag wins if set |
 | `build.cache` | `--cache` | Flag wins if set |
 | `build.timeout` | `--timeout` | Flag wins if set |
 | `build.programs` | `--program` + `--section` | Flags win if set |

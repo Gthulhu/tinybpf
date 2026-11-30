@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/cilium/ebpf/btf"
+
 	"github.com/kyleseneker/tinybpf/internal/ir"
 )
 
@@ -19,6 +21,8 @@ type Options struct {
 	Verbose  bool
 	Stdout   io.Writer
 	DumpDir  string
+	// KernelBTF is the kernel BTF kfunc prototypes are copied from, or nil to declare kfuncs without them.
+	KernelBTF *btf.Spec
 }
 
 // Run reads a .ll file, applies all transformations, and writes the result.

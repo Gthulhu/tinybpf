@@ -276,6 +276,7 @@ func TestRegisterBuildFlags(t *testing.T) {
 		{"timeout", "30s"},
 		{"tmpdir", ""},
 		{"btf", "false"},
+		{"kernel-btf", ""},
 		{"dump-ir", "false"},
 		{"program-type", ""},
 		{"program", ""},

@@ -184,6 +184,7 @@ func registerBuildFlags(fs *flag.FlagSet, req *tinybpf.Request, programs, sectio
 	fs.DurationVar(&req.Timeout, "timeout", 30*time.Second, "Per-stage command timeout.")
 	fs.StringVar(&req.TempDir, "tmpdir", "", "Directory for intermediate artifacts (kept after run).")
 	fs.BoolVar(&req.EnableBTF, "btf", false, "Enable BTF injection via pahole.")
+	fs.StringVar(&req.KernelBTF, "kernel-btf", "", "Kernel BTF to copy kfunc declarations from (default: /sys/kernel/btf/vmlinux).")
 	fs.BoolVar(&req.DumpIR, "dump-ir", false, "Write intermediate IR after each transform stage for debugging.")
 	fs.BoolVar(&req.Cache, "cache", true, "Enable content-addressed build cache for intermediate artifacts.")
 	fs.StringVar(&req.ProgramType, "program-type", "", "BPF program type (e.g. kprobe, xdp, tracepoint). Auto-inferred from --section values when omitted.")
@@ -260,6 +261,9 @@ func applyBuildScalars(set map[string]bool, req *tinybpf.Request, fileReq *tinyb
 	}
 	if !set["btf"] && fileCfg.Build.BTF != nil {
 		req.EnableBTF = fileReq.EnableBTF
+	}
+	if !set["kernel-btf"] && fileReq.KernelBTF != "" {
+		req.KernelBTF = fileReq.KernelBTF
 	}
 	if !set["cache"] && fileCfg.Build.Cache != nil {
 		req.Cache = fileReq.Cache

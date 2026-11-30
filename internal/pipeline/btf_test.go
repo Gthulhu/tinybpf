@@ -14,6 +14,7 @@ import (
 
 	"github.com/kyleseneker/tinybpf/internal/llvm"
 	"github.com/kyleseneker/tinybpf/internal/testutil"
+	"github.com/kyleseneker/tinybpf/internal/transform"
 )
 
 func TestFakeELFsHaveNoExterns(t *testing.T) {
@@ -294,5 +295,72 @@ func TestInjectBTFKeepsLLCBTF(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "skipping pahole") {
 		t.Errorf("expected skip notice, got %q", stdout.String())
+	}
+}
+
+func TestBuildAugmentedBTFKfuncFlavor(t *testing.T) {
+	u64 := &btf.Int{Name: "unsigned long long", Size: 8}
+	kernel := specFrom(t, &btf.Func{Name: "scx_bpf_dsq_move_to_local", Linkage: btf.GlobalFunc, Type: &btf.FuncProto{
+		Return: &btf.Int{Name: "bool", Size: 1, Encoding: btf.Bool}, Params: []btf.FuncParam{{Name: "dsq_id", Type: u64}},
+	}})
+	b, added, err := buildAugmentedBTF(specFrom(t, progFunc), kernel, []string{"scx_bpf_dsq_move_to_local___v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if added != 1 {
+		t.Fatalf("added = %d, want 1", added)
+	}
+	if got := ksymsFuncs(t, b); got["scx_bpf_dsq_move_to_local___v1"] != btf.ExternFunc {
+		t.Errorf(".ksyms = %v, want the flavored name as an extern", got)
+	}
+}
+
+func TestKfuncEssentialName(t *testing.T) {
+	for in, want := range map[string]string{
+		"bpf_task_release":                  "bpf_task_release",
+		"scx_bpf_dsq_insert___v2":           "scx_bpf_dsq_insert",
+		"scx_bpf_dsq_insert___v2___compat":  "scx_bpf_dsq_insert___v2",
+		"scx_bpf_dsq_insert_vtime___compat": "scx_bpf_dsq_insert_vtime",
+		"___odd":                            "___odd",
+	} {
+		if got := transform.KfuncEssentialName(in); got != want {
+			t.Errorf("KfuncEssentialName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestLoadKernelBTFFromPath(t *testing.T) {
+	dir := t.TempDir()
+	b, err := btf.NewBuilder([]btf.Type{&btf.Func{Name: "scx_bpf_now", Linkage: btf.GlobalFunc,
+		Type: &btf.FuncProto{Return: &btf.Int{Name: "u64", Size: 8}}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := b.Marshal(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "vmlinux.btf")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	spec, err := loadKernelBTF(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fn *btf.Func
+	if err := spec.TypeByName("scx_bpf_now", &fn); err != nil {
+		t.Errorf("kernel BTF from %s lacks scx_bpf_now: %v", path, err)
+	}
+
+	bad := filepath.Join(dir, "bad.btf")
+	if err := os.WriteFile(bad, []byte("not btf"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadKernelBTF(bad, nil); err == nil || !strings.Contains(err.Error(), "--kernel-btf") {
+		t.Errorf("loadKernelBTF(%s) error = %v, want a --kernel-btf hint", bad, err)
+	}
+	if _, err := loadKernelBTF(filepath.Join(dir, "missing"), nil); err == nil {
+		t.Error("loadKernelBTF of a missing file: want an error")
 	}
 }

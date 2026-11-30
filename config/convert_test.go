@@ -20,6 +20,9 @@ func checkFullRequest(t *testing.T, req tinybpf.Request) {
 	if !req.EnableBTF {
 		t.Error("EnableBTF should be true")
 	}
+	if req.KernelBTF != "btf/vmlinux" {
+		t.Errorf("KernelBTF = %q", req.KernelBTF)
+	}
 	if req.Timeout.Seconds() != 45 {
 		t.Errorf("Timeout = %v", req.Timeout)
 	}
@@ -59,6 +62,7 @@ func TestToRequest(t *testing.T) {
 					CPU:          "v2",
 					OptProfile:   "aggressive",
 					BTF:          &trueVal,
+					KernelBTF:    "btf/vmlinux",
 					Timeout:      "45s",
 					Programs:     map[string]string{"handler": "kprobe/sys_connect", "prog2": ""},
 					CustomPasses: []string{"inline"},

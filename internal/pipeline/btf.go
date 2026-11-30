@@ -14,7 +14,9 @@ import (
 	"github.com/cilium/ebpf/btf"
 
 	"github.com/kyleseneker/tinybpf/diag"
+	"github.com/kyleseneker/tinybpf/internal/cache"
 	"github.com/kyleseneker/tinybpf/internal/llvm"
+	"github.com/kyleseneker/tinybpf/internal/transform"
 )
 
 // injectBTF runs pahole -J on the output object to embed BTF type information unless llc already emitted it.
@@ -54,7 +56,10 @@ func (rc *runContext) injectKfuncBTF() error {
 	if len(kfuncs) == 0 {
 		return nil
 	}
-	kernelSpec := loadKernelBTFOrSkip(rc.cfg.Stdout)
+	kernelSpec, err := rc.kernelBTF()
+	if err != nil {
+		return err
+	}
 	if kernelSpec == nil {
 		return nil
 	}
@@ -85,6 +90,46 @@ func (rc *runContext) injectKfuncBTF() error {
 			added, strings.Join(kfuncs, ", "))
 	}
 	return nil
+}
+
+// kernelBTF returns the kernel BTF of the build, loading it once: the one at cfg.KernelBTF, or the host's, or nil
+// when the host has none.
+func (rc *runContext) kernelBTF() (*btf.Spec, error) {
+	if !rc.kernelLoaded {
+		spec, err := loadKernelBTF(rc.cfg.KernelBTF, rc.cfg.Stdout)
+		if err != nil {
+			return nil, err
+		}
+		rc.kernelSpec, rc.kernelLoaded = spec, true
+	}
+	return rc.kernelSpec, nil
+}
+
+// kernelBTFFingerprint identifies the kernel BTF a build copies kfunc prototypes from, for the transform stage's
+// cache key: a hash of the file at path, or of the host's BTF without one, or "" when there is none.
+func kernelBTFFingerprint(path string) string {
+	if path == "" {
+		path = "/sys/kernel/btf/vmlinux"
+	}
+	sum, err := cache.HashFile(path)
+	if err != nil {
+		return ""
+	}
+	return sum
+}
+
+// loadKernelBTF returns the kernel BTF at path, which must load, or with no path the host's. It returns nil with a
+// diagnostic when the host cannot provide its BTF (e.g. building on macOS); callers skip kfunc injection then.
+func loadKernelBTF(path string, w io.Writer) (*btf.Spec, error) {
+	if path == "" {
+		return loadKernelBTFOrSkip(w), nil
+	}
+	spec, err := btf.LoadSpec(path)
+	if err != nil {
+		return nil, diag.Wrap(diag.StageBTF, fmt.Errorf("load kernel BTF %s: %w", path, err),
+			"pass --kernel-btf a raw BTF file, such as a copy of the target's /sys/kernel/btf/vmlinux, or a vmlinux ELF with a .BTF section")
+	}
+	return spec, nil
 }
 
 // loadKernelBTFOrSkip returns the kernel BTF spec, or nil with a diagnostic
@@ -179,15 +224,18 @@ func splitKsyms(progSpec *btf.Spec) ([]btf.Type, *ksymsSec, error) {
 	return existing, ksyms, nil
 }
 
-// externKfunc copies a kfunc's signature from kernel BTF as an extern FUNC.
+// externKfunc copies a kfunc's signature from kernel BTF as an extern FUNC named name. A name with a flavor, a
+// ___ suffix such as scx_bpf_dsq_insert___v2, copies the signature of the kfunc without it, as libbpf resolves the
+// extern against the kernel's kfunc of that name.
 func externKfunc(kernelSpec *btf.Spec, name string) (*btf.Func, error) {
 	var kernelFn *btf.Func
-	if err := kernelSpec.TypeByName(name, &kernelFn); err != nil {
+	if err := kernelSpec.TypeByName(transform.KfuncEssentialName(name), &kernelFn); err != nil {
 		return nil, diag.Wrap(diag.StageBTF, err,
-			fmt.Sprintf("kfunc %q not found in kernel BTF; ensure the kernel registers it (kernel >= 6.1 for task kfuncs)", name))
+			fmt.Sprintf("kfunc %q not found in kernel BTF; ensure the kernel registers it (kernel >= 6.1 for task kfuncs), "+
+				"or pass --kernel-btf the BTF of a kernel that does", transform.KfuncEssentialName(name)))
 	}
 	return &btf.Func{
-		Name:    kernelFn.Name,
+		Name:    name,
 		Type:    kernelFn.Type,
 		Linkage: btf.ExternFunc,
 		Tags:    []string{"kfunc"},

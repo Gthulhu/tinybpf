@@ -38,7 +38,7 @@ func TestFinalizeModule(t *testing.T) {
 					{Kind: ir.TopBlank, Raw: ""},
 				},
 			}
-			finalizeModule(m, nil)
+			finalizeModule(m, nil, nil)
 			hasLicense := false
 			for _, g := range m.Globals {
 				if g.Section == "license" {
