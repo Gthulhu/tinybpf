@@ -16,6 +16,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - Kernel variables: a `//go:extern` variable named `CONFIG_` or `LINUX_` is a Kconfig option in `.kconfig`, C's `__kconfig`, and any other a kernel variable in `.ksyms`, C's typed `__ksym`, such as a per-CPU variable for `bpf.PerCPUPtr`; both are weak, and `bpf.KsymExists(&v)` checks a kernel variable's address
 
 ### Fixed
+- Go's basic types have their C names in the object's BTF, such as `unsigned int` for `uint32` and `_Bool` for `bool`, as clang names them, and a variable of a struct type of package main has the type of a C struct named after it in snake case, such as `struct user_exit_info` for a `userExitInfo`, in place of a typedef of an unnamed struct, so a libbpf skeleton that `bpftool gen skeleton` generates for an object compiles with the loader's definitions of its structs
 - `bpfCoreTypeExists` emits a valid `llvm.bpf.preserve.type.info` call, as clang emits `bpf_core_type_exists`, with the type's debug info, taken from the package-level variable it is passed the address of; it emitted the intrinsic with a pointer argument and no type, which `opt` rejects
 - A `bpfCore` struct with a member of another `bpfCore` struct type, such as `task_struct`'s `scx`, a `struct sched_ext_entity`, builds: laying out its members failed with "unsupported IR type"
 - An external global without an initializer, such as a `//go:extern` variable, is parsed as a declaration of its type, and no longer gets a `.data` section

@@ -144,8 +144,8 @@ func TestTypedMaps(t *testing.T) {
 	if prio == nil || prio.Type != ebpf.Hash || prio.MaxEntries != 4096 || prio.KeySize != 4 || prio.ValueSize != 8 {
 		t.Fatalf("priority_tasks = %+v, want a hash map of 4096 4-byte keys and 8-byte values", prio)
 	}
-	if name := prio.Value.TypeName(); name != "uint64" {
-		t.Errorf("priority_tasks value type = %q, want uint64", name)
+	if name := prio.Value.TypeName(); name != "unsigned long long" {
+		t.Errorf("priority_tasks value type = %q, want unsigned long long, the C name of Go's uint64", name)
 	}
 }
 

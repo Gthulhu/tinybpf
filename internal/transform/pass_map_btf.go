@@ -346,13 +346,29 @@ func stripStringDebugInfoModule(m *ir.Module) {
 	}
 }
 
-// sanitizeBTFNamesModule makes DI metadata names valid BTF identifiers and strips pointer names.
+// cBasicTypeNames maps Go's basic types to the C types of their size and signedness, the names BTF gives them in
+// vmlinux and in objects clang builds, which bpftool's skeletons and C dumps of an object's types use.
+var cBasicTypeNames = map[string]string{
+	"bool": "_Bool", "int8": "signed char", "uint8": "unsigned char", "byte": "unsigned char",
+	"int16": "short", "uint16": "unsigned short", "int32": "int", "rune": "int", "uint32": "unsigned int",
+	"int64": "long long", "uint64": "unsigned long long", "int": "long", "uint": "unsigned long",
+	"uintptr": "unsigned long", "float32": "float", "float64": "double",
+}
+
+// sanitizeBTFNamesModule makes DI metadata names valid BTF identifiers, names Go's basic types as C's, and strips
+// pointer names.
 func sanitizeBTFNamesModule(m *ir.Module) {
 	for _, mn := range m.MetadataNodes {
 		switch mn.Kind {
 		case "DIBasicType", "DIDerivedType", "DICompositeType", "DIGlobalVariable", "DISubprogram":
 		default:
 			continue
+		}
+		if mn.Kind == "DIBasicType" {
+			if c, ok := cBasicTypeNames[mn.Fields["name"]]; ok {
+				mn.SetString("name", c)
+				continue
+			}
 		}
 		if mn.Kind == "DIDerivedType" && mn.Fields["tag"] == "DW_TAG_pointer_type" {
 			mn.DeleteField("name")
