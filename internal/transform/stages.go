@@ -14,6 +14,7 @@ type moduleStage struct {
 func buildModuleStages(opts Options) []moduleStage {
 	return []moduleStage{
 		{"module-rewrite", moduleRewriteModule},
+		{"ksym-exists", ksymExistsModule},
 		{"struct-ops", structOpsModule},
 		{"extract-programs", func(m *ir.Module) error {
 			return extractProgramsModule(m, opts.Programs, opts.Verbose, opts.Stdout)
