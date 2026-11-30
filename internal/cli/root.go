@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -16,10 +17,44 @@ import (
 	"github.com/kyleseneker/tinybpf/internal/cache"
 )
 
-// Version is set at build time via ldflags:
+// Version is the CLI's version when set at build time via ldflags; otherwise it comes from the build information:
 //
 //	go build -ldflags "-X github.com/kyleseneker/tinybpf/internal/cli.Version=v0.1.0"
-var Version = "(dev)"
+var Version = ""
+
+// modulePath is the module whose version the CLI reports.
+const modulePath = "github.com/kyleseneker/tinybpf"
+
+// version returns Version, or the tinybpf module's version from the build information.
+func version() string {
+	if Version != "" {
+		return Version
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "(dev)"
+	}
+	return moduleVersion(info)
+}
+
+// moduleVersion returns the tinybpf module's version: the main module's for go install, a dependency's for go tool,
+// and "(dev)" for a replaced module or a build without a version.
+func moduleVersion(info *debug.BuildInfo) string {
+	m := &info.Main
+	if m.Path != modulePath {
+		m = nil
+		for _, dep := range info.Deps {
+			if dep.Path == modulePath {
+				m = dep
+				break
+			}
+		}
+	}
+	if m == nil || m.Replace != nil || m.Version == "" || m.Version == "(devel)" {
+		return "(dev)"
+	}
+	return m.Version
+}
 
 // multiStringFlag is a flag that can be set multiple times.
 type multiStringFlag []string
@@ -85,7 +120,7 @@ Usage:
   tinybpf help                      Show this message
 
 Run 'tinybpf <command> --help' for details on a specific command.
-`, Version)
+`, version())
 }
 
 // newFlagSet creates a FlagSet with consistent usage formatting.
@@ -131,7 +166,7 @@ func parseFlags(fs *flag.FlagSet, args []string) (code int, ok bool) {
 
 // runVersion prints the version information for the CLI.
 func runVersion(stdout io.Writer) int {
-	fmt.Fprintf(stdout, "tinybpf %s\n", Version)
+	fmt.Fprintf(stdout, "tinybpf %s\n", version())
 	return 0
 }
 
@@ -286,7 +321,8 @@ func runBuildAndReport(ctx context.Context, req tinybpf.Request, stdout, stderr 
 		fmt.Fprintln(stderr, err.Error())
 		return 1
 	}
-	if req.Verbose || req.KeepTemp || req.TempDir != "" {
+	// Intermediates are deleted after the build unless kept or written to a directory of the user's.
+	if req.KeepTemp || req.TempDir != "" {
 		fmt.Fprintf(stdout, "intermediates: %s\n", result.TempDir)
 	}
 	fmt.Fprintf(stdout, "wrote %s\n", result.Output)

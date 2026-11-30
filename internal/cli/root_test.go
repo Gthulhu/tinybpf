@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"io"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -223,6 +224,30 @@ func TestRunVersion(t *testing.T) {
 			}
 			if !strings.Contains(stdout, tt.wantContain) {
 				t.Fatalf("expected %q in output, got: %q", tt.wantContain, stdout)
+			}
+		})
+	}
+}
+
+func TestModuleVersion(t *testing.T) {
+	tinybpf := func(version string, replace *debug.Module) *debug.Module {
+		return &debug.Module{Path: modulePath, Version: version, Replace: replace}
+	}
+	tests := []struct {
+		name string
+		info *debug.BuildInfo
+		want string
+	}{
+		{"go install", &debug.BuildInfo{Main: *tinybpf("v0.9.0", nil)}, "v0.9.0"},
+		{"go tool", &debug.BuildInfo{Main: debug.Module{Path: "my_probe", Version: "(devel)"}, Deps: []*debug.Module{{Path: "github.com/cilium/ebpf", Version: "v0.22.0"}, tinybpf("v0.9.0", nil)}}, "v0.9.0"},
+		{"replaced dependency", &debug.BuildInfo{Main: debug.Module{Path: "my_probe"}, Deps: []*debug.Module{tinybpf("v0.0.0", &debug.Module{Path: "../tinybpf"})}}, "(dev)"},
+		{"checkout without a version", &debug.BuildInfo{Main: *tinybpf("(devel)", nil)}, "(dev)"},
+		{"not a dependency", &debug.BuildInfo{Main: debug.Module{Path: "other"}}, "(dev)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := moduleVersion(tt.info); got != tt.want {
+				t.Errorf("moduleVersion() = %q, want %q", got, tt.want)
 			}
 		})
 	}
