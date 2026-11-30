@@ -14,6 +14,7 @@ import (
 
 	"github.com/kyleseneker/tinybpf/internal/llvm"
 	"github.com/kyleseneker/tinybpf/internal/testutil"
+	"github.com/kyleseneker/tinybpf/internal/transform"
 )
 
 func TestFakeELFsHaveNoExterns(t *testing.T) {
@@ -322,8 +323,8 @@ func TestKfuncEssentialName(t *testing.T) {
 		"scx_bpf_dsq_insert_vtime___compat": "scx_bpf_dsq_insert_vtime",
 		"___odd":                            "___odd",
 	} {
-		if got := kfuncEssentialName(in); got != want {
-			t.Errorf("kfuncEssentialName(%q) = %q, want %q", in, got, want)
+		if got := transform.KfuncEssentialName(in); got != want {
+			t.Errorf("KfuncEssentialName(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

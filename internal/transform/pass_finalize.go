@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/cilium/ebpf/btf"
+
 	"github.com/kyleseneker/tinybpf/internal/ir"
 )
 
@@ -17,12 +19,14 @@ const (
 
 var allocaSizeRe = regexp.MustCompile(`alloca \[(\d+) x i8\]`)
 
-// finalizeModule adds a GPL license if missing and removes unreferenced definitions.
-func finalizeModule(m *ir.Module, w io.Writer) {
-	stripKfuncPrefixModule(m)
+// finalizeModule names kfuncs as the kernel does and declares them with their kernel prototypes, adds a GPL license
+// if missing, and removes unreferenced definitions.
+func finalizeModule(m *ir.Module, w io.Writer, kernel *btf.Spec) error {
+	kfuncs := stripKfuncPrefixModule(m)
 	stripAbortCallsModule(m, w)
 	addLicenseModule(m)
 	cleanupModule(m)
+	return declareKfuncsModule(m, kfuncs, kernel)
 }
 
 // stripAbortCallsModule removes `call void @abort()` and runtime panic calls from
@@ -291,7 +295,8 @@ func kernelKfuncName(goName string) string {
 // strips the trailing TinyGo context pointer (ptr undef) from kfunc call
 // arguments. The naming convention: a Go function `bpfKfuncBpfTaskFromPid`
 // maps to the kernel kfunc `bpf_task_from_pid`.
-func stripKfuncPrefixModule(m *ir.Module) {
+func stripKfuncPrefixModule(m *ir.Module) map[string]bool {
+	kfuncs := map[string]bool{}
 	var renames []mapRename
 	for i := range m.Entries {
 		e := &m.Entries[i]
@@ -308,12 +313,14 @@ func stripKfuncPrefixModule(m *ir.Module) {
 			newRef: "@" + newName,
 		})
 		e.Declare.Name = newName
+		kfuncs[newName] = true
 	}
 	if len(renames) == 0 {
-		return
+		return kfuncs
 	}
 	applyRenames(m, renames)
 	applyKfuncRenames(m, renames)
+	return kfuncs
 }
 
 // applyKfuncRenames strips the trailing TinyGo context pointer from kfunc call arguments.
@@ -328,9 +335,12 @@ func applyKfuncRenames(m *ir.Module, renames []mapRename) {
 					continue
 				}
 				for _, r := range renames {
-					if inst.Call.Callee == r.newRef {
+					// applyRenames rewrote the text of an unmodified call, not its parsed callee.
+					if inst.Call.Callee == r.newRef || inst.Call.Callee == r.oldRef {
+						inst.Call.Callee = r.newRef
 						inst.Call.Args = stripTrailingUndef(inst.Call.Args)
 						inst.Modified = true
+						fn.Modified = true
 					}
 				}
 			}

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cilium/ebpf/btf"
+
 	"github.com/kyleseneker/tinybpf/diag"
 	"github.com/kyleseneker/tinybpf/elfcheck"
 	"github.com/kyleseneker/tinybpf/internal/cache"
@@ -63,6 +65,9 @@ type runContext struct {
 	workDir   string
 	artifacts *Artifacts
 	store     *cache.Store
+
+	kernelSpec   *btf.Spec // the kernel BTF, once loaded
+	kernelLoaded bool
 }
 
 // Run executes the full linking pipeline: normalize -> llvm-link ->
@@ -185,7 +190,7 @@ func (rc *runContext) runTransformStage() error {
 		if hashErr == nil {
 			key := cache.Key("transform", inputHash, cache.SelfFingerprint(),
 				strings.Join(rc.cfg.Programs, ","),
-				cache.SortedSections(rc.cfg.Sections))
+				cache.SortedSections(rc.cfg.Sections), kernelBTFFingerprint(rc.cfg.KernelBTF))
 			if cached, hit := rc.store.Lookup(key); hit {
 				rc.logCache("transform", key, true)
 				return copyFile(cached, rc.artifacts.TransformedLL)
@@ -195,12 +200,19 @@ func (rc *runContext) runTransformStage() error {
 		}
 	}
 
+	var kernelSpec *btf.Spec
+	if usesKfuncs(rc.artifacts.LinkedBC) {
+		if kernelSpec, err = rc.kernelBTF(); err != nil {
+			return err
+		}
+	}
 	transformOpts := transform.Options{
-		Programs: rc.cfg.Programs,
-		Sections: rc.cfg.Sections,
-		Verbose:  rc.cfg.Verbose,
-		Stdout:   rc.cfg.Stdout,
-		DumpDir:  dumpDir,
+		Programs:  rc.cfg.Programs,
+		Sections:  rc.cfg.Sections,
+		Verbose:   rc.cfg.Verbose,
+		Stdout:    rc.cfg.Stdout,
+		DumpDir:   dumpDir,
+		KernelBTF: kernelSpec,
 	}
 	if err := transform.Run(rc.ctx, rc.artifacts.LinkedBC, rc.artifacts.TransformedLL, transformOpts); err != nil {
 		if diag.IsStage(err, diag.StageTransform) {
@@ -214,6 +226,12 @@ func (rc *runContext) runTransformStage() error {
 		return diag.Wrap(diag.StageOpt, err, "failed to sanitize paths in intermediate IR")
 	}
 	return nil
+}
+
+// usesKfuncs reports whether the linked IR at path declares a kfunc, by the bpfKfunc prefix of its Go name.
+func usesKfuncs(path string) bool {
+	data, err := os.ReadFile(path)
+	return err != nil || bytes.Contains(data, []byte("bpfKfunc"))
 }
 
 // finalizeAndValidate runs code generation, copies the output, optionally

@@ -417,9 +417,12 @@ The transform pipeline preserves kfunc extern declarations (instead of rewriting
 
 - **No flag needed.** `llc` emits `.BTF` from TinyGo's debug info, but TinyGo
   emits no debug info for extern-only declarations, so the kfuncs themselves
-  are missing. `tinybpf` adds an extern `FUNC` entry for each kfunc, copied
-  from the kernel's BTF, and lists them in a `.ksyms` `DATASEC` as clang does.
-  libbpf refuses to open an object without both.
+  would be missing; libbpf refuses to open an object without them. `tinybpf`
+  declares each kfunc as clang declares a `__ksym` extern: in the `.ksyms`
+  section, with debug info for the kernel's prototype, copied from the kernel's
+  BTF. `llc` then emits the extern `FUNC` entries and the `.ksyms` `DATASEC`
+  with the rest of the object's BTF, which keeps the type IDs and strings that
+  `.BTF.ext`'s function, line, and CO-RE records refer to valid.
 - **Build on Linux, or pass the target's BTF.** Kfunc augmentation reads the
   kernel's BTF from `/sys/kernel/btf/vmlinux`. On macOS or any host without that
   file, augmentation is skipped (with a notice under `--verbose`) and the
@@ -428,10 +431,13 @@ The transform pipeline preserves kfunc extern declarations (instead of rewriting
   host's has none, pass `--kernel-btf` (or `build.kernel_btf`) a copy of the
   target's `/sys/kernel/btf/vmlinux` or a vmlinux ELF with a `.BTF` section.
 - **Flavors.** A kfunc name with a `___` suffix, such as
-  `bpfKfuncScxBpfDsqInsert___v2` for `scx_bpf_dsq_insert___v2`, copies the
-  signature of the kernel's kfunc without the suffix and keeps the suffix in
-  the object, which libbpf strips when it resolves the kfunc, as it does for
-  C's `scx_bpf_dsq_insert___v2 __ksym`. cilium/ebpf does not strip it.
+  `bpfKfuncScxBpfDsqInsert___v2` for `scx_bpf_dsq_insert___v2`, names another
+  version of the kernel's kfunc without the suffix, as C's compat headers
+  declare `scx_bpf_dsq_insert___v2 __ksym`. It gets that kfunc's signature,
+  fitted to the Go declaration: a parameter or result whose Go type does not
+  fit the kernel's, or that the kernel's version lacks, gets the Go type's own.
+  The suffix stays in the object, and libbpf strips it when it resolves the
+  kfunc; cilium/ebpf does not.
 
 ## Known limitations
 

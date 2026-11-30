@@ -27,8 +27,7 @@ func buildModuleStages(opts Options) []moduleStage {
 		}},
 		{"map-btf", mapBTFPassModule},
 		{"finalize", func(m *ir.Module) error {
-			finalizeModule(m, opts.Stdout)
-			return nil
+			return finalizeModule(m, opts.Stdout, opts.KernelBTF)
 		}},
 	}
 }

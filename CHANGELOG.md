@@ -6,7 +6,11 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 
 ### Added
 - `--kernel-btf` (`build.kernel_btf` in `tinybpf.json`) sets the kernel BTF that kfunc declarations are copied from, a raw BTF file or a vmlinux ELF, so an object can be built for a kernel other than the host's, such as one with sched_ext on a host without it, or on macOS
-- kfunc flavors: a kfunc with a `___` suffix, such as `scx_bpf_dsq_insert___v2`, gets the signature of the kernel's kfunc without the suffix, which libbpf strips when it resolves it, as C's compat headers declare several versions of one kfunc
+- kfunc flavors: a kfunc with a `___` suffix, such as `scx_bpf_dsq_insert___v2`, gets the signature of the kernel's kfunc without the suffix, fitted to the Go declaration's parameters and result, as another version may take others, and libbpf strips the suffix when it resolves it, as C's compat headers declare several versions of one kfunc
+
+### Fixed
+- Objects calling kfuncs have valid `.BTF.ext`: tinybpf added the kfuncs' BTF after code generation by re-encoding `.BTF`, which renumbered its types and strings and left `.BTF.ext`'s function, line, and CO-RE records pointing at the wrong ones, so cilium/ebpf failed to open the object and libbpf to load it. tinybpf now declares each kfunc in the `.ksyms` section with debug info for the kernel's prototype, as clang declares a `__ksym` extern, and `llc` emits their BTF with the rest
+- kfunc calls no longer pass TinyGo's closure context as an extra argument
 
 ## [0.9.0] - 2026-11-29
 
