@@ -17,9 +17,11 @@ The contributor-facing project rules:
 - Transforms must **fail loud on partial match**. If a pass recognizes *what*
   a construct is but cannot parse *how*, return an error -- do not silently
   skip it.
-- The helper table in `internal/transform/bpfhelpers_gen.go` is generated.
-  Hand-edits will be reverted by `.github/workflows/helper-table-update.yml`.
-  The generator lives in `internal/transform/gen.go`.
+- The helper table in `internal/transform/bpfhelpers_gen.go`, and the bpf
+  package's `helpers.go` and `maptypes.go`, are generated from the kernel's
+  `bpf.h` by `internal/transform/gen.go`; don't edit them by hand. The kernel
+  no longer adds helpers (new interfaces are kfuncs), so regenerate them with
+  `go generate ./internal/transform` only when a new map type or flag is needed.
 
 ## Setup
 

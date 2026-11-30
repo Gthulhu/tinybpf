@@ -62,6 +62,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - Renaming a map global (`@main.events` to `@events`) also rewrote longer symbols that start with the same name, such as a function `main.eventsHandler`, leaving a call to an undefined symbol; renames now match whole symbols only
 
 ### Removed
+- The monthly `helper-table-update` workflow. `bpf.h` has added no helper since kernel 6.18, the version the tables are generated from, as new kernel interfaces are kfuncs, and the workflow could not open its pull requests. `go generate ./internal/transform` regenerates the tables by hand
 - `rawtp-sched` example, replaced by `bootstrap`, which covers the same CO-RE reads and more
 - `xdp-filter` example, replaced by `xdp`
 - `cgroup-connect` example, replaced by `cgroup_skb`
