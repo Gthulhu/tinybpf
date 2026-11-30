@@ -182,6 +182,7 @@ func TestStructOpsModuleFunctions(t *testing.T) {
 		name    string
 		fn      string
 		params  string
+		sleep   bool
 		want    []string
 		wantErr string
 	}{
@@ -204,6 +205,15 @@ func TestStructOpsModuleFunctions(t *testing.T) {
 			},
 		},
 		{
+			name:   "sleepable function member",
+			fn:     "@main.countRunning",
+			params: "ptr %context",
+			sleep:  true,
+			want: []string{
+				`define i32 @countRunning(ptr %ctx) unnamed_addr #0 section "struct_ops.s/countRunning" !dbg !20 {`,
+			},
+		},
+		{
 			name:    "function with more than its context",
 			fn:      "@main.countRunning",
 			params:  "i64 %x, ptr %context",
@@ -219,6 +229,10 @@ func TestStructOpsModuleFunctions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			src := strings.NewReplacer("FUNC", tt.fn, "PARAMS", tt.params).Replace(structOpsFuncsIR)
+			if tt.sleep {
+				// As TinyGo emits a function under a //go:section struct_ops.s directive.
+				src = strings.Replace(src, "unnamed_addr #0 !dbg !20", `unnamed_addr #0 section "struct_ops.s" !dbg !20`, 1)
+			}
 			m, err := ir.Parse(src)
 			if err != nil {
 				t.Fatal(err)
