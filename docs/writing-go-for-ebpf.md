@@ -227,6 +227,19 @@ if bpfCoreFieldExists(unsafe.Pointer(&task.Tgid)) != 0 {
 }
 ```
 
+`bpfCoreTypeExists` takes the address of a package-level variable of the `bpfCore` type to check, whose debug info
+names the type (a local variable passed by address becomes untyped memory):
+
+```go
+type bpfCoreScxBpfDsqInsertVtimeArgs struct{ DsqID uint64 }
+
+var dsqInsertVtimeArgsType bpfCoreScxBpfDsqInsertVtimeArgs
+
+if bpfCoreTypeExists(unsafe.Pointer(&dsqInsertVtimeArgsType)) != 0 {
+    // the kernel has struct scx_bpf_dsq_insert_vtime_args (Linux 6.19+)
+}
+```
+
 These are compile-time relocation markers, not kernel helpers. `tinybpf` rewrites them to `llvm.bpf.preserve.field.info` and `llvm.bpf.preserve.type.info` intrinsics. The BPF loader resolves them to 0 or 1 at load time.
 
 ### CO-RE conventions
@@ -237,7 +250,7 @@ These are compile-time relocation markers, not kernel helpers. `tinybpf` rewrite
 | Field names | CamelCase in Go, automatically converted to snake_case for kernel BTF |
 | Activation | Automatic -- no flag needed, transforms are no-ops without `bpfCore*` types |
 | Field exists | `bpfCoreFieldExists(unsafe.Pointer(&s.Field))` returns 1 if the field exists |
-| Type exists | `bpfCoreTypeExists(unsafe.Pointer(&s))` returns 1 if the type exists |
+| Type exists | `bpfCoreTypeExists(unsafe.Pointer(&v))`, `v` a package-level variable of the type, returns 1 if the type exists |
 
 ## Common patterns
 
