@@ -413,6 +413,33 @@ The transform pipeline preserves kfunc extern declarations (instead of rewriting
 
 **Note:** kfunc support is basic -- extern preservation and prefix stripping. The loader must support BTF-based kfunc resolution.
 
+### Optional kfuncs
+
+A kfunc that only some kernels have, such as one added in a later release,
+can be called behind a check that the running kernel has it, as C programs
+check a `__weak` extern with `bpf_ksym_exists`:
+
+```go
+func bpfKfuncScxBpfNow() uint64
+
+func now() uint64 {
+    if bpf.KsymExists(bpfKfuncScxBpfNow) {
+        return bpfKfuncScxBpfNow()
+    }
+    return bpf.KtimeGetNs()
+}
+```
+
+`bpf.KsymExists` declares the kfunc a weak extern. The loader (libbpf or
+cilium/ebpf) resolves its address to 0 on a kernel without it, and the
+verifier removes the code the check guards, so the program loads there. A
+kfunc with a flavor (see below) is weak too, as C's compat headers declare
+them `__weak`, so the last of several versions can be called without a
+check, as C's fallbacks are. A weak
+kfunc that the kernel BTF the object is built with lacks is declared from its
+Go parameter and result types; a loader treats it as missing on a kernel whose
+prototype differs.
+
 ### Build requirements for kfuncs
 
 - **No flag needed.** `llc` emits `.BTF` from TinyGo's debug info, but TinyGo

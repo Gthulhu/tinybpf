@@ -34,17 +34,28 @@ func declareKfuncsModule(m *ir.Module, kfuncs map[string]bool, kernel *btf.Spec)
 		d.Params = dropContextParam(d.Params)
 		dbg := ""
 		if kernel != nil && file != "" {
+			weak := strings.Contains(e.Raw, "extern_weak ")
 			var fn *btf.Func
-			if err := kernel.TypeByName(KfuncEssentialName(d.Name), &fn); err != nil {
+			var proto *btf.FuncProto
+			if err := kernel.TypeByName(KfuncEssentialName(d.Name), &fn); err == nil {
+				var ok bool
+				if proto, ok = fn.Type.(*btf.FuncProto); !ok {
+					errs = append(errs, fmt.Errorf("kfunc %s: kernel BTF type is %T, not a function prototype", d.Name, fn.Type))
+					continue
+				}
+			} else if weak {
+				// A weak kfunc may be missing from the kernel the object is built for: one checked with
+				// bpf.KsymExists for older or newer kernels. Describe it by its IR types; the loader treats it as
+				// missing on a kernel whose prototype differs.
+				if proto, err = irPrototype(d.RetType, d.Params); err != nil {
+					errs = append(errs, fmt.Errorf("kfunc %s: %w", d.Name, err))
+					continue
+				}
+			} else {
 				errs = append(errs, fmt.Errorf("kfunc %s: %w", KfuncEssentialName(d.Name), err))
 				continue
 			}
-			proto, ok := fn.Type.(*btf.FuncProto)
-			if !ok {
-				errs = append(errs, fmt.Errorf("kfunc %s: kernel BTF type is %T, not a function prototype", d.Name, fn.Type))
-				continue
-			}
-			if d.Name != KfuncEssentialName(d.Name) {
+			if fn != nil && d.Name != KfuncEssentialName(d.Name) {
 				// A flavor declares another version of the kfunc, which may take other parameters.
 				var err error
 				if proto, err = fitPrototype(proto, d.RetType, d.Params); err != nil {
@@ -61,8 +72,12 @@ func declareKfuncsModule(m *ir.Module, kfuncs map[string]bool, kernel *btf.Spec)
 		}
 		// Appending metadata may have moved the entries; e no longer points into them.
 		e = &m.Entries[i]
-		e.Raw = fmt.Sprintf("declare %s%s @%s(%s) #%s section %q",
-			dbg, d.RetType, ir.QuoteIdent(d.Name), d.Params, declareAttrGroup(e.Raw), ksymsSection)
+		linkage := ""
+		if strings.Contains(e.Raw, "extern_weak ") {
+			linkage = "extern_weak "
+		}
+		e.Raw = fmt.Sprintf("declare %s%s%s @%s(%s) #%s section %q",
+			dbg, linkage, d.RetType, ir.QuoteIdent(d.Name), d.Params, declareAttrGroup(e.Raw), ksymsSection)
 		e.Raw = strings.Replace(e.Raw, " # section", " section", 1)
 		d.Raw = e.Raw
 		d.Modified = false
@@ -332,4 +347,9 @@ func fitPrototype(kernel *btf.FuncProto, ret, params string) (*btf.FuncProto, er
 		proto.Params = append(proto.Params, btf.FuncParam{Name: name, Type: t})
 	}
 	return proto, nil
+}
+
+// irPrototype returns a prototype for a function of IR return type ret and parameters params.
+func irPrototype(ret, params string) (*btf.FuncProto, error) {
+	return fitPrototype(&btf.FuncProto{}, ret, params)
 }

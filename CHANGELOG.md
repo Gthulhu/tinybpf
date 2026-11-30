@@ -5,6 +5,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 ## [Unreleased]
 
 ### Added
+- `bpf.KsymExists(kfunc)` reports whether the running kernel has a kfunc, as C's `bpf_ksym_exists` does, and declares the kfunc a weak extern, so a program that calls a kfunc only some kernels have, behind the check, loads on the others. A kfunc with a flavor is weak too
 - `--kernel-btf` (`build.kernel_btf` in `tinybpf.json`) sets the kernel BTF that kfunc declarations are copied from, a raw BTF file or a vmlinux ELF, so an object can be built for a kernel other than the host's, such as one with sched_ext on a host without it, or on macOS
 - kfunc flavors: a kfunc with a `___` suffix, such as `scx_bpf_dsq_insert___v2`, gets the signature of the kernel's kfunc without the suffix, fitted to the Go declaration's parameters and result, as another version may take others, and libbpf strips the suffix when it resolves it, as C's compat headers declare several versions of one kfunc
 
