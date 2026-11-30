@@ -14,13 +14,16 @@ name: Compat Matrix
 # `gh workflow run compat.yml` when a change touches toolchain-sensitive code.
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
   schedule:
     - cron: "0 6 * * 2" # weekly, Tuesday 06:00 UTC
 
 concurrency:
   group: compat-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:

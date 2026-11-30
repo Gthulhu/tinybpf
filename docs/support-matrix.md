@@ -5,7 +5,7 @@ Tested versions for `tinybpf`. This page is the canonical prerequisites list; ot
 ## Support policy
 
 tinybpf follows upstream releases rather than keeping old toolchains working.
-"Supported" means tested weekly in CI and fixed when it breaks. There are no
+"Supported" means tested in CI on every change to `main` and every pull request, and weekly, and fixed when it breaks. There are no
 deprecation periods or backports.
 
 - **TinyGo:** the latest release only. tinybpf rewrites the LLVM IR TinyGo
@@ -25,7 +25,7 @@ deprecation periods or backports.
   can change in any minor release, and every breaking change is listed in the
   [CHANGELOG](../CHANGELOG.md). Pin a version if you depend on it.
 
-A canary job in the weekly `compat` workflow builds against the newest TinyGo,
+A canary job in the `compat` workflow builds against the newest TinyGo,
 Go, and LLVM releases as soon as they are published. A failing canary is the
 signal to move the pinned versions below forward.
 
@@ -43,7 +43,7 @@ signal to move the pinned versions below forward.
 | `pahole` | recent | For `--btf` without debug info | Generate `.BTF` when `llc` did not emit one |
 | `bpftool` | latest | Optional | Verifier debugging on Linux; required for the project's e2e and CI workflows, not for end users |
 
-"Tested" means the weekly `compat` workflow runs every Go and LLVM version
+"Tested" means the `compat` workflow runs every Go and LLVM version
 above with the listed TinyGo, on Linux amd64 and arm64: the full test suite,
 then every example built with `tinybpf`, validated, and loaded through the
 running kernel's verifier with `bpftool`. On macOS it builds and validates
@@ -65,7 +65,7 @@ if system LLVM is older. The full allowed-tool basename list lives in
 
 ## Kernels
 
-The weekly `kernel-matrix` job reads the longterm and stable series from
+The `kernel-matrix` job reads the longterm and stable series from
 kernel.org on each run (longterm 5.10, 5.15, 6.1, 6.6, 6.12, and 6.18 and
 stable 7.3 as of November 2026), boots the newest point release of
 each, and runs the `bootstrap` example: it loads the

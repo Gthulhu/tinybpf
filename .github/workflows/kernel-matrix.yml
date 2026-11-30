@@ -1,6 +1,9 @@
 name: Kernel Matrix
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
     inputs:
       kernels:
@@ -12,7 +15,7 @@ on:
 
 concurrency:
   group: kernel-matrix-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Per the support policy, test every kernel.org longterm and stable series

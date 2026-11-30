@@ -1,6 +1,9 @@
 name: E2E
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
     inputs:
       skip-attach:
@@ -12,7 +15,7 @@ on:
 
 concurrency:
   group: e2e-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   e2e-build-and-verify:
@@ -39,7 +42,7 @@ jobs:
   e2e-attach:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.skip-attach) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip-attach) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -59,7 +62,7 @@ jobs:
         run: sudo -E env "PATH=$PATH" ./scripts/e2e.sh
 
       - name: scaffold smoke (a tinybpf init project builds, generates, and reports a known exec)
-        run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./scripts/scaffold-smoke.sh
+        run: sudo -E env "PATH=$PATH" ./scripts/scaffold-smoke.sh
 
       - name: bootstrap smoke (pid, ppid, filename, exit code, and lifetime of known processes)
         run: sudo -E env "PATH=$PATH" TINYBPF_BIN="$PWD/tinybpf" ./examples/bootstrap/scripts/smoke.sh
