@@ -323,19 +323,27 @@ declare i32 @main.bpfCoreFieldExists(ptr, ptr)
 
 %main.bpfCoreTaskStruct = type { i32, i32 }
 
+@main.taskType = internal global %main.bpfCoreTaskStruct zeroinitializer, align 4, !dbg !2
+
 define i32 @my_func(ptr %ctx) {
 entry:
-  %0 = call i32 @main.bpfCoreTypeExists(ptr %ctx, ptr undef)
+  %0 = call i32 @main.bpfCoreTypeExists(ptr @main.taskType, ptr undef)
   ret i32 %0
 }
 
 declare i32 @main.bpfCoreTypeExists(ptr, ptr)
 
 !0 = !DICompositeType(tag: DW_TAG_structure_type, name: "main.bpfCoreTaskStruct", size: 64, elements: !1)
-!1 = !{}`,
-			opts:     Options{},
-			contains: []string{"llvm.bpf.preserve.type.info"},
-			absent:   []string{"@main.bpfCoreTypeExists"},
+!1 = !{}
+!2 = !DIGlobalVariableExpression(var: !3, expr: !DIExpression())
+!3 = distinct !DIGlobalVariable(name: "main.taskType", linkageName: "main.taskType", scope: !4, file: !4, type: !0, isLocal: false, isDefinition: true)
+!4 = !DIFile(filename: "x.go", directory: "/")`,
+			opts: Options{},
+			contains: []string{
+				"call i32 @llvm.bpf.preserve.type.info(i32 1, i64 0), !llvm.preserve.access.index !0",
+				"declare i32 @llvm.bpf.preserve.type.info(i32, i64)",
+			},
+			absent: []string{"@main.bpfCoreTypeExists", ".p0(ptr", "taskType = "},
 		},
 		{
 			name: "rodata section for constant",

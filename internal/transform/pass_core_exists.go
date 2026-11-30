@@ -33,6 +33,54 @@ type coreExistsContext struct {
 	fallbackIdx  map[int]int
 	fallbackType string
 	fallbackMeta int
+
+	globals        map[string]*ir.Global    // the module's globals by reference, for bpfCoreTypeExists
+	metaByID       map[int]*ir.MetadataNode // the module's metadata nodes
+	typeMeta       map[string]int           // bpfCore IR type names to their struct DI nodes
+	typeChecks     int                      // the number of type checks so far, which numbers each
+	checkedGlobals map[string]bool          // the variables whose addresses type checks took
+}
+
+// typeExistsCall returns the instruction that replaces inst, a bpfCoreTypeExists call with args, as clang emits
+// __builtin_preserve_type_info(*(T *)0, BPF_TYPE_EXISTS): a preserve.type.info call whose
+// llvm.preserve.access.index metadata names the struct type of the variable args points to, a package-level
+// variable or a local of a bpfCore type.
+func (c *coreExistsContext) typeExistsCall(fn *ir.Function, inst *ir.Instruction, args string) (string, error) {
+	fields := strings.Fields(args)
+	if len(fields) != 2 || fields[0] != "ptr" {
+		return "", fmt.Errorf("%s: bpfCoreTypeExists takes a pointer, got %q", fn.Name, args)
+	}
+	comp := -1
+	if g := c.globals[fields[1]]; g != nil {
+		if c.checkedGlobals == nil {
+			c.checkedGlobals = map[string]bool{}
+		}
+		c.checkedGlobals[g.Name] = true
+		if gv, err := globalVarDI(g, c.metaByID); err == nil && gv != nil {
+			if t := resolveTypedefs(c.metaByID[parseMetaID(gv.Fields["type"])], c.metaByID); t != nil &&
+				t.Kind == "DICompositeType" {
+				comp = t.ID
+			}
+		}
+	} else {
+		prefix := fields[1] + " = alloca "
+		for _, block := range fn.Blocks {
+			for _, other := range block.Instructions {
+				if rest, ok := strings.CutPrefix(strings.TrimSpace(other.Raw), prefix); ok {
+					if id, ok := c.typeMeta[strings.TrimSpace(strings.Split(rest, ",")[0])]; ok {
+						comp = id
+					}
+				}
+			}
+		}
+	}
+	if comp < 0 {
+		return "", fmt.Errorf("%s: bpfCoreTypeExists(%s) needs the address of a package-level variable of a bpfCore "+
+			"type, whose debug info names the type", fn.Name, fields[1])
+	}
+	c.typeChecks++
+	return fmt.Sprintf("  %s = call i32 @llvm.bpf.preserve.type.info(i32 %d, i64 0)%s, !llvm.preserve.access.index !%d",
+		inst.SSAName, c.typeChecks, dbgSuffix(inst.Raw), comp), nil
 }
 
 // soleType returns the single bpfCore type name if exactly one is known.
@@ -239,7 +287,42 @@ func rewriteCoreExistsModule(m *ir.Module) error {
 
 	addCoreExistsIntrinsics(m, needField, needType, needAccessIdx)
 	stripCoreExistsDeclsFromModule(m)
+	removeTypeCheckVariables(m, ctx.checkedGlobals)
 	return nil
+}
+
+// removeTypeCheckVariables removes the package-level variables whose addresses bpfCoreTypeExists took and that
+// nothing else refers to, which would otherwise be exported as variables of the object.
+func removeTypeCheckVariables(m *ir.Module, checked map[string]bool) {
+	if len(checked) == 0 {
+		return
+	}
+	refs := referencedGlobalNames(m)
+	for i := range m.Entries {
+		e := &m.Entries[i]
+		if e.Kind == ir.TopGlobal && e.Global != nil && checked[e.Global.Name] && !refs[e.Global.Name] {
+			e.Removed = true
+		}
+	}
+}
+
+// referencedGlobalNames returns the names of the globals the module's functions refer to.
+func referencedGlobalNames(m *ir.Module) map[string]bool {
+	refs := map[string]bool{}
+	for _, fn := range m.Functions {
+		if fn.Removed {
+			continue
+		}
+		ir.EnsureBlocks(fn)
+		for _, block := range fn.Blocks {
+			for _, inst := range block.Instructions {
+				for _, mat := range reGlobalRef.FindAllStringSubmatch(inst.Raw, -1) {
+					refs[mat[1]+mat[2]] = true
+				}
+			}
+		}
+	}
+	return refs
 }
 
 // rewriteCoreExistsInFunc processes a single function for CO-RE exists rewrites,
@@ -265,9 +348,15 @@ func rewriteCoreExistsInFunc(fn *ir.Function, ctx *coreExistsContext, errs *[]er
 					}
 					needField = true
 				case "bpfCoreTypeExists":
-					inst.Call.Callee = "@llvm.bpf.preserve.type.info.p0"
-					inst.Call.Args = args + ", i64 0"
-					inst.Modified = true
+					raw, err := ctx.typeExistsCall(fn, inst, args)
+					if err != nil {
+						*errs = append(*errs, err)
+						continue
+					}
+					inst.Raw = raw
+					inst.Kind = ir.InstOther
+					inst.Call = nil
+					inst.Modified = false
 					fn.Modified = true
 					needType = true
 				}
@@ -311,9 +400,16 @@ func buildCoreExistsCtxFromAST(m *ir.Module) (*coreExistsContext, error) {
 		return nil, err
 	}
 
+	globals := make(map[string]*ir.Global, len(m.Globals))
+	for _, g := range m.Globals {
+		globals["@"+ir.QuoteIdent(g.Name)] = g
+	}
 	return &coreExistsContext{
 		types:       types,
 		fallbackIdx: discoverFallbackIdxFromAST(m),
+		globals:     globals,
+		metaByID:    metadataByID(m),
+		typeMeta:    findCoreTypeMetaFromAST(m),
 	}, nil
 }
 
