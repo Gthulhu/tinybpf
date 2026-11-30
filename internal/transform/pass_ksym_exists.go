@@ -16,10 +16,20 @@ var ksymExistsCallee = `@"` + bpfPackage + `.KsymExists[`
 // capturing the function, before the callee's own closure context.
 var reFuncValueArgs = regexp.MustCompile(`^ptr \S+, ptr (@\S+), ptr \S+$`)
 
+// reExternVarArgs matches the arguments TinyGo passes for a pointer, the address of a //go:extern kernel variable,
+// capturing the variable, before the callee's closure context.
+var reExternVarArgs = regexp.MustCompile(`^ptr (@\S+), ptr \S+$`)
+
 // ksymExistsModule replaces each bpf.KsymExists(kfunc) call with a test of the kfunc's address, as C's
 // bpf_ksym_exists tests a __weak __ksym extern's, and declares the kfunc a weak extern, so the loader resolves the
 // address to 0, and the program loads, on a kernel without it. A kfunc with a flavor, a ___ suffix, is weak too.
 func ksymExistsModule(m *ir.Module) error {
+	externs := map[string]bool{}
+	for _, g := range m.Globals {
+		if strings.HasPrefix(g.Linkage, "external") && g.Initializer == "" {
+			externs["@"+ir.QuoteIdent(g.Name)] = true
+		}
+	}
 	weak := map[string]bool{}
 	var errs []error
 	for _, fn := range m.Functions {
@@ -33,9 +43,13 @@ func ksymExistsModule(m *ir.Module) error {
 					continue
 				}
 				mat := reFuncValueArgs.FindStringSubmatch(strings.TrimSpace(inst.Call.Args))
-				if mat == nil || !strings.HasPrefix(mat[1], "@main.bpfKfunc") {
+				if mat == nil {
+					mat = reExternVarArgs.FindStringSubmatch(strings.TrimSpace(inst.Call.Args))
+				}
+				if mat == nil || !(strings.HasPrefix(mat[1], "@main.bpfKfunc") || externs[mat[1]]) {
 					errs = append(errs, fmt.Errorf("%s: bpf.KsymExists takes a kfunc, a function named bpfKfunc... "+
-						"declared without a body in package main, got %q", fn.Name, strings.TrimSpace(inst.Call.Args)))
+						"declared without a body in package main, or the address of a //go:extern kernel variable, got %q",
+						fn.Name, strings.TrimSpace(inst.Call.Args)))
 					continue
 				}
 				weak[mat[1][1:]] = true

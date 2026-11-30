@@ -9,6 +9,9 @@ import (
 
 // sectionsPassModule assigns ELF sections to globals and program functions in a single pass.
 func sectionsPassModule(m *ir.Module, sections map[string]string) error {
+	if err := externVarsModule(m); err != nil {
+		return err
+	}
 	assignDataSectionsModule(m)
 	assignProgramSectionsModule(m, sections)
 	return exportUserGlobalsModule(m)
@@ -87,6 +90,9 @@ func assignDataSectionsModule(m *ir.Module) {
 // llc places globals without a section: constants in .rodata, then zero-initialized globals, such as TinyGo's
 // `global i32 0` for a Go variable without a value, in .bss, and the rest in .data.
 func classifyGlobalSectionFromAST(g *ir.Global) string {
+	if strings.HasPrefix(g.Linkage, "external") || strings.HasPrefix(g.Linkage, "extern_weak") {
+		return "" // a declaration of a global defined elsewhere, which has no data
+	}
 	if strings.Contains(g.Linkage, "constant") {
 		return ".rodata"
 	}

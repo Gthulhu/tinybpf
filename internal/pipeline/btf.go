@@ -162,6 +162,11 @@ func buildAugmentedBTF(progSpec, kernelSpec *btf.Spec, kfuncs []string) (*btf.Bu
 
 	added := 0
 	for _, name := range kfuncs {
+		// An undefined symbol the program's BTF declares a variable is an extern kernel variable, not a kfunc.
+		var v *btf.Var
+		if err := progSpec.TypeByName(name, &v); err == nil {
+			continue
+		}
 		var already *btf.Func
 		if err := progSpec.TypeByName(name, &already); err == nil {
 			ksyms.add(already)
