@@ -153,6 +153,7 @@ jobs:
       - name: Build all examples
         run: |
           for dir in examples/*/; do
+            [ -d "$dir/cmd" ] || continue # an example whose loader is another project's, such as qumun
             echo "--- $dir ---"
             (cd "$dir" && go build ./cmd/...)
           done

@@ -159,6 +159,7 @@ See [Toolchain Install](docs/getting-started.md) for details.
 |---------|-----------|---------------------|
 | [sched_ext](examples/sched_ext/) | struct_ops | Port of cilium/ebpf's sched_ext: a struct_ops map declared with `bpf.StructOps` and attached through a link, an object with no programs |
 | [sched_ext_counter](examples/sched_ext_counter/) | struct_ops | A sched_ext scheduler with a Go `running` operation: a struct_ops program, its typed arguments, atomic counts |
+| [qumun](examples/qumun/) | struct_ops | Port of qumun's BPF scheduler: a sched_ext scheduler with a userspace policy, ring buffers both ways, typed maps with kptrs and a timer, callbacks, optional kfuncs, kernel variables |
 
 ### Kfuncs
 

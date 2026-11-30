@@ -1,0 +1,10 @@
+{
+  "build": {
+    "output": "build/main.bpf.o",
+    "programs": {
+      "do_preempt": "syscall",
+      "rs_select_cpu": "syscall",
+      "enable_sibling_cpu": "syscall"
+    }
+  }
+}

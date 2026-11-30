@@ -16,6 +16,7 @@ use (
 	./examples/sockfilter
 	./examples/tc
 	./examples/minimal
+	./examples/qumun
 	./examples/uprobe
 	./examples/xdp
 )
