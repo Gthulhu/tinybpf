@@ -16,6 +16,7 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - Kernel variables: a `//go:extern` variable named `CONFIG_` or `LINUX_` is a Kconfig option in `.kconfig`, C's `__kconfig`, and any other a kernel variable in `.ksyms`, C's typed `__ksym`, such as a per-CPU variable for `bpf.PerCPUPtr`; both are weak, and `bpf.KsymExists(&v)` checks a kernel variable's address
 
 ### Fixed
+- A `bpfCore` struct with a member of another `bpfCore` struct type, such as `task_struct`'s `scx`, a `struct sched_ext_entity`, builds: laying out its members failed with "unsupported IR type"
 - An external global without an initializer, such as a `//go:extern` variable, is parsed as a declaration of its type, and no longer gets a `.data` section
 - Objects calling kfuncs have valid `.BTF.ext`: tinybpf added the kfuncs' BTF after code generation by re-encoding `.BTF`, which renumbered its types and strings and left `.BTF.ext`'s function, line, and CO-RE records pointing at the wrong ones, so cilium/ebpf failed to open the object and libbpf to load it. tinybpf now declares each kfunc in the `.ksyms` section with debug info for the kernel's prototype, as clang declares a `__ksym` extern, and `llc` emits their BTF with the rest
 - kfunc calls no longer pass TinyGo's closure context as an extra argument

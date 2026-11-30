@@ -331,7 +331,7 @@ func discoverCorefieldLayouts(m *ir.Module, coreTypes map[string]bool) (map[stri
 			if !coreTypes[td.Name] {
 				continue
 			}
-			offsets, err := alignedFieldOffsets(td.Fields)
+			offsets, err := alignedFieldOffsets(expandNamedTypes(td.Fields, m))
 			if err != nil {
 				return nil, fmt.Errorf("type %s: %w", td.Name, err)
 			}
@@ -715,4 +715,39 @@ func stripCoreExistsDeclsFromModule(m *ir.Module) {
 			e.Removed = true
 		}
 	}
+}
+
+// expandNamedTypes returns fields with each named struct type, such as %main.bpfCoreSchedExtEntity for a struct
+// member of a bpfCore type, replaced by its literal struct type, and each array of one by an array of the literal,
+// so their sizes and alignments can be computed from the text.
+func expandNamedTypes(fields []string, m *ir.Module) []string {
+	defs := make(map[string][]string, len(m.TypeDefs))
+	for _, td := range m.TypeDefs {
+		defs[td.Name] = td.Fields
+	}
+	var expand func(t string, depth int) string
+	expand = func(t string, depth int) string {
+		t = strings.TrimSpace(t)
+		if depth > 16 {
+			return t
+		}
+		if fs, ok := defs[t]; ok {
+			out := make([]string, len(fs))
+			for i, f := range fs {
+				out[i] = expand(f, depth+1)
+			}
+			return "{ " + strings.Join(out, ", ") + " }"
+		}
+		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
+			if parts := strings.SplitN(t[1:len(t)-1], " x ", 2); len(parts) == 2 {
+				return "[" + parts[0] + " x " + expand(parts[1], depth+1) + "]"
+			}
+		}
+		return t
+	}
+	out := make([]string, len(fields))
+	for i, f := range fields {
+		out[i] = expand(f, 0)
+	}
+	return out
 }

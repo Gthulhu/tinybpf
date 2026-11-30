@@ -44,7 +44,7 @@ func rewriteCoreAccessModule(m *ir.Module) error {
 		byID:      metadataByID(m),
 	}
 	for _, td := range m.TypeDefs {
-		ctx.irFields[td.Name] = td.Fields
+		ctx.irFields[td.Name] = expandNamedTypes(td.Fields, m)
 		if strings.Contains(td.Name, "bpfCore") && len(td.Fields) > 0 {
 			ctx.coreTypes[td.Name] = true
 		}
