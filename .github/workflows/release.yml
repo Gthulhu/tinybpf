@@ -85,6 +85,18 @@ jobs:
             exit 1
           fi
 
+      - name: Setup toolchain
+        uses: ./.github/actions/setup-toolchain
+
+      # The README's quick start, run against the tagged module as a user would get it: the release is published only
+      # if a tinybpf init project builds, generates its loader, and reports a known exec. A dry run uses this checkout.
+      - name: Smoke test the quick start
+        env:
+          TINYBPF_VERSION: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          # The tag was just pushed: fetch it from GitHub rather than wait for the module proxy and checksum database.
+          GOPRIVATE: github.com/kyleseneker/tinybpf
+        run: sudo -E env "PATH=$PATH" ./scripts/scaffold-smoke.sh
+
       - name: Publish release
         if: github.event_name == 'push'
         uses: goreleaser/goreleaser-action@v7
