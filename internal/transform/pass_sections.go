@@ -41,13 +41,25 @@ func exportUserGlobalsModule(m *ir.Module) error {
 	return nil
 }
 
-// isUserVariable reports whether g is a main-package variable placed in a data or struct_ops section.
+// isUserVariable reports whether g is a main-package variable placed in a data or struct_ops section: .data, .bss,
+// or .rodata, or a section of its own under one, such as .data.dump, which a //go:section directive names and
+// libbpf and cilium/ebpf load as a map of its own.
 func isUserVariable(g *ir.Global) bool {
 	if !strings.HasPrefix(g.Name, "main.") || strings.Contains(g.Linkage, "constant") ||
 		strings.Contains(g.Linkage, "unnamed_addr") || !strings.HasSuffix(g.Linkage, "global") {
 		return false
 	}
-	return g.Section == ".data" || g.Section == ".bss" || g.Section == ".rodata" || g.Section == structOpsSection
+	return isDataSection(g.Section) || g.Section == structOpsSection
+}
+
+// isDataSection reports whether section is .data, .bss, or .rodata, or a section under one, such as .data.dump.
+func isDataSection(section string) bool {
+	for _, s := range []string{".data", ".bss", ".rodata"} {
+		if section == s || strings.HasPrefix(section, s+".") {
+			return true
+		}
+	}
+	return false
 }
 
 // assignDataSectionsModule assigns .data, .bss, or .rodata sections to globals that lack one.
