@@ -1,8 +1,9 @@
 name: CI
 
-# PR-gating workflow: the minimum required to catch real breakage on every
-# push/PR. The broader compatibility matrix (multi-Go, multi-LLVM, arm64,
-# macOS) has been moved to compat.yml and runs weekly / on demand.
+# Lint, tests, and example builds on every push and PR. The compatibility
+# matrix (multi-Go, multi-LLVM, arm64, macOS) is in compat.yml, and loading on
+# real kernels in e2e.yml, verifier.yml, and kernel-matrix.yml; they run on
+# every push to main and PR too.
 
 on:
   push:
@@ -67,7 +68,7 @@ jobs:
           args: check
 
       - name: Audit support matrix
-        # Every version the weekly compat.yml pins must be listed in the
+        # Every version compat.yml pins must be listed in the
         # matching row of docs/support-matrix.md.
         run: |
           status=0
@@ -83,9 +84,8 @@ jobs:
           done
           exit $status
 
-  # Single PR-gating test lane: Linux amd64 with the setup-toolchain defaults
-  # (current TinyGo, Go, and LLVM). Older toolchains, arm64, and macOS run
-  # weekly in compat.yml. This catches ~all real breakage with ~1/15 the cost.
+  # Test lane on Linux amd64 with the setup-toolchain defaults (current TinyGo,
+  # Go, and LLVM). The other toolchains, arm64, and macOS run in compat.yml.
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

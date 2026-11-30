@@ -1,6 +1,7 @@
 name: Compat Matrix
 
-# Weekly compatibility sweep for the support policy in docs/support-matrix.md:
+# Compatibility sweep for the support policy in docs/support-matrix.md, on every
+# push to main, every pull request, and weekly:
 # the latest TinyGo release, the Go releases Go still supports, and LLVM from
 # TinyGo's bundled major to the newest stable. Every cell runs the test suite
 # and builds every example; on Linux amd64 and arm64 each example is also
@@ -8,10 +9,12 @@ name: Compat Matrix
 #
 # The canary cell resolves the newest TinyGo, Go, and LLVM releases at run
 # time. When it fails while the pinned cells pass, upstream has moved: bump
-# the pinned versions (and the policy table) to match.
+# the pinned versions (and the policy table) to match. It does not fail the
+# workflow, so an upstream release doesn't block unrelated changes.
 #
-# Plus fuzz and benchmark runs. Too slow for every PR; run manually with
-# `gh workflow run compat.yml` when a change touches toolchain-sensitive code.
+# Plus fuzz and benchmark runs, weekly and on manual runs only: they are too
+# slow for every change. Run them with `gh workflow run compat.yml` when a
+# change touches toolchain-sensitive code.
 
 on:
   push:
@@ -45,6 +48,7 @@ jobs:
           - runner: ubuntu-24.04
             toolchain: { canary: true }
     runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.toolchain.canary == true }}
     name: test (${{ matrix.runner }}, ${{ matrix.toolchain.canary && 'canary, latest releases' || format('go{0}, tinygo{1}, llvm{2}', matrix.toolchain.go, matrix.toolchain.tinygo, matrix.toolchain.llvm) }})
     steps:
       - name: Checkout
@@ -98,7 +102,18 @@ jobs:
         if: runner.os == 'macOS'
         run: TINYBPF_BIN="$PWD/tinybpf" ./scripts/verify-examples.sh --build-only
 
+  # One check for branch protection to require: the matrix's job names change with its toolchains.
+  toolchains:
+    name: all toolchains
+    if: always()
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check that every toolchain passed
+        run: test "${{ needs.test.result }}" = success
+
   fuzz:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -132,6 +147,7 @@ jobs:
           done
 
   bench:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:

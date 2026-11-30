@@ -93,3 +93,13 @@ jobs:
         run: |
           sudo -E env "PATH=$PATH" "TINYBPF_BIN=$PWD/tinybpf" \
             ./scripts/kernel-matrix.sh ${{ matrix.kernel }}
+
+  # One check for branch protection to require: the matrix's job names change with kernel.org's series.
+  all-kernels:
+    name: all kernels
+    if: always()
+    needs: [kernels, kernel-matrix]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check that every kernel passed
+        run: test "${{ needs.kernels.result }}" = success && test "${{ needs.kernel-matrix.result }}" = success

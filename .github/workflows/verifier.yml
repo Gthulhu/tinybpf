@@ -1,8 +1,7 @@
 name: Verifier
 
 # Loads every example's compiled BPF ELF via `bpftool prog load` to exercise
-# the in-kernel BPF verifier. This is a non-gating signal job: it runs on
-# demand and on a weekly schedule, and is not part of the PR merge gate.
+# the in-kernel BPF verifier, on every push to main, every PR, and weekly.
 #
 # Unlike the E2E workflow (which attaches one program and generates traffic),
 # this job only attempts the verifier load step for every example program.
