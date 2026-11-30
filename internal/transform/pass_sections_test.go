@@ -178,6 +178,7 @@ func TestExportUserGlobalsModule(t *testing.T) {
 @main.count = internal global i64 zeroinitializer, align 8
 @main.minimalSched = internal global [128 x i8] c"minimal", section ".struct_ops.link", align 1
 @main.usersched_pid = internal global i32 0, section ".rodata", align 4
+@main.uei = internal global { i32, i64 } zeroinitializer, section ".data", align 8, !dbg !3
 @main.uei_dump = internal global [1 x i8] zeroinitializer, section ".data.uei_dump", align 1
 @main.notData = internal global i32 0, section ".database", align 4
 @"main$string" = internal unnamed_addr constant [3 x i8] c"hi\00", align 1
@@ -198,6 +199,10 @@ entry:
 !0 = !DIGlobalVariableExpression(var: !1, expr: !DIExpression())
 !1 = distinct !DIGlobalVariable(name: "main.targUID", linkageName: "main.targUID", scope: !2, file: !2, isLocal: false, isDefinition: true)
 !2 = !DIFile(filename: "x.go", directory: "/")
+!3 = !DIGlobalVariableExpression(var: !4, expr: !DIExpression())
+!4 = distinct !DIGlobalVariable(name: "main.uei", linkageName: "main.uei", scope: !2, file: !2, type: !5, isLocal: false, isDefinition: true)
+!5 = !DIDerivedType(tag: DW_TAG_typedef, name: "main.userExitInfo", baseType: !6)
+!6 = !DICompositeType(tag: DW_TAG_structure_type, size: 128, align: 64, elements: !{})
 `
 	m, err := ir.Parse(src)
 	if err != nil {
@@ -212,6 +217,8 @@ entry:
 		`@count = global i64 zeroinitializer, section ".bss"`,
 		`@minimalSched = global [128 x i8] c"minimal", section ".struct_ops.link"`,
 		`@usersched_pid = global i32 0, section ".rodata"`,
+		`!4 = distinct !DIGlobalVariable(name: "uei", linkageName: "uei", scope: !2, file: !2, type: !6,`,
+		`!6 = !DICompositeType(tag: DW_TAG_structure_type, size: 128, align: 64, elements: !{}, name: "user_exit_info")`,
 		`@uei_dump = global [1 x i8] zeroinitializer, section ".data.uei_dump"`,
 		`@main.notData = internal global i32 0, section ".database"`,
 		`load i32, ptr @targUID`,

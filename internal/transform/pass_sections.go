@@ -38,10 +38,35 @@ func exportUserGlobalsModule(m *ir.Module) error {
 			if _, ok := gv.Fields["linkageName"]; ok {
 				gv.SetString("linkageName", name)
 			}
+			if g.Section != structOpsSection {
+				nameStructAsC(gv, metaByID)
+			}
 		}
 	}
 	applyRenames(m, renames)
 	return nil
+}
+
+// nameStructAsC gives the variable gv describes, when its type is a struct type of package main, the type of a C
+// struct named after it in snake case, such as struct user_exit_info for a main.userExitInfo, where TinyGo gives it
+// a typedef of an unnamed struct. bpftool's skeletons declare each variable with its type's name, and a C loader
+// defines the struct of that name.
+func nameStructAsC(gv *ir.MetadataNode, byID map[int]*ir.MetadataNode) {
+	td := byID[parseMetaID(gv.Fields["type"])]
+	if td == nil || td.Kind != "DIDerivedType" || td.Fields["tag"] != "DW_TAG_typedef" {
+		return
+	}
+	goName, ok := strings.CutPrefix(td.Fields["name"], "main.")
+	if !ok || !reIdentifier.MatchString(goName) {
+		return
+	}
+	comp := byID[parseMetaID(td.Fields["baseType"])]
+	if comp == nil || comp.Kind != "DICompositeType" || comp.Fields["tag"] != "DW_TAG_structure_type" ||
+		comp.Fields["name"] != "" {
+		return
+	}
+	comp.SetString("name", camelToSnake(goName))
+	gv.SetValue("type", fmt.Sprintf("!%d", comp.ID))
 }
 
 // isUserVariable reports whether g is a main-package variable placed in a data or struct_ops section: .data, .bss,

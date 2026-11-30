@@ -88,6 +88,16 @@ func TestSanitizeBTFNamesModule(t *testing.T) {
 			want: `!5 = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: !6)`,
 		},
 		{
+			name: "Go basic types get their C names",
+			in:   `!5 = !DIBasicType(name: "uint64", size: 64, encoding: DW_ATE_unsigned)`,
+			want: `!5 = !DIBasicType(name: "unsigned long long", size: 64, encoding: DW_ATE_unsigned)`,
+		},
+		{
+			name: "bool",
+			in:   `!5 = !DIBasicType(name: "bool", size: 8, encoding: DW_ATE_boolean)`,
+			want: `!5 = !DIBasicType(name: "_Bool", size: 8, encoding: DW_ATE_boolean)`,
+		},
+		{
 			name: "non-type metadata ignored",
 			in:   `!5 = !DIFile(filename: "a.b.go", directory: "x.y")`,
 			want: `!5 = !DIFile(filename: "a.b.go", directory: "x.y")`,
