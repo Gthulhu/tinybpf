@@ -383,6 +383,19 @@ objs, err := loader.LoadWith(objectPath, func(specs *loader.Specs) error {
 
 Without the generated loader, set them through `CollectionSpec.Variables["targUID"]` in `cilium/ebpf`. Variables in other packages are not exported.
 
+To have the verifier treat a variable as a constant, as C's `const volatile` options in `.rodata` are, place it in
+`.rodata` with a `//go:section` directive. The loader still sets it before loading, then freezes the map, so the
+verifier knows its value and removes the branches it rules out, such as the code of a mode the loader turned off;
+the program must not write it:
+
+```go
+//go:section .rodata
+var kernelMode bool // set by the loader; read-only in the kernel
+```
+
+A directive can also give a variable a section of its own under `.data`, `.bss`, or `.rodata`, such as
+`.data.dump`, which libbpf and cilium/ebpf load as a map of its own, as C's `SEC(".data.dump")` does.
+
 ### struct_ops maps
 
 A struct_ops map sets the members of a kernel struct of operations, such as a sched_ext scheduler's `struct sched_ext_ops`, and registers it with the kernel. In C it is a variable of the kernel's struct type in the `.struct_ops.link` section. In Go, declare the struct with the `bpfCore` prefix, which names it after the kernel's (`bpfCoreSchedExtOps` for `sched_ext_ops`, its members in snake_case), and pass the variable's address to `bpf.StructOps` in `main`:
