@@ -4,6 +4,10 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 
 ## [Unreleased]
 
+### Added
+- `--kernel-btf` (`build.kernel_btf` in `tinybpf.json`) sets the kernel BTF that kfunc declarations are copied from, a raw BTF file or a vmlinux ELF, so an object can be built for a kernel other than the host's, such as one with sched_ext on a host without it, or on macOS
+- kfunc flavors: a kfunc with a `___` suffix, such as `scx_bpf_dsq_insert___v2`, gets the signature of the kernel's kfunc without the suffix, which libbpf strips when it resolves it, as C's compat headers declare several versions of one kfunc
+
 ## [0.9.0] - 2026-11-29
 
 ### Added

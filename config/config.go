@@ -28,6 +28,7 @@ type Build struct {
 	CPU          string            `json:"cpu"`
 	OptProfile   string            `json:"opt_profile"`
 	BTF          *bool             `json:"btf"`
+	KernelBTF    string            `json:"kernel_btf"`
 	Cache        *bool             `json:"cache"`
 	Timeout      string            `json:"timeout"`
 	Programs     map[string]string `json:"programs"`

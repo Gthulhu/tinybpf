@@ -31,6 +31,7 @@ type Config struct {
 	Timeout      time.Duration
 	TempDir      string
 	EnableBTF    bool
+	KernelBTF    string
 	Programs     []string
 	Sections     map[string]string
 	Tools        llvm.ToolOverrides

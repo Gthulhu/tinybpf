@@ -201,6 +201,7 @@ accepts `-h` / `--help`.
 | `--opt-profile` | | `default` | Optimization profile: `conservative`, `default`, `aggressive`, `verifier-safe` |
 | `--pass-pipeline` | | | Explicit `opt` pass pipeline (overrides profile) |
 | `--btf` | | `false` | Generate `.BTF` with `pahole` if `llc` did not emit one (it does whenever the IR has debug info) |
+| `--kernel-btf` | | `/sys/kernel/btf/vmlinux` | Kernel BTF that kfunc declarations are copied from: a raw BTF file or a vmlinux ELF. Set it to build for another kernel than the host's |
 | `--verbose` | `-v` | `false` | Print each pipeline stage |
 | `--timeout` | | `30s` | Per-stage timeout |
 | `--dump-ir` | | `false` | Write intermediate IR after each transform pass |

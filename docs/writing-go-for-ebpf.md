@@ -420,10 +420,18 @@ The transform pipeline preserves kfunc extern declarations (instead of rewriting
   are missing. `tinybpf` adds an extern `FUNC` entry for each kfunc, copied
   from the kernel's BTF, and lists them in a `.ksyms` `DATASEC` as clang does.
   libbpf refuses to open an object without both.
-- **Build on Linux.** Kfunc augmentation reads the kernel's BTF from
-  `/sys/kernel/btf/vmlinux`. On macOS or any host without that file,
-  augmentation is skipped (with a notice under `--verbose`) and the resulting
-  object will not load on a Linux target that expects the kfunc.
+- **Build on Linux, or pass the target's BTF.** Kfunc augmentation reads the
+  kernel's BTF from `/sys/kernel/btf/vmlinux`. On macOS or any host without that
+  file, augmentation is skipped (with a notice under `--verbose`) and the
+  resulting object will not load on a Linux target that expects the kfunc. To
+  build for a kernel other than the host's, such as one with sched_ext when the
+  host's has none, pass `--kernel-btf` (or `build.kernel_btf`) a copy of the
+  target's `/sys/kernel/btf/vmlinux` or a vmlinux ELF with a `.BTF` section.
+- **Flavors.** A kfunc name with a `___` suffix, such as
+  `bpfKfuncScxBpfDsqInsert___v2` for `scx_bpf_dsq_insert___v2`, copies the
+  signature of the kernel's kfunc without the suffix and keeps the suffix in
+  the object, which libbpf strips when it resolves the kfunc, as it does for
+  C's `scx_bpf_dsq_insert___v2 __ksym`. cilium/ebpf does not strip it.
 
 ## Known limitations
 
