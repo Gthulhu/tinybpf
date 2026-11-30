@@ -72,7 +72,7 @@ func assignDataSectionsModule(m *ir.Module) {
 			continue
 		}
 		raw := g.Raw
-		if isMapDefRef(raw) {
+		if isMapDefRef(raw) || isTypedMapRef(raw) {
 			continue
 		}
 		section := classifyGlobalSectionFromAST(g)
@@ -131,7 +131,7 @@ func assignProgramSectionsModule(m *ir.Module, sections map[string]string) {
 				fn.Modified = true
 			}
 		}
-		if e.Kind == ir.TopGlobal && e.Global != nil && isMapDefRef(e.Raw) {
+		if e.Kind == ir.TopGlobal && e.Global != nil && (isMapDefRef(e.Raw) || isTypedMapRef(e.Raw)) {
 			g := e.Global
 			g.Linkage = strings.Replace(g.Linkage, "internal ", "", 1)
 			if g.Section == "" {
