@@ -217,7 +217,34 @@ for i := 0; i < 16; i++ {
 }
 ```
 
-Runtime-variable bounds (`for i := 0; i < n; i++`) are rejected by the verifier.
+Runtime-variable bounds (`for i := 0; i < n; i++`) are rejected by the verifier. For a bound known only at run
+time, call a function for each index with `bpf.Loop` (see [Callbacks](#callbacks)).
+
+### Callbacks
+
+Helpers such as `bpf_loop`, `bpf_timer_set_callback`, `bpf_for_each_map_elem`, and `bpf_user_ringbuf_drain` call
+a function of the program. Pass it with `bpf.Callback`, as C passes a static function's name:
+
+```go
+func addIndex(index uint64, ctx unsafe.Pointer) int64 {
+    *(*uint64)(ctx) += index
+    return 0 // 1 stops the loop
+}
+
+//export probe
+func probe(ctx unsafe.Pointer) int32 {
+    var sum uint64
+    bpf.Loop(nrCPUs, bpf.Callback(addIndex), unsafe.Pointer(&sum), 0)
+    // ...
+}
+```
+
+The function is a package-level function whose parameters are the callback's, each pointer an `unsafe.Pointer` and
+each integer a 64-bit one, and whose result is an `int64`: `bpf.Loop` calls `func(index uint64, ctx
+unsafe.Pointer) int64`, `bpf.TimerSetCallback` `func(m, key, value unsafe.Pointer) int64`, `bpf.ForEachMapElem`
+`func(m, key, value, ctx unsafe.Pointer) int64`, and `bpf.UserRingbufDrain` `func(dynptr, ctx unsafe.Pointer)
+int64`. tinybpf replaces the call with the function's address, which the loader turns into a reference to the
+function, a subprogram of the program.
 
 ### Fixed-size arrays instead of slices
 
