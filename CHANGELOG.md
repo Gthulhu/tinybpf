@@ -30,12 +30,18 @@ All notable changes to tinybpf are documented in this file. Format follows [Keep
 - `execsnoop` example, a port of libbpf-tools execsnoop: paired execve tracepoints, per-pid state in a hash map, argv capture, a CO-RE parent pid read, and in-kernel filters set by the loader. A CI smoke test checks the reported pid, parent pid, and argv, and the in-kernel uid filter
 
 ### Changed
+- `tinybpf init` projects run tinybpf as a Go tool: the Makefile and `gen.go` call `go tool tinybpf` (set `TINYBPF=tinybpf` to use a `tinybpf` on `PATH`), and the README's quick start adds it with `go get -tool github.com/kyleseneker/tinybpf/cmd/tinybpf`, which also requires the `bpf` package at the same version. The quick start now runs the program and shows its output
+- Go 1.26 is the minimum Go version in `go.mod`, as the support policy already stated; Go 1.25 was never tested
+- The E2E, Verifier, Compat, and kernel matrix workflows run on every push to `main` and every pull request, as well as weekly
 - ELF validation no longer counts an empty code section, such as the `.text` llc emits for an object without functions, as a program: an object needs a section of code or a struct_ops map
 - Package-level variables without a value, such as a loader-set `var myPid int32`, go in `.bss` rather than `.data`, where clang puts C's `int my_pid = 0;`: zero-valued globals are placed as llc places them, and constants go in `.rodata` even when zero
 - The support policy covers kernel.org's stable kernels as well as its longterm ones, and the kernel matrix tests both, so changes in new kernels show up when they ship rather than when GitHub's runners move to them
 - ELF validation, which runs at the end of every build and in `tinybpf verify`, checks every name in `.BTF` against the BTF name rules of every supported kernel (no dots before Linux 6.4, at most 127 bytes before 6.1), so an object the kernel would reject at load fails the build instead. bpftool and libbpf drop BTF the kernel rejects with a warning, so loading with them did not catch it; cilium/ebpf fails
 
 ### Fixed
+- `tinybpf version` reported `(dev)` for a CLI installed with `go install` or `go get -tool`; it now reports the tinybpf module version
+- `tinybpf init` and `tinybpf generate` wrote their files readable only by their owner (mode 0600); they are now written with mode 0644
+- `--verbose` printed the path of the build's intermediates directory, which is deleted when the build ends; the path is printed only when the intermediates are kept (`--keep-temp` or `--tmpdir`)
 - A `bpfCore` struct with a field of struct type, such as a nested struct or a Go function value, failed the build with "unsupported IR type": CO-RE laid out only integer, pointer, and array fields. It now lays out literal struct fields with their alignments, and `float` and `double` fields
 - The IR parser ended a global's initializer at a brace inside a string constant, such as `c"a}b"`, and read a literal struct type, such as the `{ ptr, ptr }` of a rewritten map, as the initializer
 - `sync/atomic` loads and stores, such as `atomic.LoadUint32` and `atomic.Uint64.Store`, crashed llc: it compiles atomic loads and stores only at `-mcpu=v4`, as load-acquire and store-release instructions that kernels before 6.15 reject, and rejects sequentially consistent ones, which Go's are. They now compile to volatile loads and stores, as C BPF programs use `READ_ONCE` and `WRITE_ONCE`
