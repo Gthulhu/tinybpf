@@ -330,7 +330,7 @@ var shared_state = bpf.MapDef{
 
 ### Variables set by the loader
 
-Package-level variables in package `main` become global variables the loader can set before the program is loaded, the Go equivalent of C's `const volatile` options. `tinybpf` places them in `.data` (or `.bss` when zero), drops the `main.` prefix from their names, and keeps every read a real load, so the value the loader sets is the value the program sees:
+Package-level variables in package `main` become global variables the loader can set before the program is loaded, as C programs use `const volatile` options. `tinybpf` places them in `.data` (or `.bss` when zero), drops the `main.` prefix from their names, and keeps every read a real load, so the value the loader sets is the value the program sees. Unlike C's `const volatile` options, which libbpf places in read-only `.rodata`, they stay writable, so the verifier does not treat their values as constants: it checks both sides of a branch on one, and a loop bound or array size the verifier must know has to be a Go `const`:
 
 ```go
 const invalidUID = 0xFFFFFFFF
