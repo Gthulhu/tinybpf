@@ -102,6 +102,39 @@ var counts = bpf.MapDef{Type: bpf.MapTypeHash, KeySize: 4, ValueSize: 8, MaxEntr
 
 Without the package, declare the struct yourself as `bpfMapDef` in package `main`, with the same fields.
 
+### Typed maps
+
+`bpf.MapOf[K, V]` defines a map whose key and value types the object's BTF describes, as C's `__type(key, K)` and
+`__type(value, V)` do; the loader takes the key and value sizes from them:
+
+```go
+var priorityTasks = bpf.MapOf[uint32, uint64]{Type: bpf.MapTypeHash, MaxEntries: 4096}
+```
+
+Some maps need their types: task, inode, socket, and cgroup storage, and a map whose value holds a field the kernel
+manages. In the value, a struct member of a `bpfCore` type is the kernel struct of that name, such as a
+`bpfCoreBpfTimer` for `struct bpf_timer`, and a pointer to a struct type named `bpfKptr` and the kernel struct's name
+is a referenced kernel pointer, C's `__kptr`:
+
+```go
+type bpfKptrBpfCpumask struct{}            // struct bpf_cpumask __kptr *
+type bpfCoreBpfTimer struct{ _ [2]uint64 } // struct bpf_timer
+
+type taskCtx struct {
+    Cpumask *bpfKptrBpfCpumask
+    Timer   bpfCoreBpfTimer
+    StartTs uint64
+}
+
+var taskCtxStor = bpf.MapOf[int32, taskCtx]{Type: bpf.MapTypeTaskStorage, MapFlags: bpf.FNoPrealloc}
+
+// ...
+old := bpf.KptrXchg(unsafe.Pointer(&tctx.Cpumask), mask)
+```
+
+A `bpfCore` struct used this way needs the kernel struct's size and alignment; the kernel matches a kptr's struct by
+name only.
+
 ## BPF helpers
 
 The `bpf` package declares every BPF helper as a Go function named after it in camel case, with Go's spelling of initialisms: `bpf.MapLookupElem` for `bpf_map_lookup_elem`, `bpf.GetCurrentUIDGID` for `bpf_get_current_uid_gid`. Each has the C prototype's types, with every pointer as `unsafe.Pointer`, and the first sentence of the kernel's description as its doc. All 211 helpers of kernel v6.18 are declared, generated from `include/uapi/linux/bpf.h` (`bpf/helpers.go`); the helper list is frozen, and newer kernel features are kfuncs. The ones most programs use:

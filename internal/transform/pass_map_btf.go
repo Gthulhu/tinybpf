@@ -65,6 +65,9 @@ func mapBTFPassModule(m *ir.Module) error {
 	if err := rewriteMapForBTFModule(m); err != nil {
 		return err
 	}
+	if err := rewriteTypedMapsModule(m); err != nil {
+		return err
+	}
 	stripStringDebugInfoModule(m)
 	sanitizeBTFNamesModule(m)
 	return nil
