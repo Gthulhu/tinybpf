@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Checks the project tinybpf init writes: it must build, generate its loader,
-# compile, and run, reporting the pid of a known exec.
+# Checks the README's quick start: a project that runs tinybpf as a Go tool and
+# that tinybpf init writes must build, generate its loader, compile, and run,
+# reporting the pid of a known exec.
 #
-# Usage: sudo TINYBPF_BIN=/path/to/tinybpf ./scripts/scaffold-smoke.sh
+# Usage: sudo ./scripts/scaffold-smoke.sh
+#
+# The project uses this checkout of tinybpf, or with TINYBPF_VERSION set, that
+# published version, as a user's would.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,19 +21,18 @@ WORK="$(mktemp -d)"
 PROBE_PID=""
 trap 'kill "${PROBE_PID}" >/dev/null 2>&1 || true; rm -rf "${WORK}"' EXIT
 
-TINYBPF_BIN="${TINYBPF_BIN:-}"
-if [[ -z "${TINYBPF_BIN}" ]]; then
-  TINYBPF_BIN="${WORK}/bin/tinybpf"
-  (cd "${REPO_ROOT}" && go build -o "${TINYBPF_BIN}" ./cmd/tinybpf)
-fi
-export PATH="$(dirname "${TINYBPF_BIN}"):${PATH}"
-
-# The project uses this checkout's bpf package in place of a released version.
 mkdir -p "${WORK}/my_probe"
 cd "${WORK}/my_probe"
 go mod init my_probe
-go mod edit -require=github.com/kyleseneker/tinybpf@v0.0.0 -replace="github.com/kyleseneker/tinybpf=${REPO_ROOT}"
-tinybpf init my_probe
+if [[ -n "${TINYBPF_VERSION:-}" ]]; then
+  go get -tool "github.com/kyleseneker/tinybpf/cmd/tinybpf@${TINYBPF_VERSION}"
+else
+  go mod edit -require=github.com/kyleseneker/tinybpf@v0.0.0 -replace="github.com/kyleseneker/tinybpf=${REPO_ROOT}" \
+    -tool=github.com/kyleseneker/tinybpf/cmd/tinybpf
+  go mod tidy
+fi
+go tool tinybpf version
+go tool tinybpf init my_probe
 make build
 make generate
 go mod tidy

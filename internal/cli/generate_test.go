@@ -227,6 +227,23 @@ func TestRunGenerateOutputContent(t *testing.T) {
 					t.Errorf("output file missing %q", s)
 				}
 			}
+
+			// The loader is a source file of the user's, readable by everyone as 0644 is after the umask.
+			ref := filepath.Join(outDir, "ref")
+			if err := os.WriteFile(ref, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.Stat(outPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := os.Stat(ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Mode().Perm() != want.Mode().Perm() {
+				t.Errorf("generated file mode = %o, want %o", got.Mode().Perm(), want.Mode().Perm())
+			}
 		})
 	}
 }

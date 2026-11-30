@@ -72,7 +72,7 @@ func checkCollisions(files []plannedFile) error {
 // writePlannedFiles writes each planned file to disk and logs its relative path.
 func writePlannedFiles(baseDir string, out io.Writer, files []plannedFile) error {
 	for _, f := range files {
-		if err := os.WriteFile(f.path, []byte(f.content), 0o600); err != nil {
+		if err := os.WriteFile(f.path, []byte(f.content), 0o644); err != nil { //nolint:gosec // project sources are read by the user's tools
 			return fmt.Errorf("writing %s: %w", f.path, err)
 		}
 		rel, _ := filepath.Rel(baseDir, f.path)
@@ -211,19 +211,22 @@ func tracepointOf(section string) (string, string) {
 	return parts[1], parts[2]
 }
 
-// genGo returns a gen.go file with go:generate directives for tinybpf build and generate.
+// genGo returns a gen.go file with go:generate directives that run tinybpf build and generate as a Go tool.
 func genGo(programName string) string {
-	return `//go:generate tinybpf build --verbose ./bpf
-//go:generate tinybpf generate --package main build/` + programName + `.bpf.o
+	return `//go:generate go tool tinybpf build --verbose ./bpf
+//go:generate go tool tinybpf generate --package main build/` + programName + `.bpf.o
 
 package main
 `
 }
 
-// makefile returns a Makefile template that invokes tinybpf build.
+// makefile returns a Makefile template that runs tinybpf build and generate, as a Go tool unless TINYBPF is set.
 func makefile(programName string) string {
 	return `.PHONY: build generate clean
 
+# tinybpf runs as a Go tool (go get -tool github.com/kyleseneker/tinybpf/cmd/tinybpf); set TINYBPF=tinybpf to use
+# a tinybpf on PATH instead.
+TINYBPF   ?= go tool tinybpf
 BUILD_DIR := build
 BPF_OBJ   := $(BUILD_DIR)/` + programName + `.bpf.o
 
@@ -232,10 +235,10 @@ build: $(BPF_OBJ)
 # The build directory is made in the recipe: as a prerequisite it would be the phony build target.
 $(BPF_OBJ): bpf/` + programName + `.go tinybpf.json
 	mkdir -p $(BUILD_DIR)
-	tinybpf build --verbose ./bpf
+	$(TINYBPF) build --verbose ./bpf
 
 generate: $(BPF_OBJ)
-	tinybpf generate --package main $(BPF_OBJ)
+	$(TINYBPF) generate --package main $(BPF_OBJ)
 
 clean:
 	rm -rf $(BUILD_DIR)

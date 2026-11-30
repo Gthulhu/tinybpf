@@ -59,8 +59,14 @@ func TestRun(t *testing.T) {
 					"package main",
 				},
 				"Makefile": {
-					"tinybpf build",
+					"TINYBPF   ?= go tool tinybpf",
+					"$(TINYBPF) build --verbose ./bpf",
+					"$(TINYBPF) generate --package main",
 					"tinybpf.json",
+				},
+				"gen.go": {
+					"//go:generate go tool tinybpf build --verbose ./bpf",
+					"//go:generate go tool tinybpf generate --package main build/xdp_filter.bpf.o",
 				},
 			},
 		},
@@ -194,9 +200,9 @@ func TestBuildPlan(t *testing.T) {
 				0: `"myprobe"`,
 				1: "//export myprobe",
 				2: "func main() {}",
-				3: "//go:generate tinybpf generate --package main",
+				3: "//go:generate go tool tinybpf generate --package main",
 				4: `link.Tracepoint("syscalls", "sys_enter_execve", objs.Myprobe, nil)`,
-				5: "tinybpf build",
+				5: "$(TINYBPF) build",
 			},
 		},
 	}
@@ -301,9 +307,23 @@ func TestValidateProgramName(t *testing.T) {
 
 func assertFilesExist(t *testing.T, dir string, paths []string) {
 	t.Helper()
+	// The scaffold writes files readable by everyone, as 0644 is after the umask.
+	ref := filepath.Join(t.TempDir(), "ref")
+	if err := os.WriteFile(ref, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refInfo, err := os.Stat(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, f := range paths {
-		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+		info, err := os.Stat(filepath.Join(dir, f))
+		if err != nil {
 			t.Errorf("expected file %s to exist", f)
+			continue
+		}
+		if got, want := info.Mode().Perm(), refInfo.Mode().Perm(); got != want {
+			t.Errorf("%s has mode %o, want %o", f, got, want)
 		}
 	}
 }

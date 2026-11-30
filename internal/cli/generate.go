@@ -56,7 +56,7 @@ func runGenerate(_ context.Context, args []string, stdout, stderr io.Writer) int
 		return cliErrorf(stderr, "%v", err)
 	}
 
-	if err := os.WriteFile(output, src, 0o600); err != nil {
+	if err := os.WriteFile(output, src, 0o644); err != nil { //nolint:gosec // generated Go source is read by the user's tools
 		return cliErrorf(stderr, "write %s: %v", output, err)
 	}
 

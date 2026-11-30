@@ -76,10 +76,11 @@ Generates (in the current directory):
 - `tinybpf.json` -- build config with output path and program-to-section mapping; the program is attached to the `tracepoint/syscalls/sys_enter_execve` tracepoint until you change it
 - `bpf/<name>.go` -- BPF program, using the `bpf` package, with a ring buffer map and an exported entry point
 - `bpf/<name>_stub.go` -- `//go:build !tinygo` stub for IDE compatibility
-- `gen.go` -- `go:generate` directives for `tinybpf build` and `tinybpf generate`
-- `Makefile` -- defines `build`, `generate`, and `clean` targets that drive `tinybpf build` and `tinybpf generate`
+- `gen.go` -- `go:generate` directives that run `go tool tinybpf build` and `go tool tinybpf generate`
+- `main.go` -- a command that loads the program with the generated loader, attaches it to the tracepoint, and prints the pid of each exec it reports
+- `Makefile` -- defines `build`, `generate`, and `clean` targets that run `go tool tinybpf build` and `go tool tinybpf generate`; set `TINYBPF=tinybpf` to run a `tinybpf` on your `PATH` instead
 
-`init` writes into the current directory and refuses to overwrite an existing file. No additional flags. Run it in a Go module that requires `github.com/kyleseneker/tinybpf` (`go mod init`, then `go get github.com/kyleseneker/tinybpf/bpf`).
+`init` writes into the current directory and refuses to overwrite an existing file. No additional flags. Run it in a Go module that has tinybpf as a tool (`go mod init`, then `go get -tool github.com/kyleseneker/tinybpf/cmd/tinybpf`), as the [quick start](../README.md#quick-start) does.
 
 ---
 
@@ -120,7 +121,7 @@ Generates a Go source file containing:
 - Each BPF program as `*ebpf.Program` with `ebpf:"symbol_name"` tag
 - Each BPF map as `*ebpf.Map` with `ebpf:"symbol_name"` tag
 - `Specs` struct with embedded `ProgramSpecs`, `MapSpecs`, and `VariableSpecs`: each program as `*ebpf.ProgramSpec`, each map as `*ebpf.MapSpec`, and each global variable as `*ebpf.VariableSpec`
-- `Load(objectPath)` function, which loads every program and map into `Objects`
+- `Load()` function, which loads every program and map into `Objects`. When the object is in or below the output file's directory, the loader embeds it with `//go:embed` and `Load`, `LoadWith`, and `LoadWithOptions` take no object path; otherwise each takes the object's path as its first argument, as below
 - `LoadWith(objectPath, configure)`, which calls `configure` with the `Specs` before loading, to set a variable (see [Variables set by the loader](writing-go-for-ebpf.md#variables-set-by-the-loader)), retarget a program (`AttachTo`), resize a map (`MaxEntries`), or skip loading a program by setting its spec to `nil`, as libbpf's skeleton allows between open and load with `bpf_program__set_autoload`; a skipped program's `Objects` field is `nil`
 - `LoadWithOptions(objectPath, configure, opts)`, which is `LoadWith` with cilium/ebpf's `*ebpf.CollectionOptions`, such as the verifier log level (each program's `VerifierLog` then holds its log) or the kernel's BTF for CO-RE on kernels without `/sys/kernel/btf/vmlinux`, as libbpf's `bpf_object_open_opts` provides
 - `Close()` methods for cleanup
@@ -157,7 +158,7 @@ tinybpf doctor [flags]
 
 Also accepts [tool path overrides](#tool-path-overrides).
 
-Warns if system LLVM major version is below the version bundled with TinyGo (currently 20; see [Support Matrix](support-matrix.md)).
+Warns if system LLVM major version is below the version bundled with TinyGo (currently 22; see [Support Matrix](support-matrix.md)).
 
 ---
 
@@ -181,7 +182,7 @@ Print version information.
 tinybpf version
 ```
 
-Also available as `--version` or `-version`. No additional flags.
+Also available as `--version` or `-version`. No additional flags. Release binaries report their release; a CLI from `go install` or `go get -tool` reports the tinybpf module version; a build from a checkout reports `(dev)`.
 
 ---
 

@@ -27,18 +27,26 @@ make doctor   # verify everything is working
 
 ### CLI only
 
+In a project, add tinybpf as a Go tool, as the [quick start](../README.md#quick-start) does. The CLI then has the
+same version as the project's `bpf` package, and `go tool tinybpf` runs it:
+
+```bash
+go get -tool github.com/kyleseneker/tinybpf/cmd/tinybpf@latest
+```
+
+Or install it on your `PATH`:
+
 ```bash
 go install github.com/kyleseneker/tinybpf/cmd/tinybpf@latest
 ```
 
-A binary built this way reports its version as `(dev)` because the build
-ldflags only fire under `make build`. Use `make build` (or build from a
-release tag) to get an embedded version string.
+Either way, `tinybpf version` reports the module version you installed. Release binaries are on the
+[releases page](https://github.com/kyleseneker/tinybpf/releases).
 
 ### Verify
 
 ```bash
-tinybpf doctor
+go tool tinybpf doctor   # or tinybpf doctor, if it is on your PATH
 ```
 
 `doctor` resolves each LLVM tool, prints its path and version, and warns if
