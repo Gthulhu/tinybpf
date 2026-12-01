@@ -193,22 +193,11 @@ func (c *diConverter) typ(t btf.Type) (string, error) {
 	if ref, ok := c.ids[t]; ok {
 		return ref, nil
 	}
-	var ref string
 	switch t := t.(type) {
 	case *btf.Void:
 		return "null", nil
-	case *btf.Int:
-		ref = c.add("!DIBasicType(name: %q, size: %d, encoding: %s)", t.Name, t.Size*8, intEncoding(t))
-	case *btf.Float:
-		ref = c.add("!DIBasicType(name: %q, size: %d, encoding: DW_ATE_float)", t.Name, t.Size*8)
 	case *btf.Pointer:
 		return c.pointer(t)
-	case *btf.Typedef:
-		base, err := c.typ(t.Type)
-		if err != nil {
-			return "", err
-		}
-		ref = c.add("!DIDerivedType(tag: DW_TAG_typedef, name: %q, baseType: %s)", t.Name, base)
 	case *btf.Const:
 		return c.qualified(t, "DW_TAG_const_type", t.Type)
 	case *btf.Volatile:
@@ -217,30 +206,47 @@ func (c *diConverter) typ(t btf.Type) (string, error) {
 		return c.qualified(t, "DW_TAG_restrict_type", t.Type)
 	case *btf.TypeTag:
 		return c.typ(t.Type)
+	case *btf.FuncProto:
+		return c.subroutine(t)
+	}
+	ref, err := c.node(t)
+	if err != nil {
+		return "", err
+	}
+	c.ids[t] = ref
+	return ref, nil
+}
+
+// node adds the debug info node describing a type typ does not describe by another type's node, and returns its
+// reference.
+func (c *diConverter) node(t btf.Type) (string, error) {
+	switch t := t.(type) {
+	case *btf.Int:
+		return c.add("!DIBasicType(name: %q, size: %d, encoding: %s)", t.Name, t.Size*8, intEncoding(t)), nil
+	case *btf.Float:
+		return c.add("!DIBasicType(name: %q, size: %d, encoding: DW_ATE_float)", t.Name, t.Size*8), nil
+	case *btf.Typedef:
+		base, err := c.typ(t.Type)
+		if err != nil {
+			return "", err
+		}
+		return c.add("!DIDerivedType(tag: DW_TAG_typedef, name: %q, baseType: %s)", t.Name, base), nil
 	case *btf.Struct:
-		ref = c.add("!DICompositeType(tag: DW_TAG_structure_type, name: %q, size: %d, elements: !{})", t.Name, t.Size*8)
+		return c.add("!DICompositeType(tag: DW_TAG_structure_type, name: %q, size: %d, elements: !{})", t.Name, t.Size*8), nil
 	case *btf.Union:
-		ref = c.add("!DICompositeType(tag: DW_TAG_union_type, name: %q, size: %d, elements: !{})", t.Name, t.Size*8)
+		return c.add("!DICompositeType(tag: DW_TAG_union_type, name: %q, size: %d, elements: !{})", t.Name, t.Size*8), nil
 	case *btf.Fwd:
 		tag := "DW_TAG_structure_type"
 		if t.Kind == btf.FwdUnion {
 			tag = "DW_TAG_union_type"
 		}
-		ref = c.add("!DICompositeType(tag: %s, name: %q, flags: DIFlagFwdDecl)", tag, t.Name)
+		return c.add("!DICompositeType(tag: %s, name: %q, flags: DIFlagFwdDecl)", tag, t.Name), nil
 	case *btf.Enum:
-		ref = c.enum(t)
+		return c.enum(t), nil
 	case *btf.Array:
-		var err error
-		if ref, err = c.array(t); err != nil {
-			return "", err
-		}
-	case *btf.FuncProto:
-		return c.subroutine(t)
-	default:
-		return "", fmt.Errorf("kernel BTF type %v has no debug info equivalent", t)
+		return c.array(t)
 	}
-	c.ids[t] = ref
-	return ref, nil
+	return "", fmt.Errorf("kernel BTF type %v has no debug info equivalent", t)
 }
 
 // intEncoding returns the DWARF encoding of an integer type.

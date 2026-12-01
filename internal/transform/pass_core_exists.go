@@ -354,16 +354,19 @@ func rewriteCoreExistsInFunc(fn *ir.Function, ctx *coreExistsContext, errs *[]er
 					}
 					needType = true
 				}
-			} else if inst.Kind == ir.InstOther &&
-				strings.Contains(inst.Raw, "@main.bpfCore") &&
-				strings.Contains(inst.Raw, "Exists") &&
-				strings.Contains(inst.Raw, "call") {
+			} else if isUnmatchedCoreExistsCall(inst) {
 				*errs = append(*errs, fmt.Errorf("bpfCore*Exists call does not match expected pattern: %s",
 					strings.TrimSpace(inst.Raw)))
 			}
 		}
 	}
 	return
+}
+
+// isUnmatchedCoreExistsCall reports whether inst is a bpfCore*Exists call the parser did not recognize as a call.
+func isUnmatchedCoreExistsCall(inst *ir.Instruction) bool {
+	return inst.Kind == ir.InstOther && strings.Contains(inst.Raw, "@main.bpfCore") &&
+		strings.Contains(inst.Raw, "Exists") && strings.Contains(inst.Raw, "call")
 }
 
 // rewriteTypeExistsInst replaces a bpfCoreTypeExists call with the llvm.bpf.preserve.type.info call ctx builds.
