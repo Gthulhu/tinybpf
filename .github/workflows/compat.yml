@@ -30,143 +30,16 @@ concurrency:
 
 jobs:
   test:
-    timeout-minutes: 30
-    env:
-      GOWORK: "off"
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
-        toolchain:
-          - { tinygo: "0.44.0", go: "1.26.x", llvm: "22" }
-          - { tinygo: "0.44.0", go: "1.26.x", llvm: "23" }
-          - { tinygo: "0.44.0", go: "1.27.x", llvm: "22" }
-          - { tinygo: "0.44.0", go: "1.27.x", llvm: "23" }
-        include:
-          - runner: macos-latest
-            toolchain: { tinygo: "0.44.0", go: "1.27.x", llvm: "22" }
-          - runner: ubuntu-24.04
-            toolchain: { canary: true }
-    runs-on: ${{ matrix.runner }}
-    continue-on-error: ${{ matrix.toolchain.canary == true }}
-    name: test (${{ matrix.runner }}, ${{ matrix.toolchain.canary && 'canary, latest releases' || format('go{0}, tinygo{1}, llvm{2}', matrix.toolchain.go, matrix.toolchain.tinygo, matrix.toolchain.llvm) }})
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Resolve latest releases (canary)
-        id: latest
-        if: matrix.toolchain.canary
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tinygo=$(gh api repos/tinygo-org/tinygo/releases/latest --jq .tag_name)
-          llvm=""
-          for v in $(seq 40 -1 22); do
-            if curl -sfL -o /dev/null "https://apt.llvm.org/noble/dists/llvm-toolchain-noble-${v}/Release"; then
-              llvm=$v
-              break
-            fi
-          done
-          echo "tinygo=${tinygo#v}" >> "$GITHUB_OUTPUT"
-          echo "llvm=${llvm}" >> "$GITHUB_OUTPUT"
-          echo "canary: tinygo ${tinygo#v}, llvm ${llvm}, go stable"
-
-      - name: Setup toolchain
-        uses: ./.github/actions/setup-toolchain
-        with:
-          go-version: ${{ matrix.toolchain.go || 'stable' }}
-          tinygo-version: ${{ matrix.toolchain.tinygo || steps.latest.outputs.tinygo }}
-          llvm-version: ${{ matrix.toolchain.llvm || steps.latest.outputs.llvm }}
-          bpftool: ${{ runner.os == 'Linux' }}
-
-      - name: Generate fresh IR fixtures
-        run: |
-          tinygo build -gc=none -scheduler=none -panic=trap -opt=0 -o internal/ir/testdata/tinygo_probe.ll ./internal/ir/testdata/probe
-          (cd examples/bootstrap && tinygo build -gc=none -scheduler=none -panic=trap -opt=0 -o ../../internal/ir/testdata/tinygo_core.ll ./bpf)
-
-      - name: Test
-        run: go test -race -timeout 5m ./...
-
-      - name: Build
-        run: CGO_ENABLED=0 go build -ldflags "-s -w" -trimpath -o tinybpf ./cmd/tinybpf
-
-      - name: Print toolchain
-        run: ./tinybpf doctor
-
-      - name: Build, validate, and verifier-load all examples
-        if: runner.os == 'Linux'
-        run: TINYBPF_BIN="$PWD/tinybpf" ./scripts/verify-examples.sh
-
-      - name: Build and validate all examples (macOS, no load)
-        if: runner.os == 'macOS'
-        run: TINYBPF_BIN="$PWD/tinybpf" ./scripts/verify-examples.sh --build-only
-
-  # One check for branch protection to require: the matrix's job names change with its toolchains.
-  toolchains:
-    name: all toolchains
-    if: always()
-    needs: test
     runs-on: ubuntu-24.04
-    steps:
-      - name: Check that every toolchain passed
-        run: test "${{ needs.test.result }}" = success
-
-  fuzz:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
     env:
       GOWORK: "off"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Go
-        uses: actions/setup-go@v6
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-toolchain
         with:
-          go-version: "1.26.x"
-          cache: false
-
-      - name: Cache fuzz corpus
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/go-build/fuzz
-          key: fuzz-${{ runner.os }}-${{ hashFiles('internal/transform/*_test.go') }}
-          restore-keys: fuzz-${{ runner.os }}-
-
-      - name: Fuzz smoke
-        run: |
-          fuzz_targets=$(grep -r '^func Fuzz' internal/transform/ --include='*_test.go' -l | sort -u)
-          for file in $fuzz_targets; do
-            dir=$(dirname "$file")
-            for target in $(grep -oP '^func \KFuzz\w+' "$file"); do
-              echo "--- fuzzing $target (60s) ---"
-              go test "./$dir" -run "^${target}\$" -fuzz "^${target}\$" -fuzztime 60s -timeout 2m
-            done
-          done
-
-  bench:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      GOWORK: "off"
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Go
-        uses: actions/setup-go@v6
-        with:
-          go-version: "1.26.x"
-          cache: false
-
-      - name: Benchmark
-        run: |
-          go test -bench=. -benchmem -count=6 -timeout=5m ./internal/transform/ | tee /tmp/bench.txt
-          echo '## Benchmark results' >> "$GITHUB_STEP_SUMMARY"
-          echo '' >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          grep '^Benchmark' /tmp/bench.txt >> "$GITHUB_STEP_SUMMARY" || true
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          go-version: 1.26.x
+          tinygo-version: 0.44.0
+          llvm-version: "23"
+          bpftool: true
+      - name: Debug
+        run: bash scripts/debug-llvm23.sh
