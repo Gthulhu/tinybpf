@@ -21,7 +21,8 @@ func TestBuildModuleStagesOrder(t *testing.T) {
 		{8, "core"},
 		{9, "sections"},
 		{10, "map-btf"},
-		{11, "finalize"},
+		{11, "subprogram-types"},
+		{12, "finalize"},
 	}
 
 	stages := buildModuleStages(Options{Stdout: io.Discard})

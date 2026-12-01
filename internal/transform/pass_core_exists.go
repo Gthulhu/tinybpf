@@ -348,16 +348,10 @@ func rewriteCoreExistsInFunc(fn *ir.Function, ctx *coreExistsContext, errs *[]er
 					}
 					needField = true
 				case "bpfCoreTypeExists":
-					raw, err := ctx.typeExistsCall(fn, inst, args)
-					if err != nil {
+					if err := rewriteTypeExistsInst(fn, inst, args, ctx); err != nil {
 						*errs = append(*errs, err)
 						continue
 					}
-					inst.Raw = raw
-					inst.Kind = ir.InstOther
-					inst.Call = nil
-					inst.Modified = false
-					fn.Modified = true
 					needType = true
 				}
 			} else if inst.Kind == ir.InstOther &&
@@ -370,6 +364,20 @@ func rewriteCoreExistsInFunc(fn *ir.Function, ctx *coreExistsContext, errs *[]er
 		}
 	}
 	return
+}
+
+// rewriteTypeExistsInst replaces a bpfCoreTypeExists call with the llvm.bpf.preserve.type.info call ctx builds.
+func rewriteTypeExistsInst(fn *ir.Function, inst *ir.Instruction, args string, ctx *coreExistsContext) error {
+	raw, err := ctx.typeExistsCall(fn, inst, args)
+	if err != nil {
+		return err
+	}
+	inst.Raw = raw
+	inst.Kind = ir.InstOther
+	inst.Call = nil
+	inst.Modified = false
+	fn.Modified = true
+	return nil
 }
 
 // addCoreExistsIntrinsics adds LLVM intrinsic declarations required by CO-RE exists rewrites.
