@@ -2,6 +2,8 @@ package transform
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/cilium/ebpf/btf"
@@ -34,34 +36,10 @@ func declareKfuncsModule(m *ir.Module, kfuncs map[string]bool, kernel *btf.Spec)
 		d.Params = dropContextParam(d.Params)
 		dbg := ""
 		if kernel != nil && file != "" {
-			weak := strings.Contains(e.Raw, "extern_weak ")
-			var fn *btf.Func
-			var proto *btf.FuncProto
-			if err := kernel.TypeByName(KfuncEssentialName(d.Name), &fn); err == nil {
-				var ok bool
-				if proto, ok = fn.Type.(*btf.FuncProto); !ok {
-					errs = append(errs, fmt.Errorf("kfunc %s: kernel BTF type is %T, not a function prototype", d.Name, fn.Type))
-					continue
-				}
-			} else if weak {
-				// A weak kfunc may be missing from the kernel the object is built for: one checked with
-				// bpf.KsymExists for older or newer kernels. Describe it by its IR types; the loader treats it as
-				// missing on a kernel whose prototype differs.
-				if proto, err = irPrototype(d.RetType, d.Params); err != nil {
-					errs = append(errs, fmt.Errorf("kfunc %s: %w", d.Name, err))
-					continue
-				}
-			} else {
-				errs = append(errs, fmt.Errorf("kfunc %s: %w", KfuncEssentialName(d.Name), err))
+			proto, err := kfuncPrototype(d, strings.Contains(e.Raw, "extern_weak "), kernel)
+			if err != nil {
+				errs = append(errs, err)
 				continue
-			}
-			if fn != nil && d.Name != KfuncEssentialName(d.Name) {
-				// A flavor declares another version of the kfunc, which may take other parameters.
-				var err error
-				if proto, err = fitPrototype(proto, d.RetType, d.Params); err != nil {
-					errs = append(errs, fmt.Errorf("kfunc %s: %w", d.Name, err))
-					continue
-				}
 			}
 			sp, err := conv.subprogram(d.Name, proto, file)
 			if err != nil {
@@ -84,6 +62,38 @@ func declareKfuncsModule(m *ir.Module, kfuncs map[string]bool, kernel *btf.Spec)
 	}
 	return diag.WrapErrors(diag.StageTransform, "kfunc-btf", errs,
 		"build on the target kernel, or pass --kernel-btf the BTF of a kernel that registers the kfunc")
+}
+
+// kfuncPrototype returns the prototype to declare kfunc d with: the kernel's, fitted to d's parameters if d names a
+// flavor, or for a weak kfunc the kernel does not have, one made from d's IR types.
+func kfuncPrototype(d *ir.Declare, weak bool, kernel *btf.Spec) (*btf.FuncProto, error) {
+	var fn *btf.Func
+	err := kernel.TypeByName(KfuncEssentialName(d.Name), &fn)
+	switch {
+	case err == nil:
+	case weak:
+		// A weak kfunc may be missing from the kernel the object is built for: one checked with bpf.KsymExists for
+		// older or newer kernels. Describe it by its IR types; the loader treats it as missing on a kernel whose
+		// prototype differs.
+		proto, err := irPrototype(d.RetType, d.Params)
+		if err != nil {
+			return nil, fmt.Errorf("kfunc %s: %w", d.Name, err)
+		}
+		return proto, nil
+	default:
+		return nil, fmt.Errorf("kfunc %s: %w", KfuncEssentialName(d.Name), err)
+	}
+	proto, ok := fn.Type.(*btf.FuncProto)
+	if !ok {
+		return nil, fmt.Errorf("kfunc %s: kernel BTF type is %T, not a function prototype", d.Name, fn.Type)
+	}
+	if d.Name != KfuncEssentialName(d.Name) {
+		// A flavor declares another version of the kfunc, which may take other parameters.
+		if proto, err = fitPrototype(proto, d.RetType, d.Params); err != nil {
+			return nil, fmt.Errorf("kfunc %s: %w", d.Name, err)
+		}
+	}
+	return proto, nil
 }
 
 // KfuncEssentialName returns name without its flavor, the suffix from its last "___", as libbpf matches an extern
@@ -183,42 +193,11 @@ func (c *diConverter) typ(t btf.Type) (string, error) {
 	if ref, ok := c.ids[t]; ok {
 		return ref, nil
 	}
-	var ref string
 	switch t := t.(type) {
 	case *btf.Void:
 		return "null", nil
-	case *btf.Int:
-		enc := "DW_ATE_unsigned"
-		switch {
-		case t.Encoding&btf.Bool != 0:
-			enc = "DW_ATE_boolean"
-		case t.Encoding&btf.Char != 0 && t.Encoding&btf.Signed != 0:
-			enc = "DW_ATE_signed_char"
-		case t.Encoding&btf.Char != 0:
-			enc = "DW_ATE_unsigned_char"
-		case t.Encoding&btf.Signed != 0:
-			enc = "DW_ATE_signed"
-		}
-		ref = c.add("!DIBasicType(name: %q, size: %d, encoding: %s)", t.Name, t.Size*8, enc)
-	case *btf.Float:
-		ref = c.add("!DIBasicType(name: %q, size: %d, encoding: DW_ATE_float)", t.Name, t.Size*8)
 	case *btf.Pointer:
-		// Reserve the pointer's node first: a struct may point to itself through it.
-		ref = fmt.Sprintf("!%d", c.next)
-		c.next++
-		c.ids[t] = ref
-		target, err := c.typ(t.Target)
-		if err != nil {
-			return "", err
-		}
-		appendMetaEntryToModule(c.m, fmt.Sprintf("%s = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: %s, size: 64)", ref, target))
-		return ref, nil
-	case *btf.Typedef:
-		base, err := c.typ(t.Type)
-		if err != nil {
-			return "", err
-		}
-		ref = c.add("!DIDerivedType(tag: DW_TAG_typedef, name: %q, baseType: %s)", t.Name, base)
+		return c.pointer(t)
 	case *btf.Const:
 		return c.qualified(t, "DW_TAG_const_type", t.Type)
 	case *btf.Volatile:
@@ -227,41 +206,108 @@ func (c *diConverter) typ(t btf.Type) (string, error) {
 		return c.qualified(t, "DW_TAG_restrict_type", t.Type)
 	case *btf.TypeTag:
 		return c.typ(t.Type)
+	case *btf.FuncProto:
+		return c.subroutine(t)
+	}
+	ref, err := c.node(t)
+	if err != nil {
+		return "", err
+	}
+	c.ids[t] = ref
+	return ref, nil
+}
+
+// node adds the debug info node describing a type typ does not describe by another type's node, and returns its
+// reference.
+func (c *diConverter) node(t btf.Type) (string, error) {
+	switch t := t.(type) {
+	case *btf.Int:
+		return c.add("!DIBasicType(name: %q, size: %d, encoding: %s)", t.Name, t.Size*8, intEncoding(t)), nil
+	case *btf.Float:
+		return c.add("!DIBasicType(name: %q, size: %d, encoding: DW_ATE_float)", t.Name, t.Size*8), nil
+	case *btf.Typedef:
+		base, err := c.typ(t.Type)
+		if err != nil {
+			return "", err
+		}
+		return c.add("!DIDerivedType(tag: DW_TAG_typedef, name: %q, baseType: %s)", t.Name, base), nil
 	case *btf.Struct:
-		ref = c.add("!DICompositeType(tag: DW_TAG_structure_type, name: %q, size: %d, elements: !{})", t.Name, t.Size*8)
+		return c.add("!DICompositeType(tag: DW_TAG_structure_type, name: %q, size: %d, elements: !{})", t.Name, t.Size*8), nil
 	case *btf.Union:
-		ref = c.add("!DICompositeType(tag: DW_TAG_union_type, name: %q, size: %d, elements: !{})", t.Name, t.Size*8)
+		return c.add("!DICompositeType(tag: DW_TAG_union_type, name: %q, size: %d, elements: !{})", t.Name, t.Size*8), nil
 	case *btf.Fwd:
 		tag := "DW_TAG_structure_type"
 		if t.Kind == btf.FwdUnion {
 			tag = "DW_TAG_union_type"
 		}
-		ref = c.add("!DICompositeType(tag: %s, name: %q, flags: DIFlagFwdDecl)", tag, t.Name)
+		return c.add("!DICompositeType(tag: %s, name: %q, flags: DIFlagFwdDecl)", tag, t.Name), nil
 	case *btf.Enum:
-		var values []string
-		for _, v := range t.Values {
-			values = append(values, c.add("!DIEnumerator(name: %q, value: %d)", v.Name, int64(v.Value)))
-		}
-		ref = c.add("!DICompositeType(tag: DW_TAG_enumeration_type, name: %q, size: %d, elements: !{%s})",
-			t.Name, t.Size*8, strings.Join(values, ", "))
+		return c.enum(t), nil
 	case *btf.Array:
-		elem, err := c.typ(t.Type)
-		if err != nil {
-			return "", err
-		}
-		size, err := btf.Sizeof(t)
-		if err != nil {
-			return "", err
-		}
-		sub := c.add("!DISubrange(count: %d)", t.Nelems)
-		ref = c.add("!DICompositeType(tag: DW_TAG_array_type, baseType: %s, size: %d, elements: !{%s})", elem, size*8, sub)
-	case *btf.FuncProto:
-		return c.subroutine(t)
-	default:
-		return "", fmt.Errorf("kernel BTF type %v has no debug info equivalent", t)
+		return c.array(t)
 	}
+	return "", fmt.Errorf("kernel BTF type %v has no debug info equivalent", t)
+}
+
+// intEncoding returns the DWARF encoding of an integer type.
+func intEncoding(t *btf.Int) string {
+	switch {
+	case t.Encoding&btf.Bool != 0:
+		return "DW_ATE_boolean"
+	case t.Encoding&btf.Char != 0 && t.Encoding&btf.Signed != 0:
+		return "DW_ATE_signed_char"
+	case t.Encoding&btf.Char != 0:
+		return "DW_ATE_unsigned_char"
+	case t.Encoding&btf.Signed != 0:
+		return "DW_ATE_signed"
+	}
+	return "DW_ATE_unsigned"
+}
+
+// pointer returns the reference to a pointer type's debug info. The pointer's node is reserved before its target is
+// described, as a struct may point to itself through it.
+func (c *diConverter) pointer(t *btf.Pointer) (string, error) {
+	ref := fmt.Sprintf("!%d", c.next)
+	c.next++
 	c.ids[t] = ref
+	target, err := c.typ(t.Target)
+	if err != nil {
+		return "", err
+	}
+	appendMetaEntryToModule(c.m, fmt.Sprintf("%s = !DIDerivedType(tag: DW_TAG_pointer_type, baseType: %s, size: 64)", ref, target))
 	return ref, nil
+}
+
+// enum returns the reference to an enum type's debug info, with its enumerators.
+func (c *diConverter) enum(t *btf.Enum) string {
+	values := make([]string, 0, len(t.Values))
+	for _, v := range t.Values {
+		values = append(values, c.add("!DIEnumerator(name: %q, value: %s)", v.Name, enumValue(v.Value)))
+	}
+	return c.add("!DICompositeType(tag: DW_TAG_enumeration_type, name: %q, size: %d, elements: !{%s})",
+		t.Name, t.Size*8, strings.Join(values, ", "))
+}
+
+// enumValue formats an enumerator's value, which BTF holds as 64 bits, as a signed 64-bit integer.
+func enumValue(v uint64) string {
+	if v > math.MaxInt64 {
+		return "-" + strconv.FormatUint(^v+1, 10)
+	}
+	return strconv.FormatUint(v, 10)
+}
+
+// array returns the reference to an array type's debug info.
+func (c *diConverter) array(t *btf.Array) (string, error) {
+	elem, err := c.typ(t.Type)
+	if err != nil {
+		return "", err
+	}
+	size, err := btf.Sizeof(t)
+	if err != nil {
+		return "", err
+	}
+	sub := c.add("!DISubrange(count: %d)", t.Nelems)
+	return c.add("!DICompositeType(tag: DW_TAG_array_type, baseType: %s, size: %d, elements: !{%s})", elem, size*8, sub), nil
 }
 
 // qualified returns the reference to a qualifier of tag over base, for t.

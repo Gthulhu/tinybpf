@@ -42,25 +42,41 @@ func ksymExistsModule(m *ir.Module) error {
 				if inst.Kind != ir.InstCall || inst.Call == nil || !strings.HasPrefix(inst.Call.Callee, ksymExistsCallee) {
 					continue
 				}
-				mat := reFuncValueArgs.FindStringSubmatch(strings.TrimSpace(inst.Call.Args))
-				if mat == nil {
-					mat = reExternVarArgs.FindStringSubmatch(strings.TrimSpace(inst.Call.Args))
+				if err := rewriteKsymExistsCall(fn, inst, externs, weak); err != nil {
+					errs = append(errs, err)
 				}
-				if mat == nil || !(strings.HasPrefix(mat[1], "@main.bpfKfunc") || externs[mat[1]]) {
-					errs = append(errs, fmt.Errorf("%s: bpf.KsymExists takes a kfunc, a function named bpfKfunc... "+
-						"declared without a body in package main, or the address of a //go:extern kernel variable, got %q",
-						fn.Name, strings.TrimSpace(inst.Call.Args)))
-					continue
-				}
-				weak[mat[1][1:]] = true
-				inst.Raw = fmt.Sprintf("  %s = icmp ne ptr %s, null%s", inst.SSAName, mat[1], dbgSuffix(inst.Raw))
-				inst.Kind = ir.InstOther
-				inst.Call = nil
-				inst.Modified = false
-				fn.Modified = true
 			}
 		}
 	}
+	markWeakDeclares(m, weak)
+	return diag.WrapErrors(diag.StageTransform, "ksym-exists", errs,
+		"pass bpf.KsymExists a kfunc declared in package main, such as bpf.KsymExists(bpfKfuncScxBpfNow)")
+}
+
+// rewriteKsymExistsCall replaces a bpf.KsymExists call with a comparison of its kfunc or kernel variable with null,
+// and records the symbol in weak.
+func rewriteKsymExistsCall(fn *ir.Function, inst *ir.Instruction, externs, weak map[string]bool) error {
+	args := strings.TrimSpace(inst.Call.Args)
+	mat := reFuncValueArgs.FindStringSubmatch(args)
+	if mat == nil {
+		mat = reExternVarArgs.FindStringSubmatch(args)
+	}
+	if mat == nil || (!strings.HasPrefix(mat[1], "@main.bpfKfunc") && !externs[mat[1]]) {
+		return fmt.Errorf("%s: bpf.KsymExists takes a kfunc, a function named bpfKfunc... "+
+			"declared without a body in package main, or the address of a //go:extern kernel variable, got %q",
+			fn.Name, args)
+	}
+	weak[mat[1][1:]] = true
+	inst.Raw = fmt.Sprintf("  %s = icmp ne ptr %s, null%s", inst.SSAName, mat[1], dbgSuffix(inst.Raw))
+	inst.Kind = ir.InstOther
+	inst.Call = nil
+	inst.Modified = false
+	fn.Modified = true
+	return nil
+}
+
+// markWeakDeclares declares the kfuncs in weak, and every kfunc with a flavor, extern_weak.
+func markWeakDeclares(m *ir.Module, weak map[string]bool) {
 	for _, d := range m.Declares {
 		// A kfunc with a flavor names a version of it that only some kernels have, which compat headers declare
 		// __weak, as C's scx_bpf_dispatch___compat.
@@ -77,6 +93,4 @@ func ksymExistsModule(m *ir.Module) error {
 			e.Raw = e.Declare.Raw
 		}
 	}
-	return diag.WrapErrors(diag.StageTransform, "ksym-exists", errs,
-		"pass bpf.KsymExists a kfunc declared in package main, such as bpf.KsymExists(bpfKfuncScxBpfNow)")
 }

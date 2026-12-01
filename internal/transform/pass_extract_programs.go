@@ -66,33 +66,14 @@ func applyProgramSelection(m *ir.Module, programSet, subprograms map[string]bool
 
 // buildProgramSet resolves which functions to keep based on explicit names or auto-detection.
 func buildProgramSet(m *ir.Module, programNames []string) (map[string]bool, error) {
-	programSet := make(map[string]bool)
+	var programSet map[string]bool
 	if len(programNames) > 0 {
-		defined := make(map[string]bool, len(m.Functions))
-		for _, fn := range m.Functions {
-			defined[fn.Name] = true
-		}
-		var missing []string
-		for _, n := range programNames {
-			if !defined[n] {
-				missing = append(missing, n)
-			}
-			programSet[n] = true
-		}
-		// The struct-ops pass made the functions a struct_ops variable holds programs; the config does not list them.
-		for _, fn := range m.Functions {
-			if strings.HasPrefix(fn.Section, "struct_ops/") || strings.HasPrefix(fn.Section, sleepableStructOpsSection+"/") {
-				programSet[fn.Name] = true
-			}
-		}
-		if len(missing) > 0 {
-			available := make([]string, len(m.Functions))
-			for i, fn := range m.Functions {
-				available[i] = fn.Name
-			}
-			return nil, fmt.Errorf("requested program(s) not found in IR: %v (available: %v)", missing, available)
+		var err error
+		if programSet, err = namedProgramSet(m, programNames); err != nil {
+			return nil, err
 		}
 	} else {
+		programSet = make(map[string]bool)
 		metaByID := metadataByID(m)
 		for _, fn := range m.Functions {
 			if !isRuntimeFuncInModule(fn, metaByID) && !hasLocalLinkage(fn) {
@@ -101,13 +82,44 @@ func buildProgramSet(m *ir.Module, programNames []string) (map[string]bool, erro
 		}
 	}
 	if len(programSet) == 0 && !hasStructOps(m) {
-		names := make([]string, len(m.Functions))
-		for i, fn := range m.Functions {
-			names[i] = fn.Name
-		}
-		return nil, fmt.Errorf("no program functions found among: %v", names)
+		return nil, fmt.Errorf("no program functions found among: %v", functionNames(m))
 	}
 	return programSet, nil
+}
+
+// namedProgramSet returns the programs the config names, which must be defined, and the struct_ops programs.
+func namedProgramSet(m *ir.Module, programNames []string) (map[string]bool, error) {
+	programSet := make(map[string]bool)
+	defined := make(map[string]bool, len(m.Functions))
+	for _, fn := range m.Functions {
+		defined[fn.Name] = true
+	}
+	var missing []string
+	for _, n := range programNames {
+		if !defined[n] {
+			missing = append(missing, n)
+		}
+		programSet[n] = true
+	}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("requested program(s) not found in IR: %v (available: %v)", missing, functionNames(m))
+	}
+	// The struct-ops pass made the functions a struct_ops variable holds programs; the config does not list them.
+	for _, fn := range m.Functions {
+		if strings.HasPrefix(fn.Section, "struct_ops/") || strings.HasPrefix(fn.Section, sleepableStructOpsSection+"/") {
+			programSet[fn.Name] = true
+		}
+	}
+	return programSet, nil
+}
+
+// functionNames returns the names of m's functions.
+func functionNames(m *ir.Module) []string {
+	names := make([]string, len(m.Functions))
+	for i, fn := range m.Functions {
+		names[i] = fn.Name
+	}
+	return names
 }
 
 // hasLocalLinkage reports whether fn has internal or private linkage, as TinyGo gives non-exported functions.

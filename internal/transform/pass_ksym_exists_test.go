@@ -2,13 +2,9 @@ package transform
 
 import (
 	"context"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/asm"
 )
 
@@ -41,37 +37,17 @@ func TestKsymExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := strings.Join(lines, "\n")
-	for _, want := range []string{
+	checkContains(t, out,
 		"%e = icmp ne ptr @bpf_task_from_pid, null, !dbg !13",
 		`extern_weak ptr @bpf_task_from_pid(i32) #0 section ".ksyms"`,
-		`extern_weak void @bpf_task_release___v2(ptr) #0 section ".ksyms"`,
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output lacks %q:\n%s", want, out)
-		}
-	}
+		`extern_weak void @bpf_task_release___v2(ptr) #0 section ".ksyms"`)
 	for _, absent := range []string{"KsymExists", "ksymExists"} {
 		if strings.Contains(out, absent) {
 			t.Errorf("output has %q:\n%s", absent, out)
 		}
 	}
 
-	llc, err := exec.LookPath("llc")
-	if err != nil {
-		t.Skip("llc not found on PATH")
-	}
-	dir := t.TempDir()
-	ll, obj := filepath.Join(dir, "probe.ll"), filepath.Join(dir, "probe.o")
-	if err := os.WriteFile(ll, []byte(out), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := exec.Command(llc, "-march=bpf", "-mcpu=v3", "-filetype=obj", "-o", obj, ll).CombinedOutput(); err != nil {
-		t.Fatalf("llc: %v\n%s", err, b)
-	}
-	spec, err := ebpf.LoadCollectionSpec(obj)
-	if err != nil {
-		t.Fatalf("load object: %v", err)
-	}
+	spec := loadWithLLC(t, out)
 	// The check is a load of the kfunc's address, which the loader resolves, and the call a kfunc call.
 	var loads, calls int
 	for _, ins := range spec.Programs["probe"].Instructions {

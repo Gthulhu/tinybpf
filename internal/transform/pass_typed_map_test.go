@@ -2,9 +2,6 @@ package transform
 
 import (
 	"context"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -93,34 +90,19 @@ func TestTypedMaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := strings.Join(lines, "\n")
-	for _, want := range []string{
+	checkContains(t, out,
 		`@task_ctx_stor = global { ptr, ptr, ptr, ptr, ptr } zeroinitializer, section ".maps", align 8`,
 		`@priority_tasks = global { ptr, ptr, ptr, ptr } zeroinitializer, section ".maps", align 8`,
 		`!{!"btf_type_tag", !"kptr"}`,
-		`name: "bpf_cpumask", elements: !{}`,
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output lacks %q:\n%s", want, out)
-		}
-	}
+		`name: "bpf_cpumask", elements: !{}`)
 
-	llc, err := exec.LookPath("llc")
-	if err != nil {
-		t.Skip("llc not found on PATH")
-	}
-	dir := t.TempDir()
-	ll, obj := filepath.Join(dir, "maps.ll"), filepath.Join(dir, "maps.o")
-	if err := os.WriteFile(ll, []byte(out), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := exec.Command(llc, "-march=bpf", "-mcpu=v3", "-filetype=obj", "-o", obj, ll).CombinedOutput(); err != nil {
-		t.Fatalf("llc: %v\n%s", err, b)
-	}
-	spec, err := ebpf.LoadCollectionSpec(obj)
-	if err != nil {
-		t.Fatalf("load object: %v", err)
-	}
+	spec := loadWithLLC(t, out)
+	checkTaskCtxStor(t, spec)
+	checkPriorityTasks(t, spec)
+}
 
+func checkTaskCtxStor(t *testing.T, spec *ebpf.CollectionSpec) {
+	t.Helper()
 	stor := spec.Maps["task_ctx_stor"]
 	if stor == nil || stor.Type != ebpf.TaskStorage || stor.Flags != 1 || stor.KeySize != 4 || stor.ValueSize != 32 {
 		t.Fatalf("task_ctx_stor = %+v, want task storage, flags 1, a 4-byte key and a 32-byte value", stor)
@@ -139,7 +121,10 @@ func TestTypedMaps(t *testing.T) {
 	if timer, ok := value.Members[1].Type.(*btf.Struct); !ok || timer.Name != "bpf_timer" || timer.Size != 16 {
 		t.Errorf("member %s is %v, want struct bpf_timer of 16 bytes", value.Members[1].Name, value.Members[1].Type)
 	}
+}
 
+func checkPriorityTasks(t *testing.T, spec *ebpf.CollectionSpec) {
+	t.Helper()
 	prio := spec.Maps["priority_tasks"]
 	if prio == nil || prio.Type != ebpf.Hash || prio.MaxEntries != 4096 || prio.KeySize != 4 || prio.ValueSize != 8 {
 		t.Fatalf("priority_tasks = %+v, want a hash map of 4096 4-byte keys and 8-byte values", prio)
