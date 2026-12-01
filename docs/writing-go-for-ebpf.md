@@ -210,6 +210,23 @@ Go struct fields use CamelCase (`Pid`, `LoginUid`), but kernel structs use snake
 
 The struct type name is also converted: `bpfCoreTaskStruct` becomes `task_struct` in BTF (the `bpfCore` prefix is stripped and the remainder is converted to snake_case).
 
+### Enum fields
+
+CO-RE matches a kernel field of enum type only against a local enum of the same name, so a field declared as a plain
+integer fails to relocate ("failed to resolve CO-RE relocation") when the kernel's is an enum. Declare the field with
+an integer type named `bpfCore` and the enum's name; tinybpf describes it in BTF as that enum, as C's vmlinux.h does:
+
+```go
+type bpfCoreScxExitKind int32 // enum scx_exit_kind
+
+type bpfCoreScxExitInfo struct {
+    Kind     bpfCoreScxExitKind
+    ExitCode int64
+}
+```
+
+The enum has no enumerators; only its name and size matter for relocation.
+
 ### Field and type existence checks
 
 Check whether a field or type exists in the running kernel's BTF before accessing it. Declare these two in package `main`:
@@ -247,6 +264,7 @@ These are compile-time relocation markers, not kernel helpers. `tinybpf` rewrite
 | Convention | Details |
 |------------|---------|
 | Struct prefix | `bpfCore` -- e.g. `bpfCoreTaskStruct`, `bpfCoreCredStruct` |
+| Enum types | An integer type named `bpfCore` and the enum, e.g. `type bpfCoreScxExitKind int32` for `enum scx_exit_kind` |
 | Field names | CamelCase in Go, automatically converted to snake_case for kernel BTF |
 | Activation | Automatic -- no flag needed, transforms are no-ops without `bpfCore*` types |
 | Field exists | `bpfCoreFieldExists(unsafe.Pointer(&s.Field))` returns 1 if the field exists |
