@@ -37,8 +37,9 @@ type MapOf[K, V any] struct {
 	MapFlags   uint32
 	Pinning    uint32 // PinByName pins the map in the BPF filesystem under its name
 
-	key   *K
-	value *V
+	// tinybpf reads key's and value's debug types for the map's BTF; the program never uses them.
+	key   *K //nolint:unused // see above
+	value *V //nolint:unused // see above
 }
 
 // Values for MapDef.Pinning, from libbpf's enum libbpf_pin_type.

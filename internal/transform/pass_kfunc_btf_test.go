@@ -4,8 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"os/exec"
-	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -78,30 +77,14 @@ func TestDeclareKfuncsWithKernelBTF(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := strings.Join(lines, "\n")
-	for _, want := range []string{
+	checkContains(t, out,
 		`declare !dbg !`, `ptr @bpf_task_from_pid(i32) #0 section ".ksyms"`,
 		`void @bpf_task_release___v2(ptr) #0 section ".ksyms"`,
 		`!DISubprogram(name: "bpf_task_from_pid"`, `!DISubprogram(name: "bpf_task_release___v2"`,
 		`name: "task_struct", size: 64, elements: !{}`, "call ptr @bpf_task_from_pid(i32 1)",
-		"call void @bpf_task_release___v2(ptr %0)",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output lacks %q:\n%s", want, out)
-		}
-	}
+		"call void @bpf_task_release___v2(ptr %0)")
 
-	llc, err := exec.LookPath("llc")
-	if err != nil {
-		t.Skip("llc not found on PATH")
-	}
-	dir := t.TempDir()
-	ll, obj := filepath.Join(dir, "probe.ll"), filepath.Join(dir, "probe.o")
-	if err := os.WriteFile(ll, []byte(out), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := exec.Command(llc, "-march=bpf", "-mcpu=v3", "-filetype=obj", "-o", obj, ll).CombinedOutput(); err != nil {
-		t.Fatalf("llc: %v\n%s", err, b)
-	}
+	obj := compileWithLLC(t, out)
 	// The object's BTF and .BTF.ext load: the kfuncs' FUNC entries and .ksyms are llc's own.
 	spec, err := ebpf.LoadCollectionSpec(obj)
 	if err != nil {
@@ -110,6 +93,12 @@ func TestDeclareKfuncsWithKernelBTF(t *testing.T) {
 	if spec.Programs["probe"] == nil {
 		t.Fatalf("no probe program in %v", spec.Programs)
 	}
+	checkKsyms(t, obj, "bpf_task_from_pid", "bpf_task_release___v2")
+}
+
+// checkKsyms checks that the object's .ksyms DATASEC holds extern functions named want, in any order.
+func checkKsyms(t *testing.T, obj string, want ...string) {
+	t.Helper()
 	f, err := os.Open(obj)
 	if err != nil {
 		t.Fatal(err)
@@ -132,9 +121,10 @@ func TestDeclareKfuncsWithKernelBTF(t *testing.T) {
 		}
 		names = append(names, fn.Name)
 	}
-	if got := strings.Join(names, ","); got != "bpf_task_from_pid,bpf_task_release___v2" &&
-		got != "bpf_task_release___v2,bpf_task_from_pid" {
-		t.Errorf(".ksyms = %s", got)
+	slices.Sort(names)
+	want = slices.Sorted(slices.Values(want))
+	if !slices.Equal(names, want) {
+		t.Errorf(".ksyms = %v, want %v", names, want)
 	}
 }
 

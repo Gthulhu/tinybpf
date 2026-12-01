@@ -19,6 +19,9 @@ linters:
         - fmt.Fprint
         - fmt.Fprintf
         - fmt.Fprintln
+    dupword:
+      ignore:
+        - long # C type names: long long, unsigned long long
     gocyclo:
       min-complexity: 15
     gosec:
